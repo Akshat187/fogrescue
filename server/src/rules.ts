@@ -49,7 +49,15 @@ export type Verdict = {
   nextSteps: string[];
   refundTimeline: string;
   extraordinary: boolean;
+  rulesVersion: string;
+  verifiedOn: string;
 };
+
+// Versioned rules: bump RULES_VERSION whenever the table below changes, and
+// re-verify against the official CAR text. Shown on every verdict so a user
+// (or an airline officer) can see exactly which rules produced the answer.
+export const RULES_VERSION = "FogRescue rules v1.1 · DGCA CAR Part IV Rev. 4 (25 Jan 2023) · CAR Part II Rev. 3 (2026)";
+export const RULES_VERIFIED_ON = "12 Dec 2026";
 
 const EXTRAORDINARY = new Set(["fog_weather", "atc", "security"]);
 
@@ -87,30 +95,44 @@ export function decide(f: Facts): Verdict {
 
   if (f.disruptionType === "cancelled") {
     headline = extraordinary
-      ? "Fog cancellation: alternate flight or full refund — but no cash compensation"
+      ? "Fog cancellation: alternate flight or full refund — compensation only if fog wasn't the real cause"
       : "Cancelled flight: your DGCA rights";
     summary = extraordinary
-      ? "Fog and low visibility count as meteorological / extraordinary circumstances. That removes cash compensation, but it does NOT remove your choice of an alternate flight or a full refund. That choice is yours, not the airline's."
+      ? "Fog and low visibility usually count as meteorological / extraordinary circumstances — and when they genuinely caused your cancellation, cash compensation is not payable. But the exception is not automatic: the disruption must be clearly attributable to the weather. Either way, your choice of an alternate flight or a full refund is unaffected — that choice is yours, not the airline's."
       : "When an airline cancels, you choose: an alternate flight acceptable to you, or a refund. Extra cash compensation depends on how late they told you and why.";
 
     items.push({
-      title: "Alternate flight OR full refund — your choice",
+      title: "Alternate flight, if you still want to travel",
       detail:
         f.noticeTiming === "over_2_weeks"
-          ? "You were told at least two weeks before departure. The airline must arrange an alternate flight or a refund, as acceptable to you."
-          : "The airline must offer an alternate flight or refund the ticket, as acceptable to you. You do not have to accept a credit shell or voucher instead of money.",
+          ? "You were told at least two weeks before departure. The airline must arrange an alternate flight acceptable to you, or refund you instead — your pick."
+          : "The airline must offer an alternate flight acceptable to you. You do not have to accept a routing or timing that does not work for you.",
       clause: "CAR Part IV, para 3.3.1",
+      status: "entitled",
+    });
+    items.push({
+      title: "Full refund, if you don't take the alternate",
+      detail:
+        "Instead of an alternate flight you may choose a full refund of the ticket. You do not have to accept a credit shell or voucher instead of money — a credit shell is only with your consent.",
+      clause: "CAR Part IV, para 3.3.1 and Part II",
       status: "entitled",
     });
 
     const lateNotice = f.noticeTiming === "under_24h" || f.noticeTiming === "at_airport";
     if (extraordinary) {
       items.push({
-        title: "No cash compensation for fog / weather",
+        title: "Cash compensation: not payable when fog/weather is the proven cause",
         detail:
-          "Airlines are not liable to pay compensation for cancellations clearly attributable to meteorological conditions, ATC, or security risks. Anyone promising you compensation money for a fog cancellation is misleading you. Your money right here is the full refund (or alternate flight).",
+          "Airlines are not liable to pay compensation for cancellations clearly attributable to meteorological conditions, ATC, or security risks — so if fog genuinely caused your cancellation, no compensation money is owed, whatever anyone promises you. Your money rights here are the alternate flight or the full refund above.",
         clause: "CAR Part IV, para 1.5 and 3.3.4",
         status: "not_entitled",
+      });
+      items.push({
+        title: "Make the airline state the cause in writing",
+        detail:
+          "The weather exception only holds where the cancellation is 'clearly attributable' to the conditions — it is not enough for the airline to say 'fog' if the real cause was crew, aircraft rotation, or their own operations. Ask for the recorded cause of YOUR flight's cancellation in writing. If the stated cause does not hold up, the normal late-notice compensation rules (para 3.3.2) come back into play, and on delays the airline bears the burden of proof about notice (para 3.4.5).",
+        clause: "CAR Part IV, para 1.5 and 3.4.5",
+        status: "ask",
       });
     } else if (lateNotice) {
       const { cap, label } = cancellationCompensationCap(f.blockTimeHours);
@@ -310,7 +332,16 @@ export function decide(f: Facts): Verdict {
     "Still unsatisfied after AirSewa? You may approach a statutory body/court under applicable law (para 3.9.3).",
   );
 
-  return { headline, summary, items, nextSteps, refundTimeline: refundTimelineText(f), extraordinary };
+  return {
+    headline,
+    summary,
+    items,
+    nextSteps,
+    refundTimeline: refundTimelineText(f),
+    extraordinary,
+    rulesVersion: RULES_VERSION,
+    verifiedOn: RULES_VERIFIED_ON,
+  };
 }
 
 export function missingEvidence(f: Facts & { evidenceText: string; pnr: string }): string[] {
@@ -356,7 +387,7 @@ Under the DGCA Civil Aviation Requirements (Section 3, Series M, Part IV, Rev. 4
 ${asks || "1. A clear written statement of the facilities/refund applicable to my booking under CAR Part IV."}
 
 Refund timeline: ${verdict.refundTimeline}
-${verdict.extraordinary ? "\nI understand that fog/weather is treated as an extraordinary circumstance and that cash compensation is not payable for it (para 1.5 / 3.3.4). My request above is limited to the alternate flight / refund and facilities the CAR still provides.\n" : ""}
+${verdict.extraordinary ? "\nI understand that compensation is not payable where a disruption is clearly attributable to meteorological conditions (para 1.5 / 3.3.4). Please confirm in writing the specific cause recorded for this flight's disruption. My requests above are for the alternate flight / refund and facilities the CAR provides in all cases.\n" : ""}
 Please confirm in writing: (a) my chosen option, (b) the refund amount and date if refunding, and (c) a unique complaint reference number for this request (para 3.10.5).
 
 ${opts.evidenceText.trim() ? `Evidence attached/quoted: the airline's own message — "${opts.evidenceText.trim().slice(0, 600)}"\n` : ""}I have retained my ticket, the disruption message, and receipts, and can share them on request.
@@ -404,5 +435,5 @@ ${opts.events.length ? opts.events.map((e) => `- ${e.eventDate ?? ""} ${e.title}
 - Airline replies and complaint reference number
 - Receipts for meals/hotel/transport you paid for
 ${opts.evidenceText.trim() ? `\n== Airline message on record ==\n${opts.evidenceText.trim()}\n` : ""}
-Note: Fog/weather is an extraordinary circumstance — no cash compensation is payable for it (CAR Part IV para 1.5, 3.3.4). This grievance claims only the alternate flight / refund / facilities the CAR provides.`;
+Note: Fog/weather is an extraordinary circumstance — compensation is not payable where the disruption is clearly attributable to it (CAR Part IV para 1.5, 3.3.4). This grievance claims the alternate flight / refund / facilities the CAR provides, and asks the airline to confirm the recorded cause in writing.`;
 }

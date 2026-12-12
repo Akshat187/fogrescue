@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 AlertTriangle,
@@ -57,7 +57,7 @@ const field = (name: string, props: Omit<FieldProps, "name"> = {}): FieldProps =
 // Local field metadata mirrors the server action schemas. It replaces the
 // hosted runtime's compile-time field macro without changing form behaviour.
 const FIELDS = {
-  extractEvidence: { text: field("text", { maxLength: 6000 }) },
+  extractEvidence: { text: field("text", { maxLength: 4000 }) },
   checkRights: {
     airline: field("airline", { maxLength: 80, autoComplete: "organization" }),
     flightNumber: field("flightNumber", { maxLength: 20 }),
@@ -67,7 +67,7 @@ const FIELDS = {
     delayHours: field("delayHours", { min: 0, max: 96, step: 0.5, inputMode: "decimal" }),
     fareInr: field("fareInr", { min: 0, max: 10000000, step: 1, inputMode: "numeric" }),
     reasonText: field("reasonText", { maxLength: 300 }),
-    evidenceText: field("evidenceText", { maxLength: 6000 }),
+    evidenceText: field("evidenceText", { maxLength: 4000 }),
   },
   createCase: {
     passengerName: field("passengerName", { maxLength: 100, autoComplete: "name" }),
@@ -75,7 +75,7 @@ const FIELDS = {
     pnr: field("pnr", { maxLength: 20 }),
   },
   saveClaimLetter: { letter: field("letter", { maxLength: 12000 }) },
-  analyseReply: { replyText: field("replyText", { maxLength: 8000 }) },
+  analyseReply: { replyText: field("replyText", { maxLength: 4000 }) },
   addCaseNote: {
     title: field("title", { maxLength: 200 }),
     detail: field("detail", { maxLength: 2000 }),
@@ -85,7 +85,43 @@ const FIELDS = {
 type Verdict = ApiResponse<typeof api, "checkRights">["verdict"];
 type CaseDetail = ApiResponse<typeof api, "getCase">;
 type CaseSummary = ApiResponse<typeof api, "listCases">["cases"][number];
-type View = "home" | "check" | "cases" | "case" | "rights";
+type View = "home" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer";
+
+// Case access tokens (Phase 1 ownership): the server issues an unguessable
+// token per case; this browser keeps them in localStorage and presents the
+// token on every case action. Without it, a case id alone opens nothing.
+const TOKEN_KEY = "fogrescue-case-tokens";
+function loadCaseTokens(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(TOKEN_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+function getCaseToken(id: number): string {
+  return loadCaseTokens()[String(id)] ?? "";
+}
+function saveCaseToken(id: number, token: string) {
+  if (!token) return;
+  try {
+    const all = loadCaseTokens();
+    all[String(id)] = token;
+    localStorage.setItem(TOKEN_KEY, JSON.stringify(all));
+  } catch {
+    // storage unavailable — case actions will ask again via list/open claim
+  }
+}
+function forgetCaseToken(id: number) {
+  try {
+    const all = loadCaseTokens();
+    delete all[String(id)];
+    localStorage.setItem(TOKEN_KEY, JSON.stringify(all));
+  } catch {
+    // storage unavailable
+  }
+}
 
 type Facts = {
   airline: string;
@@ -209,6 +245,9 @@ function VerdictCard({ verdict, missing }: { verdict: Verdict; missing?: string[
           </li>
         ))}
       </ul>
+      <p className="border-t border-[var(--border)] px-5 py-3 text-xs leading-relaxed text-[var(--dim)] sm:px-7">
+        {verdict.rulesVersion} · Last verified {verdict.verifiedOn}. Plain-language summary — the official CAR text prevails.
+      </p>
       {missing && missing.length > 0 ? (
         <div className="border-t border-[var(--border)] bg-[var(--warn-bg)] px-5 py-4 sm:px-7">
           <p className="flex items-center gap-2 text-sm font-bold text-[var(--warn)]">
@@ -230,8 +269,12 @@ export function App() {
   const [facts, setFacts] = useState<Facts>(EMPTY_FACTS);
   const [evidence, setEvidence] = useState("");
   const [pnr, setPnr] = useState("");
+  const [extractionNotes, setExtractionNotes] = useState<string[]>([]);
   const [selectedCase, setSelectedCase] = useState<number | null>(null);
-  const casesQuery = useQuery({ queryKey: ["cases"], queryFn: () => api.listCases({}) });
+  const casesQuery = useQuery({
+    queryKey: ["cases"],
+    queryFn: () => api.listCases({ accessTokens: Object.values(loadCaseTokens()) }),
+  });
   const caseCount = casesQuery.data?.cases.length ?? 0;
 
   const go = (v: View) => {
@@ -288,13 +331,17 @@ export function App() {
 
       {view === "home" ? (
         <Home
-          onExtracted={(f, ev, p) => {
+          onExtracted={(f, ev, p, notes) => {
             setFacts(f);
             setEvidence(ev);
             if (p) setPnr(p);
+            setExtractionNotes(notes);
             go("check");
           }}
-          onCheck={() => go("check")}
+          onCheck={() => {
+            setExtractionNotes([]);
+            go("check");
+          }}
           onRights={() => go("rights")}
           onCases={() => go("cases")}
           caseCount={caseCount}
@@ -308,6 +355,7 @@ export function App() {
           setEvidence={setEvidence}
           pnr={pnr}
           setPnr={setPnr}
+          extractionNotes={extractionNotes}
           onSaved={openCase}
         />
       ) : null}
@@ -316,6 +364,7 @@ export function App() {
         <CaseView id={selectedCase} onBack={() => go("cases")} />
       ) : null}
       {view === "rights" ? <RightsLibrary onCheck={() => go("check")} /> : null}
+      {view === "privacy" || view === "terms" || view === "disclaimer" ? <LegalPage section={view} /> : null}
 
       <footer className="border-t border-[var(--border)] px-4 py-10 pb-safe">
         <div className="mx-auto max-w-6xl text-sm leading-relaxed text-[var(--dim)]">
@@ -333,6 +382,15 @@ export function App() {
             <a className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline" href="https://airsewa.gov.in" target="_blank" rel="noreferrer">
               AirSewa — official grievance portal
             </a>
+            <button type="button" onClick={() => go("privacy")} className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline">
+              Privacy policy
+            </button>
+            <button type="button" onClick={() => go("terms")} className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline">
+              Terms of use
+            </button>
+            <button type="button" onClick={() => go("disclaimer")} className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline">
+              Disclaimer
+            </button>
           </p>
         </div>
       </footer>
@@ -347,7 +405,7 @@ function Home({
   onCases,
   caseCount,
 }: {
-  onExtracted: (f: Facts, evidence: string, pnr: string) => void;
+  onExtracted: (f: Facts, evidence: string, pnr: string, notes: string[]) => void;
   onCheck: () => void;
   onRights: () => void;
   onCases: () => void;
@@ -358,6 +416,30 @@ function Home({
   const extract = useMutation({
     mutationFn: (t: string) => api.extractEvidence({ text: t }),
     onSuccess: (r, t) => {
+      // Confirmation step: fields the reader could not find, or flagged as
+      // uncertain, are listed for the user to double-check on the next
+      // screen. The rules engine never runs on unconfirmed extraction.
+      const labels = {
+        airline: "Airline",
+        flightNumber: "Flight number",
+        origin: "From",
+        destination: "To",
+        flightDate: "Flight date",
+        departureTime: "Departure time",
+        pnr: "PNR",
+        disruptionType: "What happened (cancelled / delayed)",
+        reasonCategory: "Reason the airline gave",
+        noticeTiming: "When the airline informed you",
+      } as const;
+      type LabelKey = keyof typeof labels;
+      const notes = new Set<string>();
+      (Object.keys(labels) as LabelKey[]).forEach((k) => {
+        const v = r[k];
+        if (v == null || v === "unknown") notes.add(labels[k]);
+      });
+      r.uncertainFields.forEach((f) => {
+        if (f in labels) notes.add(labels[f as LabelKey]);
+      });
       onExtracted(
         {
           ...EMPTY_FACTS,
@@ -374,6 +456,7 @@ function Home({
         },
         t,
         r.pnr ?? "",
+        [...notes],
       );
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Could not read that message. You can still enter details manually."),
@@ -470,9 +553,11 @@ function Home({
           <div>
             <h2 className="font-display text-3xl font-semibold sm:text-4xl">The honest fog rule, in plain words</h2>
             <p className="mt-4 text-lg leading-relaxed text-[var(--dim)]">
-              Fog is an <strong className="text-[var(--text)]">extraordinary circumstance</strong> in DGCA rules. So for a fog
-              cancellation there is <strong className="text-[var(--text)]">no cash compensation</strong> — para 1.5 and 3.3.4 are
-              clear, and anyone promising you compensation money for fog is misleading you.
+              Fog is an <strong className="text-[var(--text)]">extraordinary circumstance</strong> in DGCA rules. So when fog
+              genuinely caused a cancellation there is <strong className="text-[var(--text)]">no cash compensation</strong> —
+              para 1.5 and 3.3.4 are clear, and anyone promising you compensation money for fog is misleading you. But the
+              exception is not automatic: the disruption must be clearly attributable to the weather, and you can ask the
+              airline to state the recorded cause of your flight in writing.
             </p>
             <p className="mt-3 text-lg leading-relaxed text-[var(--dim)]">
               But that is not the end of your rights. The <strong className="text-[var(--text)]">choice</strong> of an alternate
@@ -569,7 +654,7 @@ function Faq() {
   const faqs: [string, string][] = [
     [
       "My flight was cancelled due to fog. Can I get compensation money?",
-      "No. DGCA CAR Part IV para 1.5 says airlines are not liable to pay compensation for cancellations clearly attributable to meteorological conditions, and para 3.3.4 repeats this for extraordinary circumstances. What you do get is your choice of an alternate flight or a full refund (para 3.3.1), with refund deadlines under CAR Part II. Be careful of services that promise fog compensation.",
+      "Not when fog genuinely caused the cancellation. DGCA CAR Part IV para 1.5 says airlines are not liable to pay compensation for cancellations clearly attributable to meteorological conditions, and para 3.3.4 repeats this for extraordinary circumstances. The exception is not automatic, though — you can ask the airline to confirm the recorded cause of your flight in writing; if the real cause was crew or aircraft, the normal compensation rules can apply. Either way you get your choice of an alternate flight or a full refund (para 3.3.1), with refund deadlines under CAR Part II. Be careful of services that promise fog compensation.",
     ],
     [
       "The airline offered a credit shell instead of a refund. Must I accept?",
@@ -659,6 +744,7 @@ function CheckRights({
   setEvidence,
   pnr,
   setPnr,
+  extractionNotes,
   onSaved,
 }: {
   facts: Facts;
@@ -667,13 +753,18 @@ function CheckRights({
   setEvidence: (s: string) => void;
   pnr: string;
   setPnr: (s: string) => void;
+  extractionNotes: string[];
   onSaved: (id: number) => void;
 }) {
   const [result, setResult] = useState<{ verdict: Verdict; missing: string[] } | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
+  const [bannerDismissed, setBannerDismissed] = useState(false);
   const verdictRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setBannerDismissed(false);
+  }, [extractionNotes]);
   const set = <K extends keyof Facts>(k: K, v: Facts[K]) => setFacts({ ...facts, [k]: v });
 
   const check = useMutation({
@@ -688,7 +779,10 @@ function CheckRights({
   const save = useMutation({
     mutationFn: () =>
       api.createCase({ ...facts, evidenceText: evidence, pnr, passengerName: name, contactEmail: email }),
-    onSuccess: (r) => onSaved(r.id),
+    onSuccess: (r) => {
+      saveCaseToken(r.id, r.accessToken);
+      onSaved(r.id);
+    },
     onError: (e) => setError(e instanceof Error ? e.message : "Could not save the case. Please try again."),
   });
 
@@ -702,8 +796,25 @@ function CheckRights({
       <h1 className="font-display text-3xl font-semibold sm:text-4xl">Check your rights</h1>
       <p className="mt-2 max-w-2xl text-base leading-relaxed text-[var(--dim)]">
         Confirm the facts below. The verdict comes from a fixed DGCA rules table — the same clauses an airline or AirSewa officer
-        will check — never from a guess.
+        will check — never from a guess. Anything left as “Not sure” is treated as needs-information, never as a “no”.
       </p>
+
+      {extractionNotes.length > 0 && !bannerDismissed ? (
+        <div className="mt-6 flex items-start gap-3 rounded-3xl border border-[var(--warn)] bg-[var(--warn-bg)] px-5 py-4" role="note" aria-label="Confirm the extracted details">
+          <SearchCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--warn)]" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-[var(--text)]">We read these details from your message — please confirm them before the verdict.</p>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
+              A wrong date, flight number, or reason produces a wrong legal answer, so the rules only run when you tap “Show my
+              rights”. These fields were missing or unclear in the message — check them first:{" "}
+              <strong className="text-[var(--text)]">{extractionNotes.join(", ")}</strong>.
+            </p>
+          </div>
+          <button type="button" onClick={() => setBannerDismissed(true)} aria-label="Dismiss confirmation reminder" className="shrink-0 rounded-full p-1.5 text-[var(--dim)] hover:text-[var(--text)]">
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+      ) : null}
 
       <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1fr_1.05fr]">
         <form
@@ -866,7 +977,8 @@ function CheckRights({
                 <h3 className="font-display text-2xl font-semibold">Save this as a case</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
                   FogRescue will draft your claim letter, track deadlines, check the airline's reply, and prepare your AirSewa pack.
-                  Your PNR is masked in lists and deleted with the case.
+                  Your case is locked to this browser with a private access key — it cannot be opened by guessing its number. Your
+                  PNR is shown masked everywhere and is deleted with the case.
                 </p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
                   <Field label="Your name">
@@ -909,7 +1021,10 @@ function CheckRights({
 }
 
 function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck: () => void }) {
-  const q = useQuery({ queryKey: ["cases"], queryFn: () => api.listCases({}) });
+  const q = useQuery({
+    queryKey: ["cases"],
+    queryFn: () => api.listCases({ accessTokens: Object.values(loadCaseTokens()) }),
+  });
   const cases = q.data?.cases ?? [];
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
@@ -1001,7 +1116,8 @@ function refundDeadline(c: CaseDetail): string | null {
 
 function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["case", id], queryFn: () => api.getCase({ id }) });
+  const [token] = useState(() => getCaseToken(id));
+  const q = useQuery({ queryKey: ["case", id], queryFn: () => api.getCase({ id, accessToken: token }) });
   const [letter, setLetter] = useState<string | null>(null);
   const [reply, setReply] = useState("");
   const [analysis, setAnalysis] = useState<ApiResponse<typeof api, "analyseReply"> | null>(null);
@@ -1019,7 +1135,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
 
   const statusMut = useMutation({
-    mutationFn: (status: CaseDetail["status"]) => api.updateCaseStatus({ id, status, note: "", date: "" }),
+    mutationFn: (status: CaseDetail["status"]) => api.updateCaseStatus({ id, accessToken: token, status, note: "", date: "" }),
     onSuccess: () => {
       setError("");
       setNotice("Status updated and logged on your timeline.");
@@ -1028,7 +1144,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     onError: fail,
   });
   const saveLetter = useMutation({
-    mutationFn: (text: string) => api.saveClaimLetter({ id, letter: text }),
+    mutationFn: (text: string) => api.saveClaimLetter({ id, accessToken: token, letter: text }),
     onSuccess: () => {
       setNotice("Claim letter saved.");
       invalidate();
@@ -1036,7 +1152,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     onError: fail,
   });
   const analyse = useMutation({
-    mutationFn: () => api.analyseReply({ id, replyText: reply.trim() }),
+    mutationFn: () => api.analyseReply({ id, accessToken: token, replyText: reply.trim() }),
     onSuccess: (r) => {
       setAnalysis(r);
       setError("");
@@ -1045,7 +1161,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     onError: fail,
   });
   const addNote = useMutation({
-    mutationFn: () => api.addCaseNote({ id, title: noteTitle.trim(), detail: noteDetail.trim(), date: "" }),
+    mutationFn: () => api.addCaseNote({ id, accessToken: token, title: noteTitle.trim(), detail: noteDetail.trim(), date: "" }),
     onSuccess: () => {
       setNoteTitle("");
       setNoteDetail("");
@@ -1055,7 +1171,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     onError: fail,
   });
   const pack = useMutation({
-    mutationFn: () => api.airSewaPack({ id }),
+    mutationFn: () => api.airSewaPack({ id, accessToken: token }),
     onSuccess: (r) => {
       const url = URL.createObjectURL(new Blob([r.content], { type: "text/plain;charset=utf-8" }));
       const a = document.createElement("a");
@@ -1068,8 +1184,9 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     onError: fail,
   });
   const del = useMutation({
-    mutationFn: () => api.deleteCase({ id }),
+    mutationFn: () => api.deleteCase({ id, accessToken: token }),
     onSuccess: () => {
+      forgetCaseToken(id);
       void qc.invalidateQueries({ queryKey: ["cases"] });
       onBack();
     },
@@ -1123,7 +1240,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
         <div>
           <h1 className="font-display text-3xl font-semibold sm:text-4xl">{c.title}</h1>
           <p className="mt-1.5 text-sm text-[var(--dim)]">
-            {[c.facts.flightDate, c.facts.departureTime, c.pnr ? `PNR ${c.pnr}` : "", c.facts.reasonText].filter(Boolean).join(" · ")}
+            {[c.facts.flightDate, c.facts.departureTime, c.pnrMasked ? `PNR ${c.pnrMasked}` : "", c.facts.reasonText].filter(Boolean).join(" · ")}
           </p>
         </div>
         <StatusPill status={c.status} />
@@ -1382,6 +1499,101 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   );
 }
 
+function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" }) {
+  const content: Record<
+    "privacy" | "terms" | "disclaimer",
+    { title: string; intro: string; blocks: [string, string][] }
+  > = {
+    privacy: {
+      title: "Privacy policy",
+      intro:
+        "FogRescue is a personal casework tool. This page says exactly what is stored, why, and how you stay in control of it. Last updated 12 December 2026.",
+      blocks: [
+        [
+          "What is stored",
+          "When you save a case, FogRescue stores the details you entered: flight facts (airline, flight, route, date), the airline message you pasted as evidence, your verdict and claim letter, timeline notes, and — only if you type them — your PNR, name, and email/phone for the letter signature. Nothing is collected in the background, and the rights check itself can be used without saving anything.",
+        ],
+        [
+          "How your cases are protected",
+          "Every saved case carries a long, unguessable private access key that stays in your browser. Case pages and actions require that key, so a case cannot be opened by guessing or changing its number. Because the key lives in your browser, anyone using this same browser can open your cases — use the delete option on a shared device.",
+        ],
+        [
+          "PNR and personal details",
+          "Your PNR is shown masked (for example X7••••) in case lists and on the case page; the full PNR appears only inside documents you generate for yourself — your claim letter and AirSewa pack. Your PNR, name, and contact details are never sent to the AI reader: the reply-check feature describes your case to the model using flight facts only.",
+        ],
+        [
+          "AI processing",
+          "Two features use an AI model: reading a pasted airline message into form fields, and checking a pasted airline reply against your rights. The text you paste for those features is sent to the model for that one task. Paste only what you are comfortable having processed, and remove anything unrelated before pasting.",
+        ],
+        [
+          "Deletion and control",
+          "You can delete any case at any time from its case page. Deletion permanently removes the case, its PNR, evidence, claim letter, and timeline. FogRescue does not sell data, run advertising trackers, or share your cases with airlines, DGCA, or AirSewa — it cannot send anything on your behalf.",
+        ],
+      ],
+    },
+    terms: {
+      title: "Terms of use",
+      intro:
+        "By using FogRescue you agree to these simple terms. FogRescue is a self-help tool for Indian domestic air passengers. Last updated 12 December 2026.",
+      blocks: [
+        [
+          "What FogRescue does",
+          "FogRescue reads the airline message you paste, checks your situation against a fixed table of DGCA Civil Aviation Requirements, drafts letters and follow-ups, tracks your case, and prepares an AirSewa-ready grievance pack. You review everything and send or file it yourself — FogRescue never contacts an airline or any authority for you.",
+        ],
+        [
+          "Your responsibilities",
+          "Check every extracted detail before relying on a verdict — a wrong date, flight number, or reason can change the answer. Keep your own copies of tickets, messages, and receipts. Use FogRescue only for your own bookings, or for someone who has asked you to help them.",
+        ],
+        [
+          "Accuracy and outcomes",
+          "Rights summaries are based on DGCA CAR Section 3, Series M, Part IV (Rev. 4, 2023) and Part II refund rules (Rev. 3, 2026), with the rules version and last-verified date printed on every verdict. Rules change, airlines and AirSewa decide each case on its own facts, and no outcome is guaranteed. Verify the current rules on the DGCA website before filing.",
+        ],
+        [
+          "Fair use",
+          "The AI reading features are rate-limited to keep the service usable and affordable for everyone. Automated or bulk use, or attempts to access another person's case, are not permitted.",
+        ],
+      ],
+    },
+    disclaimer: {
+      title: "Disclaimer",
+      intro: "The short version: FogRescue gives you information and drafts, not legal advice or a guaranteed result.",
+      blocks: [
+        [
+          "Not legal advice",
+          "FogRescue is not a law firm, and nothing here is legal advice or creates a lawyer–client relationship. The rights shown are plain-language summaries of the DGCA Civil Aviation Requirements; the official CAR text prevails over any summary. For a high-value or disputed claim, consult a lawyer or a consumer forum.",
+        ],
+        [
+          "No affiliation",
+          "FogRescue is an independent tool. It is not affiliated with, endorsed by, or connected to the DGCA, the Ministry of Civil Aviation, AirSewa, or any airline. Names of airlines and of AirSewa are used only to describe where you send your claim.",
+        ],
+        [
+          "The fog rule, honestly",
+          "Where a disruption is clearly attributable to fog or other meteorological conditions, DGCA rules treat it as an extraordinary circumstance and cash compensation is not payable (CAR Part IV, para 1.5 and 3.3.4). FogRescue will never promise you compensation the rules do not provide — and it will make sure you claim everything the rules do provide: your alternate flight or full refund, facilities, and refund deadlines.",
+        ],
+        [
+          "You send everything yourself",
+          "FogRescue prepares drafts and packs only. It does not email airlines, submit grievances to AirSewa, or act in your name in any way. Always read a draft before sending it, and keep the complaint reference number the airline gives you.",
+        ],
+      ],
+    },
+  };
+  const c = content[section];
+  return (
+    <main className="mx-auto max-w-4xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
+      <h1 className="font-display text-3xl font-semibold sm:text-4xl">{c.title}</h1>
+      <p className="mt-3 text-base leading-relaxed text-[var(--dim)]">{c.intro}</p>
+      <div className="mt-8 space-y-4">
+        {c.blocks.map(([h, b]) => (
+          <section key={h} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+            <h2 className="font-bold">{h}</h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">{b}</p>
+          </section>
+        ))}
+      </div>
+    </main>
+  );
+}
+
 function RightsLibrary({ onCheck }: { onCheck: () => void }) {
   const sections: { title: string; icon: typeof Plane; rows: [string, string, string][] }[] = [
     {
@@ -1392,7 +1604,7 @@ function RightsLibrary({ onCheck }: { onCheck: () => void }) {
         ["Told under 2 weeks, up to 24h before", "Alternate flight or refund, as acceptable to you", "3.3.1"],
         ["Not informed in time (under 24h)", "Alternate flight, OR full refund + compensation ₹5,000 (block ≤1h) / ₹7,500 (1–2h) / ₹10,000 (>2h), capped at one-way basic fare + fuel charge; plus airport meals while waiting", "3.3.2"],
         ["No email/phone on booking", "No financial compensation; refund/alternate + reasonable waiting facilities still apply", "3.3.3"],
-        ["Fog / weather / ATC / security cause", "No cash compensation (extraordinary circumstance). Alternate-or-refund choice remains", "1.5, 3.3.4"],
+        ["Fog / weather / ATC / security cause", "No cash compensation where the disruption is clearly attributable to the conditions (extraordinary circumstance). Alternate-or-refund choice remains; you may ask the airline to state the recorded cause in writing", "1.5, 3.3.4"],
       ],
     },
     {
@@ -1442,9 +1654,10 @@ function RightsLibrary({ onCheck }: { onCheck: () => void }) {
         <p className="flex items-start gap-3 text-base leading-relaxed">
           <CloudFog className="mt-0.5 h-6 w-6 shrink-0 text-amber-300" aria-hidden />
           <span>
-            <strong>The fog rule:</strong> meteorological conditions are an extraordinary circumstance. No cash compensation is
-            payable for fog cancellations or delays (para 1.5, 3.3.4) — but your alternate-flight-or-full-refund choice, refund
-            deadlines, and grievance rights remain fully intact.
+            <strong>The fog rule:</strong> meteorological conditions are an extraordinary circumstance. Where a disruption is
+            clearly attributable to them, no cash compensation is payable (para 1.5, 3.3.4) — the airline should be able to show
+            fog was the actual cause of your flight's disruption. Your alternate-flight-or-full-refund choice, refund deadlines,
+            and grievance rights remain fully intact either way.
           </span>
         </p>
       </div>

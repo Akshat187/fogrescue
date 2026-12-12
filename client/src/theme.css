@@ -1,5 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Public+Sans:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
+/* Standalone safe-area utilities (replaces tailwindcss-safe-area). */
+.pt-safe { padding-top: env(safe-area-inset-top); }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 
 @theme {
   --text-xs: 12px;
@@ -43,6 +46,11 @@
   --warn: #96660a;
   --warn-bg: #fbf0d3;
   --radius: 14px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -95,12 +103,4 @@ body {
     from { opacity: 0; transform: translateY(10px); }
     to { opacity: 1; transform: translateY(0); }
   }
-}
-
-@utility pt-safe {
-  padding-top: env(safe-area-inset-top);
-}
-
-@utility pb-safe {
-  padding-bottom: env(safe-area-inset-bottom);
 }

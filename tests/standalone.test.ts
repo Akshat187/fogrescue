@@ -49,7 +49,7 @@ test("standalone actions extract, decide, save, analyse, and delete a case", asy
       evidenceText: sample,
       pnr: extracted.pnr,
     })) as any;
-    assert.match(checked.verdict.headline, /no cash compensation/i);
+    assert.match(checked.verdict.headline, /compensation/i);
     assert.equal(checked.verdict.extraordinary, true);
 
     const created = (await dispatchAction(Actions, context, "createCase", {
@@ -61,30 +61,32 @@ test("standalone actions extract, decide, save, analyse, and delete a case", asy
     })) as any;
     assert.equal(typeof created.id, "number");
 
-    const listed = (await dispatchAction(Actions, context, "listCases", {})) as any;
+    const listed = (await dispatchAction(Actions, context, "listCases", { accessTokens: [created.accessToken] })) as any;
     assert.equal(listed.cases.length, 1);
     assert.match(listed.cases[0].pnrMasked, /^X7/);
     assert.doesNotMatch(listed.cases[0].pnrMasked, /K2PQ/);
 
-    const detail = (await dispatchAction(Actions, context, "getCase", { id: created.id })) as any;
-    assert.equal(detail.pnr, "X7K2PQ");
+    const detail = (await dispatchAction(Actions, context, "getCase", { id: created.id, accessToken: created.accessToken })) as any;
+    assert.doesNotMatch(detail.pnrMasked, /K2PQ/);
+    await assert.rejects(() => dispatchAction(Actions, context, "getCase", { id: created.id, accessToken: "wrong-token" }));
     assert.match(detail.claimLetter, /DGCA|CAR Part IV/);
 
     const analysis = (await dispatchAction(Actions, context, "analyseReply", {
       id: created.id,
+      accessToken: created.accessToken,
       replyText: "We regret the inconvenience. As per policy, no refund will be provided for weather disruption.",
     })) as any;
     assert.equal(analysis.assessment, "rejected");
     assert.ok(analysis.gaps.length > 0);
     assert.match(analysis.followUpDraft, /extraordinary circumstance/);
 
-    const pack = (await dispatchAction(Actions, context, "airSewaPack", { id: created.id })) as any;
+    const pack = (await dispatchAction(Actions, context, "airSewaPack", { id: created.id, accessToken: created.accessToken })) as any;
     assert.match(pack.filename, /airsewa-pack/);
     assert.match(pack.content, /AirSewa/);
 
-    const deleted = (await dispatchAction(Actions, context, "deleteCase", { id: created.id })) as any;
+    const deleted = (await dispatchAction(Actions, context, "deleteCase", { id: created.id, accessToken: created.accessToken })) as any;
     assert.deepEqual(deleted, { ok: true });
-    const afterDelete = (await dispatchAction(Actions, context, "listCases", {})) as any;
+    const afterDelete = (await dispatchAction(Actions, context, "listCases", { accessTokens: [created.accessToken] })) as any;
     assert.equal(afterDelete.cases.length, 0);
   } finally {
     database.close();

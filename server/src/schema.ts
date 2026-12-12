@@ -37,6 +37,11 @@ export const cases = sqliteTable("cases", {
     .default("unknown"),
   fareInr: integer("fare_inr"),
   pnr: text("pnr"),
+  // Unguessable per-case capability token, generated at creation and
+  // returned only to the creator's browser. Every case-scoped action must
+  // present a token the caller already holds; tokens are never minted or
+  // disclosed for rows the caller cannot already open.
+  accessToken: text("access_token"),
   passengerName: text("passenger_name").notNull().default(""),
   contactEmail: text("contact_email").notNull().default(""),
   evidenceText: text("evidence_text").notNull().default(""),
@@ -52,6 +57,16 @@ export const cases = sqliteTable("cases", {
     .notNull()
     .$defaultFn(() => new Date()),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// One row per AI (ctx.inference) call. Powers the Phase 1 cost/abuse guard:
+// hourly per-feature caps and a daily total kill switch in actions.ts.
+export const aiCalls = sqliteTable("ai_calls", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
 });

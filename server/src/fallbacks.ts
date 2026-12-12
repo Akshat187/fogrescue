@@ -20,6 +20,7 @@ export interface ExtractedEvidence {
     | "unknown";
   reasonText: string | null;
   noticeTiming: "over_2_weeks" | "2_weeks_to_24h" | "under_24h" | "at_airport" | "unknown";
+  uncertainFields: string[];
 }
 
 const AIRLINES: Array<[RegExp, string]> = [
@@ -114,6 +115,15 @@ export function extractEvidenceFallback(text: string): ExtractedEvidence {
     reasonCategory,
     reasonText,
     noticeTiming: "unknown",
+    uncertainFields: [
+      ...(!airline ? ["airline"] : []),
+      ...(!flight ? ["flightNumber"] : []),
+      ...(!route && !airportRoute ? ["origin", "destination"] : []),
+      ...(!extractDate(text) ? ["flightDate"] : []),
+      ...(!time ? ["departureTime"] : []),
+      ...(!pnr ? ["pnr"] : []),
+      "noticeTiming",
+    ],
   };
 }
 

@@ -86,8 +86,8 @@ function applyMigrations(sqlite: DatabaseSync): void {
   );
   if (hasCases && applied.size === 0) {
     const insert = sqlite.prepare("INSERT OR IGNORE INTO _fogrescue_migrations (name, applied_at) VALUES (?, ?)");
-    for (const file of files) insert.run(file, Date.now());
-    return;
+    for (const file of files.filter((f) => f <= "0002_fogrescue_cases.sql")) insert.run(file, Date.now());
+    // fall through so Phase 1 migration 0003 (access_token, ai_calls) still applies
   }
 
   for (const file of files) {
