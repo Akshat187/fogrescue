@@ -87,6 +87,7 @@ const FIELDS = {
 
 type Verdict = ApiResponse<typeof api, "checkRights">["verdict"];
 type CaseDetail = ApiResponse<typeof api, "getCase">;
+type Readiness = ApiResponse<typeof api, "checkRights">["readiness"];
 type CaseSummary = ApiResponse<typeof api, "listCases">["cases"][number];
 type View = "home" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer";
 
@@ -312,7 +313,7 @@ function StatusPill({ status }: { status: string }) {
   return <span className={cx("inline-flex rounded-full px-2.5 py-1 text-xs font-bold", tone)}>{STATUS_LABELS[status] ?? status}</span>;
 }
 
-function VerdictCard({ verdict, missing }: { verdict: Verdict; missing?: string[] }) {
+function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missing?: string[]; readiness?: Readiness }) {
   const iconFor = (s: string) =>
     s === "entitled" ? (
       <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--good)]" aria-hidden />
@@ -348,6 +349,43 @@ function VerdictCard({ verdict, missing }: { verdict: Verdict; missing?: string[
               />
             </div>
             <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">{verdict.evidenceStrength.note}</p>
+          </div>
+        ) : null}
+        {verdict.ruleTrace?.length ? (
+          <ol aria-label="How this verdict was reached" className="mt-3 grid gap-2 sm:grid-cols-3">
+            {verdict.ruleTrace.map((s) => (
+              <li key={s.step} className="rounded-xl bg-[var(--surface)] px-3.5 py-2.5 text-sm">
+                <span className="font-mono text-xs font-bold text-[var(--accent)]">{s.step}</span>{" "}
+                <strong>{s.label}</strong>
+                <span className="mt-0.5 block text-[var(--dim)]">{s.detail}</span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        {verdict.skeptic?.note ? (
+          <div aria-label="Skeptic mode: airline claim versus DGCA" className="mt-3 rounded-xl bg-[var(--surface)] px-3.5 py-3">
+            <p className="text-sm font-bold">Skeptic Mode — do not just take the airline's word</p>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5">
+                <p className="text-xs font-bold tracking-wide uppercase text-[var(--dim)]">What the airline claims</p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm">{verdict.skeptic.airlineClaims.map((c)=><li key={c}>{c}</li>)}</ul>
+              </div>
+              <div className="rounded-lg bg-[var(--good-bg)] px-3 py-2.5">
+                <p className="text-xs font-bold tracking-wide uppercase text-[var(--dim)]">What DGCA still requires</p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm">{verdict.skeptic.dgcaRequires.map((c)=><li key={c}>{c}</li>)}</ul>
+              </div>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{verdict.skeptic.note}</p>
+          </div>
+        ) : null}
+        {readiness ? (
+          <div aria-label="AirSewa evidence readiness" className="mt-3 rounded-xl bg-[var(--surface)] px-3.5 py-3">
+            <p className="flex flex-wrap items-center gap-2 text-sm"><strong>AirSewa evidence readiness: {readiness.score}%</strong><span className="text-[var(--dim)]">({readiness.level.replace("_"," ")})</span></p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--surface-2)]" role="img" aria-label={`Evidence readiness ${readiness.score} percent`}><div className={cx("h-full rounded-full", readiness.level==="ready"?"bg-[var(--good)]":readiness.level==="nearly"?"bg-[var(--warn)]":"bg-[var(--bad)]")} style={{width:`${readiness.score}%`}} /></div>
+            <ul className="mt-2 space-y-1 text-sm">
+              {readiness.checklist.map((c)=>(<li key={c.label} className="flex gap-2">{c.done?<Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--good)]" aria-hidden />:<X className="mt-0.5 h-4 w-4 shrink-0 text-[var(--bad)]" aria-hidden />}<span>{c.label}{c.done?"":<span className="text-[var(--dim)]"> — {c.hint}</span>}</span></li>))}
+            </ul>
+            <p className="mt-1.5 text-sm text-[var(--dim)]">{readiness.note} Keep meal/hotel/cab receipts separately to attach.</p>
           </div>
         ) : null}
       </div>
@@ -1004,7 +1042,7 @@ function CheckRights({
   onSaved: (id: number) => void;
 }) {
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
-  const [result, setResult] = useState<{ verdict: Verdict; missing: string[] } | null>(null);
+  const [result, setResult] = useState<{ verdict: Verdict; missing: string[]; readiness: Readiness } | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
@@ -1220,7 +1258,7 @@ function CheckRights({
         <div ref={verdictRef} className="scroll-mt-24 space-y-5">
           {result ? (
             <>
-              <VerdictCard verdict={result.verdict} missing={result.missing} />
+              <VerdictCard verdict={result.verdict} missing={result.missing} readiness={result.readiness} />
               <ShareReport facts={facts} />
               <section aria-label="Save as a case" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
                 <h3 className="font-display text-2xl font-semibold">Save this as a case</h3>
@@ -1798,7 +1836,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">
-          <VerdictCard verdict={c.verdict} missing={c.missing} />
+          <VerdictCard verdict={c.verdict} missing={c.missing} readiness={c.readiness} />
           <ShareReport facts={c.facts} />
           {c.evidenceText ? (
             <section aria-label="Evidence on record" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">

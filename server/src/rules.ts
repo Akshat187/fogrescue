@@ -62,6 +62,10 @@ export type Verdict = {
   // Round 4: how strong the recorded evidence is (strong/medium/weak),
   // from facts completeness only — never from the model's opinion.
   evidenceStrength: { level: "strong" | "medium" | "weak"; score: number; missing: string[]; note: string };
+  // Round 5 Skeptic Mode: airline's claim vs what DGCA still requires.
+  skeptic: { causeStatus: "claimed_unverified" | "stated" | "not_stated"; airlineClaims: string[]; dgcaRequires: string[]; note: string };
+  // Round 5 live rule trace: parsed facts -> cause -> clauses applied.
+  ruleTrace: { step: string; label: string; detail: string }[];
   rulesVersion: string;
   verifiedOn: string;
 };
@@ -69,7 +73,7 @@ export type Verdict = {
 // Versioned rules: bump RULES_VERSION whenever the table below changes, and
 // re-verify against the official CAR text. Shown on every verdict so a user
 // (or an airline officer) can see exactly which rules produced the answer.
-export const RULES_VERSION = "FogRescue rules v1.2 · DGCA CAR Part IV Rev. 4 (25 Jan 2023) · CAR Part II Rev. 3 (2026)";
+export const RULES_VERSION = "FogRescue rules v1.3 · DGCA CAR Part IV Rev. 4 (25 Jan 2023) · CAR Part II Rev. 3 (2026)";
 export const RULES_VERIFIED_ON = "12 Dec 2026";
 
 // Printed on every result, claim letter, AirSewa pack, and shareable
@@ -146,6 +150,48 @@ export function evidenceStrength(f: Facts): Verdict["evidenceStrength"] {
   return { level, score, missing, note };
 }
 
+export function buildSkeptic(f: Facts, items: VerdictItem[]): Verdict["skeptic"] {
+  const extraordinary = isExtraordinary(f.reasonCategory);
+  const causeStatus = f.reasonCategory === "unknown" ? "not_stated" : extraordinary ? "claimed_unverified" : "stated";
+  const airlineClaims = [
+    `Disruption: ${f.disruptionType.replace("_", " ")}`,
+    `Stated cause: ${statedReasonText(f)}${causeStatus === "claimed_unverified" ? " (airline-claimed, not independently verified)" : ""}`,
+    ...(extraordinary ? ["Implied claim: extraordinary circumstance, so no cash compensation"] : []),
+  ];
+  const dgcaRequires = items.filter(i=>i.status==="entitled").map(i=>`${i.title} (${i.clause})`);
+  if (extraordinary) dgcaRequires.push("Written proof the cause was clearly attributable to weather/ATC/security for THIS flight (para 1.5 / 3.3.4)");
+  const note = extraordinary
+    ? "Fog, if proven, removes cash compensation only. It does not cancel alternate-flight/refund rights or applicable duty of care. Treat the fog claim as unverified until the airline shows the recorded cause and visibility/ATC evidence."
+    : f.reasonCategory === "unknown"
+      ? "No cause is recorded yet, so compensation cannot be decided. Alternate/refund and applicable care duties still apply; get the recorded cause in writing."
+      : "The stated cause is not an extraordinary circumstance on its face, so the normal compensation and care rules are assessed below.";
+  return { causeStatus, airlineClaims, dgcaRequires, note };
+}
+export function buildRuleTrace(f: Facts, items: VerdictItem[]): Verdict["ruleTrace"] {
+  const parsed = [f.airline, f.flightNumber, [f.origin,f.destination].filter(Boolean).join(" \u2192 "), f.flightDate].filter(Boolean).join(" \u00b7 ") || "Flight facts incomplete";
+  const clauses = [...new Set(items.map(i=>i.clause))].join("; ");
+  return [
+    { step: "1", label: "Message / facts parsed", detail: `${parsed} \u00b7 ${f.disruptionType.replace("_"," ")}` },
+    { step: "2", label: "Cause assessed", detail: `${statedReasonText(f)}${isExtraordinary(f.reasonCategory) ? " \u2014 claimed extraordinary circumstance, unverified" : f.reasonCategory==="unknown" ? " \u2014 not stated, never assumed to be fog" : ""}` },
+    { step: "3", label: "DGCA rule applied", detail: clauses || "CAR Part IV" },
+  ];
+}
+export type EvidenceReadiness = { score: number; level: "ready"|"nearly"|"not_ready"; checklist: {label:string; done:boolean; hint:string}[]; note: string };
+export function evidenceReadiness(f: Facts & {evidenceText:string; pnr:string; passengerName?:string; contactEmail?:string; hasAirlineReply?:boolean; hasComplaintRef?:boolean}): EvidenceReadiness {
+  const checklist = [
+    {label:"PNR / booking reference", done:Boolean(f.pnr.trim()), hint:"On your ticket / Manage Booking"},
+    {label:"Flight number and date", done:Boolean(f.flightNumber.trim() && f.flightDate.trim()), hint:"Exact flight as booked"},
+    {label:"Route recorded", done:Boolean(f.origin.trim() && f.destination.trim()), hint:"From and to airports"},
+    {label:"Airline disruption message saved", done:Boolean(f.evidenceText.trim()), hint:"SMS/email screenshot with timestamp"},
+    {label:"Stated cause in writing", done:f.reasonCategory!=="unknown", hint:"Ask airline for recorded cause for this flight"},
+    {label:"Notice timing known", done:f.disruptionType!=="cancelled" || f.noticeTiming!=="unknown", hint:"When airline informed you decides compensation"},
+    {label:"Passenger name / contact for filing", done:Boolean((f.passengerName||"").trim() || (f.contactEmail||"").trim()), hint:"AirSewa asks who is filing"},
+    {label:"Airline reply or complaint reference", done:Boolean(f.hasAirlineReply || f.hasComplaintRef), hint:"Complain to airline first; keep reference number"},
+  ];
+  const score=Math.round(checklist.filter(c=>c.done).length/checklist.length*100);
+  const level=score>=85?"ready":score>=55?"nearly":"not_ready";
+  return {score,level,checklist,note: level==="ready"?"Ready to file: attach ticket, disruption message, airline reply and any expense receipts on AirSewa.":level==="nearly"?"Nearly ready: fill the unchecked items first so AirSewa does not bounce the grievance for missing basics.":"Not ready yet: collect the unchecked basics before filing; keep expense receipts separately."};
+}
 export function decide(f: Facts): Verdict {
   const extraordinary = isExtraordinary(f.reasonCategory);
   const reasonUnknown = f.reasonCategory === "unknown";
@@ -451,6 +497,8 @@ export function decide(f: Facts): Verdict {
     statedReason: statedReasonText(f),
     humanReview,
     evidenceStrength: evidenceStrength(f),
+    skeptic: buildSkeptic(f, items),
+    ruleTrace: buildRuleTrace(f, items),
     disclaimer: DISCLAIMER,
     rulesVersion: RULES_VERSION,
     verifiedOn: RULES_VERIFIED_ON,
@@ -543,6 +591,10 @@ Refund timeline applicable: ${verdict.refundTimeline}
 == Case history so far ==
 Current status in FogRescue: ${opts.status}
 ${opts.events.length ? opts.events.map((e) => `- ${e.eventDate ?? ""} ${e.title}${e.detail ? ": " + e.detail : ""}`).join("\n") : "- (No steps logged yet — complain to the airline first and keep the reference number.)"}
+
+== Evidence readiness ==
+Score: ${evidenceReadiness({...f, evidenceText: opts.evidenceText, pnr: opts.pnr, passengerName: opts.passengerName, contactEmail: opts.contactEmail, hasAirlineReply: opts.events.some(e=>/reply/i.test(e.title))}).score}% — ${evidenceReadiness({...f, evidenceText: opts.evidenceText, pnr: opts.pnr, passengerName: opts.passengerName, contactEmail: opts.contactEmail, hasAirlineReply: opts.events.some(e=>/reply/i.test(e.title))}).note}
+${evidenceReadiness({...f, evidenceText: opts.evidenceText, pnr: opts.pnr, passengerName: opts.passengerName, contactEmail: opts.contactEmail, hasAirlineReply: opts.events.some(e=>/reply/i.test(e.title))}).checklist.map(c=>`- [${c.done?"x":" "}] ${c.label}`).join("\n")}
 
 == Evidence to attach on AirSewa ==
 - E-ticket / booking confirmation (with PNR)
