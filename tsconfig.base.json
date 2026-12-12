@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "Preserve",
+    "module": "ESNext",
     "moduleDetection": "force",
     "moduleResolution": "bundler",
     "allowJs": true,
@@ -18,7 +18,6 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "isolatedModules": true,
-    "incremental": true,
-    "tsBuildInfoFile": "./.tsbuildinfo"
+    "incremental": true
   }
 }

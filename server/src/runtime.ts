@@ -1,0 +1,227 @@
+import { DatabaseSync } from "node:sqlite";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { drizzle, type SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
+import { z } from "zod";
+
+export { z };
+
+export interface InferenceOptions<T> {
+  schema: z.ZodType<T>;
+  fallback?: () => T | Promise<T>;
+}
+
+export interface ActionContext {
+  db<TSchema extends Record<string, unknown> = Record<string, never>>(): SqliteRemoteDatabase<TSchema>;
+  inference: {
+    complete<T>(prompt: string, options: InferenceOptions<T>): Promise<T>;
+  };
+  invalidateQueries(): void;
+}
+
+export interface ActionDefinition<Request, Response> {
+  description: string;
+  request: z.ZodType<Request>;
+  response: z.ZodType<Response>;
+  handler(ctx: ActionContext, args: Request): Promise<Response>;
+}
+
+export type ActionsModule = Record<string, ActionDefinition<any, any>>;
+
+export function defineAction<Request, Response>(
+  definition: ActionDefinition<Request, Response>,
+): ActionDefinition<Request, Response> {
+  return definition;
+}
+
+type SqlParam = null | number | bigint | string | Uint8Array;
+
+function sqlParams(params: unknown[]): SqlParam[] {
+  return params.map((value) => {
+    if (value === undefined) return null;
+    if (value == null || typeof value === "number" || typeof value === "bigint" || typeof value === "string") {
+      return value;
+    }
+    if (value instanceof Uint8Array) return value;
+    if (value instanceof Date) return value.getTime();
+    if (typeof value === "boolean") return value ? 1 : 0;
+    return JSON.stringify(value);
+  });
+}
+
+function findMigrationsDir(): string {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    process.env.FOGRESCUE_MIGRATIONS_DIR,
+    resolve(here, "../../drizzle"),
+    resolve(process.cwd(), "drizzle"),
+  ].filter((value): value is string => Boolean(value));
+  const found = candidates.find((candidate) => existsSync(candidate));
+  if (!found) throw new Error("Could not find the drizzle migrations directory.");
+  return found;
+}
+
+function applyMigrations(sqlite: DatabaseSync): void {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS _fogrescue_migrations (
+      name TEXT PRIMARY KEY,
+      applied_at INTEGER NOT NULL
+    );
+  `);
+
+  const applied = new Set(
+    (sqlite.prepare("SELECT name FROM _fogrescue_migrations").all() as Array<{ name: string }>).map((row) => row.name),
+  );
+  const migrationsDir = findMigrationsDir();
+  const files = readdirSync(migrationsDir)
+    .filter((name) => name.endsWith(".sql"))
+    .sort();
+
+  // Databases created by the original hosted runtime already have the final
+  // schema but no standalone migration ledger. Mark the shipped migrations as
+  // applied instead of replaying the destructive second migration.
+  const hasCases = Boolean(
+    sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cases'").get(),
+  );
+  if (hasCases && applied.size === 0) {
+    const insert = sqlite.prepare("INSERT OR IGNORE INTO _fogrescue_migrations (name, applied_at) VALUES (?, ?)");
+    for (const file of files) insert.run(file, Date.now());
+    return;
+  }
+
+  for (const file of files) {
+    if (applied.has(file)) continue;
+    const sql = readFileSync(join(migrationsDir, file), "utf8");
+    sqlite.exec("BEGIN");
+    try {
+      for (const statement of sql.split("--> statement-breakpoint")) {
+        const trimmed = statement.trim();
+        if (trimmed) sqlite.exec(trimmed);
+      }
+      sqlite.prepare("INSERT INTO _fogrescue_migrations (name, applied_at) VALUES (?, ?)").run(file, Date.now());
+      sqlite.exec("COMMIT");
+    } catch (error) {
+      sqlite.exec("ROLLBACK");
+      throw error;
+    }
+  }
+}
+
+export interface StandaloneDatabase {
+  db<TSchema extends Record<string, unknown> = Record<string, never>>(): SqliteRemoteDatabase<TSchema>;
+  close(): void;
+}
+
+export function createDatabase(path = process.env.FOGRESCUE_DB_PATH ?? "data/fogrescue.db"): StandaloneDatabase {
+  if (path !== ":memory:") mkdirSync(dirname(resolve(path)), { recursive: true });
+  const sqlite = new DatabaseSync(path);
+  sqlite.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+  applyMigrations(sqlite);
+
+  const execute = async (sql: string, params: unknown[], method: "run" | "all" | "values" | "get") => {
+    const statement = sqlite.prepare(sql);
+    statement.setReturnArrays(true);
+    const bound = sqlParams(params);
+    if (method === "run") {
+      statement.run(...bound);
+      return { rows: [] };
+    }
+    if (method === "get") {
+      const row = statement.get(...bound) as unknown[] | undefined;
+      return { rows: row ?? [] };
+    }
+    return { rows: statement.all(...bound) as unknown as unknown[][] };
+  };
+
+  const database = drizzle(execute, async (batch) => {
+    sqlite.exec("BEGIN");
+    try {
+      const results = [];
+      for (const query of batch) results.push(await execute(query.sql, query.params, query.method));
+      sqlite.exec("COMMIT");
+      return results;
+    } catch (error) {
+      sqlite.exec("ROLLBACK");
+      throw error;
+    }
+  });
+
+  return {
+    db: <TSchema extends Record<string, unknown> = Record<string, never>>() =>
+      database as unknown as SqliteRemoteDatabase<TSchema>,
+    close: () => sqlite.close(),
+  };
+}
+
+async function inferenceComplete<T>(prompt: string, options: InferenceOptions<T>): Promise<T> {
+  const apiKey = process.env.INFERENCE_API_KEY;
+  const model = process.env.INFERENCE_MODEL;
+  if (!apiKey || !model) {
+    if (options.fallback) return options.fallback();
+    throw new Error("Inference is not configured. Set INFERENCE_API_KEY and INFERENCE_MODEL.");
+  }
+
+  const baseUrl = (process.env.INFERENCE_BASE_URL ?? "https://api.openai.com/v1").replace(/\/$/, "");
+  try {
+    const response = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content:
+              "Return only one JSON object matching the supplied JSON Schema. Do not add markdown or commentary.",
+          },
+          {
+            role: "user",
+            content: `${prompt}\n\nJSON Schema:\n${JSON.stringify(z.toJSONSchema(options.schema))}`,
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!response.ok) throw new Error(`Inference provider returned HTTP ${response.status}.`);
+    const payload = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const content = payload.choices?.[0]?.message?.content;
+    if (!content) throw new Error("Inference provider returned no content.");
+    return options.schema.parse(JSON.parse(content));
+  } catch (error) {
+    if (options.fallback) {
+      console.error("Inference failed; using deterministic fallback.", error);
+      return options.fallback();
+    }
+    throw error;
+  }
+}
+
+export function createActionContext(database: StandaloneDatabase): ActionContext {
+  return {
+    db: database.db,
+    inference: { complete: inferenceComplete },
+    // The standalone client owns React Query invalidation after mutations.
+    invalidateQueries: () => undefined,
+  };
+}
+
+export async function dispatchAction(
+  actions: ActionsModule,
+  context: ActionContext,
+  name: string,
+  args: unknown,
+): Promise<unknown> {
+  const action = actions[name];
+  if (!action) throw new Error(`Unknown action: ${name}`);
+  const request = action.request.parse(args ?? {});
+  const response = await action.handler(context, request);
+  return action.response.parse(response);
+}

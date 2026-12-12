@@ -1,20 +1,45 @@
-// Typed RPC client. Types come straight from `server/src/actions.ts` — no
-// codegen. `createActionClient` returns a proxy that POSTs `{action, args}`
-// to `./actions` and returns the typed response.
-//
-// `import type { Actions }` is type-only by design: the client bundle never
-// pulls in any server runtime (bun:sqlite, file APIs, etc.). With
-// `verbatimModuleSyntax: true`, dropping `type` is a compile error.
-
 import type { Actions } from "../../server/src/actions";
-import { createActionClient } from "@hatch/space-sdk/client";
+import type { ActionDefinition } from "../../server/src/runtime";
 
-export const api = createActionClient<typeof Actions>();
+export type ApiRequest<TActions, TName extends keyof TActions> =
+  TActions[TName] extends ActionDefinition<infer Request, any>
+    ? Request
+    : TActions[TName] extends (args: infer Request) => Promise<unknown>
+      ? Request
+      : never;
+export type ApiResponse<TActions, TName extends keyof TActions> =
+  TActions[TName] extends { handler: (...args: any[]) => Promise<infer Response> }
+    ? Response
+    : TActions[TName] extends (...args: any[]) => Promise<infer Response>
+      ? Response
+      : never;
 
-// Re-exported for convenience so client code can do
-//
-//     import { api, type ApiResponse } from "./api";
-//     type Article = ApiResponse<typeof api, "listArticles">["articles"][number];
-//
-// They are also available directly from "@hatch/space-sdk/client".
-export type { ApiRequest, ApiResponse } from "@hatch/space-sdk/client";
+type ActionClient<TActions> = {
+  [TName in keyof TActions]: TActions[TName] extends {
+    handler: (ctx: any, args: infer Request) => Promise<infer Response>;
+  }
+    ? (args: Request) => Promise<Response>
+    : never;
+};
+
+async function callAction(action: string, args: unknown): Promise<unknown> {
+  const response = await fetch("/actions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action, args }),
+  });
+  const payload = (await response.json().catch(() => ({}))) as { result?: unknown; error?: string };
+  if (!response.ok) throw new Error(payload.error ?? `Request failed with HTTP ${response.status}.`);
+  return payload.result;
+}
+
+export const api = new Proxy(
+  {},
+  {
+    get: (_target, property) => {
+      if (typeof property !== "string") return undefined;
+      return (args: unknown) => callAction(property, args);
+    },
+  },
+) as ActionClient<typeof Actions>;
+

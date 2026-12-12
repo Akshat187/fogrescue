@@ -1,7 +1,8 @@
-import { defineAction, z, type ActionsModule } from "@hatch/space-sdk";
+import { defineAction, z, type ActionsModule } from "./runtime.js";
+import { analyseReplyFallback, extractEvidenceFallback } from "./fallbacks.js";
 import { asc, desc, eq } from "drizzle-orm";
-import * as schema from "./schema";
-import { airSewaPack, claimLetter, decide, missingEvidence, type Facts, type Verdict } from "./rules";
+import * as schema from "./schema.js";
+import { airSewaPack, claimLetter, decide, missingEvidence, type Facts, type Verdict } from "./rules.js";
 
 const factsShape = {
   airline: z.string().trim().max(80).default(""),
@@ -160,6 +161,7 @@ export const Actions = {
             reasonText: z.string().nullable(),
             noticeTiming: z.enum(["over_2_weeks", "2_weeks_to_24h", "under_24h", "at_airport", "unknown"]),
           }),
+          fallback: () => extractEvidenceFallback(args.text),
         },
       );
     },
@@ -453,6 +455,7 @@ export const Actions = {
             explanation: z.string(),
             followUpDraft: z.string(),
           }),
+          fallback: () => analyseReplyFallback(args.replyText, verdict, row.passengerName),
         },
       );
       await db.insert(schema.caseEvents).values({

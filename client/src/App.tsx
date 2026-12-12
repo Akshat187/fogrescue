@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import {
 AlertTriangle,
 ArrowRight,
@@ -30,12 +29,58 @@ Trash2,
 UtensilsCrossed,
 X,
 } from "lucide-react";
-import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
-import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
-import heroImg from "./assets/fog-runway-hero.webp";
+import heroImg from "./assets/fog-runway-hero.svg";
 
-const FIELDS = actionFields<typeof Actions>();
+function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none fixed inset-x-0 top-0 z-50"
+      style={{ height: "env(safe-area-inset-top)", backgroundColor }}
+    />
+  );
+}
+
+type FieldProps = {
+  name: string;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  autoComplete?: string;
+  inputMode?: "decimal" | "email" | "numeric" | "tel" | "text";
+};
+
+const field = (name: string, props: Omit<FieldProps, "name"> = {}): FieldProps => ({ name, ...props });
+
+// Local field metadata mirrors the server action schemas. It replaces the
+// hosted runtime's compile-time field macro without changing form behaviour.
+const FIELDS = {
+  extractEvidence: { text: field("text", { maxLength: 6000 }) },
+  checkRights: {
+    airline: field("airline", { maxLength: 80, autoComplete: "organization" }),
+    flightNumber: field("flightNumber", { maxLength: 20 }),
+    origin: field("origin", { maxLength: 60 }),
+    destination: field("destination", { maxLength: 60 }),
+    blockTimeHours: field("blockTimeHours", { min: 0, max: 30, step: 0.1, inputMode: "decimal" }),
+    delayHours: field("delayHours", { min: 0, max: 96, step: 0.5, inputMode: "decimal" }),
+    fareInr: field("fareInr", { min: 0, max: 10000000, step: 1, inputMode: "numeric" }),
+    reasonText: field("reasonText", { maxLength: 300 }),
+    evidenceText: field("evidenceText", { maxLength: 6000 }),
+  },
+  createCase: {
+    passengerName: field("passengerName", { maxLength: 100, autoComplete: "name" }),
+    contactEmail: field("contactEmail", { maxLength: 150, autoComplete: "email", inputMode: "email" }),
+    pnr: field("pnr", { maxLength: 20 }),
+  },
+  saveClaimLetter: { letter: field("letter", { maxLength: 12000 }) },
+  analyseReply: { replyText: field("replyText", { maxLength: 8000 }) },
+  addCaseNote: {
+    title: field("title", { maxLength: 200 }),
+    detail: field("detail", { maxLength: 2000 }),
+  },
+};
 
 type Verdict = ApiResponse<typeof api, "checkRights">["verdict"];
 type CaseDetail = ApiResponse<typeof api, "getCase">;

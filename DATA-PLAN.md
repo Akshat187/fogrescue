@@ -3,9 +3,9 @@
 ## Context provenance
 - `i am not building the project for hackont fo my self i build hich should have great ui design and production ready ebsite` + `FogRescue ko production website banao` + `Abhi banao, hackathon mein submit nahi karunga` (verbatim request; build now as a production-quality website for the user, explicitly NOT a hackathon submission/demo)
 - `Lock FogRescue 2.0` (prior user statement; the locked concept: India's fog-disruption passenger caseworker — evidence-backed case, DGCA clause-cited rights incl. weather exception, follow-through/escalation, AirSewa-ready pack)
-- Spec file `~/workspace/winter-hacks/fogrescue-spec.md` (handed-off source; agent loop ingest→investigate→decide→act→monitor→escalate, hard rule: fog = extraordinary circumstance, NO cash compensation, never claim otherwise; mask PNR, permission before sending, case deletion)
+- Original product specification (handed-off source; agent loop ingest→investigate→decide→act→monitor→escalate, hard rule: fog = extraordinary circumstance, NO cash compensation, never claim otherwise; mask PNR, permission before sending, case deletion)
 - Parent conversation: user wants real-world problem, AI agent that acts, easy/simple explanations; challenges noted: no airline/IRCTC booking API (cannot truly rebook), legal accuracy, AirSewa/AirHelp exist (wedge = during-disruption casework + automatic follow-through)
-- Honest product boundary inside this artifact: it cannot send email to an airline or submit to AirSewa on the user's behalf. It generates the claim/follow-up drafts (copy + mailto), tracks the case with deadlines, analyses pasted airline replies, and produces a downloadable AirSewa-ready pack the user files themselves. UI must say this plainly, never simulate sending.
+- Honest product boundary inside this application: it cannot send email to an airline or submit to AirSewa on the user's behalf. It generates the claim/follow-up drafts (copy + mailto), tracks the case with deadlines, analyses pasted airline replies, and produces a downloadable AirSewa-ready pack the user files themselves. UI must say this plainly, never simulate sending.
 
 ## Tested sources
 ### DGCA CAR Section 3, Series M, Part IV (primary rules text, Rev. 4 dated 25 Jan 2023, effective 15 Feb 2023)
@@ -28,15 +28,13 @@
 **Sample output**: AirSewa is Ministry of Civil Aviation grievance portal (airsewa.gov.in / app), CAR Part IV para 3.9.2; ladder: airline customer care → nodal officer → appellate authority → AirSewa → statutory body/court (3.9.3). Portal URL as printed in sources: https://airsewa.gov.in
 **Processing**: outbound link only (target _blank); pack is a downloadable text file with fields AirSewa asks for (airline, PNR, flight, date, summary, relief sought, evidence list). No submission is simulated.
 
-### ctx.inference extraction (SMS/email → structured facts) and reply analysis
+### Message extraction and reply analysis
 **Used by**: `extractEvidence` and `analyseReply` server actions
-**Test command**: `printf ... > /tmp/probe-fog.ts; bun /opt/muse/assets/spaces/ts-runtime/dist/probe-ctx.js < /tmp/probe-fog.ts` with `return await ctx.inference.complete(prompt, { schema: z.object({ airline, flightNumber, reason }) })`
-**Sample output**: `{"airline":"IndiGo","flightNumber":"6E-2134","reason":"low visibility fog"}` (~2s)
-**Processing**: model only extracts/classifies facts the user pasted (null when absent, never guesses); all entitlement decisions come from the deterministic DGCA table, never the model. Extraction result fills editable form fields for user confirmation before any verdict/letter.
+**Processing**: an optional OpenAI-compatible inference provider may extract/classify only facts the user pasted (null when absent, never guesses). Without provider configuration, conservative deterministic fallbacks in `server/src/fallbacks.ts` are used. All entitlement decisions come from the deterministic DGCA table, never the model. Extraction fills editable form fields for user confirmation before any verdict/letter.
 
 ### Hero imagery
 **Used by**: landing hero background
-**Source**: one generated illustration via media.generate_image into `client/src/assets/` (drawn/painted foggy runway at dawn, amber runway lights, parked aircraft silhouette, no text/logos) — decoration, not a photograph of a real place. No other imagery; airline logos are never reproduced (airlines named in text only).
+**Source**: a hand-authored text SVG in `client/src/assets/fog-runway-hero.svg` (foggy runway, amber lights, parked aircraft silhouette, no text/logos) — decoration, not a photograph of a real place, and no binary asset is required to build. No other imagery; airline logos are never reproduced (airlines named in text only).
 
 ## Long-term data behavior
 - **Refresh policy**: none — no external live data; DGCA rules are versioned reference content in code with revision dates shown. No cron.

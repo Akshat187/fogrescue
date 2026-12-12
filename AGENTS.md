@@ -1,23 +1,17 @@
-# Building this web artifact
+# FogRescue development notes
 
-This directory is a web artifact — a TypeScript space: a React client in
-`client/`, server actions in `server/src/actions.ts`, the schema in
-`server/src/schema.ts`, and Drizzle SQL migrations in `drizzle/` (see
-`space.json` for its runtime and slug).
+FogRescue is a standalone React/Vite client plus a Node.js action server.
+It must remain buildable from a fresh clone with public npm dependencies only.
 
-Build, audit, and ship it only through the web-artifact tools your builder
-instructions describe. Do not hand-edit the built bundle under
-`~/workspace/ts-spaces/<slug>/.space-build/`, and do not `bun run build`:
-neither publishes the artifact.
-
-If you are not the builder subagent (for example, the main assistant landed
-here), do not build from this directory. List the existing artifacts and
-request a change by describing the edit — that spawns a builder to do the
-work.
-
-## This artifact's data
-
-This artifact's data lives in `~/workspace/ts-spaces/<slug>/app.db`, managed by
-the app. If you are the main agent, follow your own Artifacts instructions for
-reading and changing a web artifact's records. Do not run sqlite or scripts
-against `~/workspace/ts-spaces/<slug>/app.db`.
+- Client: `client/src/`, built by Vite into `client/dist/`.
+- Server actions: `server/src/actions.ts`.
+- Local action runtime: `server/src/runtime.ts`.
+- HTTP/static server: `server/src/index.ts`.
+- Database schema and migrations: `server/src/schema.ts` and `drizzle/`.
+- Deterministic DGCA rules: `server/src/rules.ts`. A model may extract facts
+  or classify a reply, but it must never decide entitlements.
+- Fog/weather is an extraordinary circumstance: never claim cash compensation
+  is owed for a fog cancellation.
+- Do not add local filesystem dependency paths or required binary assets.
+- Before handing off changes, run `npm run typecheck`, `npm test`, and
+  `npm run build`.
