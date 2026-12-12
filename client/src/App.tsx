@@ -26,10 +26,11 @@ Send,
 ShieldCheck,
 Sparkles,
 Trash2,
+UserRound,
 UtensilsCrossed,
 X,
 } from "lucide-react";
-import { api, type ApiResponse } from "./api";
+import { api, setAdminToken, type ApiResponse } from "./api";
 import heroImg from "./assets/fog-runway-hero.svg";
 
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
@@ -201,6 +202,49 @@ const btnPrimary =
 const btnGhost =
   "inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition hover:border-[var(--accent)] disabled:opacity-50";
 
+// Human check (Phase 2, CAPTCHA-ready): when the AI reader is under burst
+// load the server asks for a one-time challenge. The user answers here and
+// the pending AI action retries with the proof attached.
+function HumanCheck({
+  challenge,
+  answer,
+  setAnswer,
+  onRetry,
+  busy,
+}: {
+  challenge: { id: string; question: string };
+  answer: string;
+  setAnswer: (s: string) => void;
+  onRetry: () => void;
+  busy: boolean;
+}) {
+  return (
+    <div className="mt-3 rounded-2xl border border-[var(--warn)] bg-[var(--warn-bg)] px-4 py-3" role="group" aria-label="Human check">
+      <p className="flex items-center gap-2 text-sm font-bold text-[var(--text)]">
+        <ShieldCheck className="h-4 w-4 text-[var(--warn)]" aria-hidden /> Quick human check — the AI reader is very busy right now
+      </p>
+      <p className="mt-1 text-sm text-[var(--dim)]">{challenge.question} Answer it and tap retry — this keeps automated abuse from running up costs for everyone.</p>
+      <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+        <input
+          aria-label="Your answer to the human check"
+          inputMode="numeric"
+          className="w-28 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
+          value={answer}
+          onChange={(e) => setAnswer(e.target.value.replace(/[^0-9]/g, ""))}
+          placeholder="Answer"
+        />
+        <button type="button" disabled={busy || answer.trim() === ""} onClick={onRetry} className={btnGhost}>
+          {busy ? "Checking…" : "Retry with my answer"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function isChallengeError(e: unknown): boolean {
+  return e instanceof Error && e.message.includes("Human check needed");
+}
+
 function StatusPill({ status }: { status: string }) {
   const tone =
     status === "resolved"
@@ -265,6 +309,10 @@ function VerdictCard({ verdict, missing }: { verdict: Verdict; missing?: string[
 }
 
 export function App() {
+  // Standalone has no user accounts: this only reports guest vs owner
+  // mode (admin token). See the account panel on the Cases page.
+  const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
+  const ownerMode = !!account.data?.ownerMode;
   const [view, setView] = useState<View>("home");
   const [facts, setFacts] = useState<Facts>(EMPTY_FACTS);
   const [evidence, setEvidence] = useState("");
@@ -318,11 +366,19 @@ export function App() {
           {navBtn("check", "Check my rights", "Check rights")}
           {navBtn("cases", "My cases", "Cases")}
           {navBtn("rights", "DGCA rights", "DGCA")}
+          <span
+            className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-[var(--dim)]"
+            title={ownerMode ? "Owner mode — cases you save are bound to the site owner identity" : "Guest mode — saved cases are locked to this browser with a private access key"}
+          >
+            <UserRound className="h-3.5 w-3.5" aria-hidden />
+            <span className="hidden sm:inline">{ownerMode ? "Owner mode" : "Guest"}</span>
+            {ownerMode ? <span className="rounded-full bg-[var(--accent-strong)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">Owner</span> : null}
+          </span>
           <a
             href="https://airsewa.gov.in"
             target="_blank"
             rel="noreferrer"
-            className="ml-auto hidden shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-semibold text-[var(--dim)] hover:text-[var(--text)] md:inline-flex"
+            className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-semibold text-[var(--dim)] hover:text-[var(--text)] md:inline-flex"
           >
             <Landmark className="h-4 w-4" aria-hidden /> AirSewa portal
           </a>
@@ -413,9 +469,27 @@ function Home({
 }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  const [challenge, setChallenge] = useState<{ id: string; question: string } | null>(null);
+  const [challengeAnswer, setChallengeAnswer] = useState("");
+  const askChallenge = useMutation({
+    mutationFn: () => api.createChallenge({}),
+    onSuccess: (r) => {
+      setChallenge({ id: r.challengeId, question: r.question });
+      setChallengeAnswer("");
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : "Could not start the human check. Please try again."),
+  });
   const extract = useMutation({
-    mutationFn: (t: string) => api.extractEvidence({ text: t }),
+    mutationFn: (t: string) =>
+      api.extractEvidence({
+        text: t,
+        ...(challenge && challengeAnswer.trim() !== ""
+          ? { challenge: { id: challenge.id, answer: Number(challengeAnswer) } }
+          : {}),
+      }),
     onSuccess: (r, t) => {
+      setChallenge(null);
+      setChallengeAnswer("");
       // Confirmation step: fields the reader could not find, or flagged as
       // uncertain, are listed for the user to double-check on the next
       // screen. The rules engine never runs on unconfirmed extraction.
@@ -459,7 +533,14 @@ function Home({
         [...notes],
       );
     },
-    onError: (e) => setError(e instanceof Error ? e.message : "Could not read that message. You can still enter details manually."),
+    onError: (e) => {
+      if (isChallengeError(e)) {
+        setError("The AI reader is under heavy load. Answer the quick human check below, then retry.");
+        askChallenge.mutate();
+        return;
+      }
+      setError(e instanceof Error ? e.message : "Could not read that message. You can still enter details manually.");
+    },
   });
 
   const submit = () => {
@@ -514,6 +595,9 @@ function Home({
               <p role="alert" className="mt-2 text-sm font-semibold text-red-700">
                 {error}
               </p>
+            ) : null}
+            {challenge ? (
+              <HumanCheck challenge={challenge} answer={challengeAnswer} setAnswer={setChallengeAnswer} onRetry={submit} busy={extract.isPending} />
             ) : null}
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <button type="button" onClick={submit} disabled={extract.isPending} className={btnPrimary}>
@@ -756,6 +840,7 @@ function CheckRights({
   extractionNotes: string[];
   onSaved: (id: number) => void;
 }) {
+  const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
   const [result, setResult] = useState<{ verdict: Verdict; missing: string[] } | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -977,8 +1062,12 @@ function CheckRights({
                 <h3 className="font-display text-2xl font-semibold">Save this as a case</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
                   FogRescue will draft your claim letter, track deadlines, check the airline's reply, and prepare your AirSewa pack.
-                  Your case is locked to this browser with a private access key — it cannot be opened by guessing its number. Your
-                  PNR is shown masked everywhere and is deleted with the case.
+                  {account.data?.ownerMode
+                    ? " You are in owner mode, so this case is bound to the site owner identity — you can open it wherever you unlock owner mode, and it cannot be opened by guessing its number."
+                    : " Your case is locked to this browser with a private access key — it cannot be opened by guessing its number."}{" "}
+                  {account.data?.pnrEncryption === "enabled"
+                    ? "Your PNR is stored encrypted, shown masked everywhere, and is deleted with the case."
+                    : "PNR encryption is not configured on this deployment, so FogRescue will refuse to save a PNR — clear the PNR field to save without it."}
                 </p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
                   <Field label="Your name">
@@ -1021,11 +1110,25 @@ function CheckRights({
 }
 
 function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck: () => void }) {
+  const queryClient = useQueryClient();
+  const [adminTokenInput, setAdminTokenInput] = useState("");
+  const [adminError, setAdminError] = useState("");
   const q = useQuery({
     queryKey: ["cases"],
     queryFn: () => api.listCases({ accessTokens: Object.values(loadCaseTokens()) }),
   });
+  const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
+  const remindersQ = useQuery({
+    queryKey: ["reminders"],
+    queryFn: () => api.getReminders({ accessTokens: Object.values(loadCaseTokens()) }),
+  });
+  const stats = useQuery({
+    queryKey: ["stats"],
+    queryFn: () => api.getStats({}),
+    enabled: !!account.data?.ownerMode,
+  });
   const cases = q.data?.cases ?? [];
+  const reminders = remindersQ.data?.reminders ?? [];
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -1037,6 +1140,130 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
           <SearchCheck className="h-5 w-5" aria-hidden /> New rights check
         </button>
       </div>
+
+      <section aria-label="Your account" className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-sm">
+        <p className="flex items-center gap-2 font-semibold">
+          <UserRound className="h-4 w-4 text-[var(--accent)]" aria-hidden />
+          {account.data?.ownerMode
+            ? `Owner mode — ${account.data.accountCases} case${account.data.accountCases === 1 ? "" : "s"} bound to the owner identity`
+            : "Guest mode — cases are locked to this browser with a private access key"}
+        </p>
+        <p className="text-[var(--dim)]">
+          Finished cases (resolved or closed) are automatically deleted {account.data?.retentionDays ?? 180} days after their last
+          update. You can delete any case yourself at any time.
+        </p>
+        {!account.data?.ownerMode ? (
+          <>
+            <p className="w-full text-[var(--dim)]">
+              How access works here: this standalone FogRescue has no user accounts or passwords. Your cases stay locked to this
+              browser with a private access key. The site owner can unlock owner mode with the deployment admin token to see site
+              health and open cases bound to the owner identity — passengers never need it.
+            </p>
+            <div className="flex w-full flex-wrap items-center gap-2.5">
+              <input
+                type="password"
+                aria-label="Site owner admin token"
+                autoComplete="off"
+                className="w-64 max-w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
+                value={adminTokenInput}
+                onChange={(e) => setAdminTokenInput(e.target.value)}
+                placeholder="Site owner admin token"
+              />
+              <button
+                type="button"
+                className={btnGhost}
+                disabled={adminTokenInput.trim() === ""}
+                onClick={async () => {
+                  setAdminToken(adminTokenInput.trim());
+                  const fresh = await api.getAccount({}).catch(() => null);
+                  if (fresh?.ownerMode) {
+                    setAdminError("");
+                    setAdminTokenInput("");
+                    await queryClient.invalidateQueries();
+                  } else {
+                    setAdminToken(null);
+                    setAdminError("That token was not accepted. Check it against the deployment's FOGRESCUE_ADMIN_TOKEN.");
+                  }
+                }}
+              >
+                Unlock owner mode
+              </button>
+              {adminError ? (
+                <span role="alert" className="font-semibold text-[var(--bad)]">
+                  {adminError}
+                </span>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <button
+            type="button"
+            className={btnGhost}
+            onClick={async () => {
+              setAdminToken(null);
+              await queryClient.invalidateQueries();
+            }}
+          >
+            Lock owner mode
+          </button>
+        )}
+      </section>
+
+      {reminders.length > 0 ? (
+        <section aria-label="Deadlines and reminders" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+          <h2 className="flex items-center gap-2 font-bold">
+            <CalendarClock className="h-5 w-5 text-[var(--accent)]" aria-hidden /> Deadlines &amp; reminders
+          </h2>
+          <ul className="mt-4 space-y-3">
+            {reminders.map((r) => (
+              <li key={`${r.caseId}-${r.kind}`} className="flex flex-wrap items-start gap-3">
+                <span
+                  className={cx(
+                    "mt-0.5 inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-bold",
+                    r.overdue ? "bg-[var(--bad-bg)] text-[var(--bad)]" : "bg-[var(--warn-bg)] text-[var(--warn)]",
+                  )}
+                >
+                  {r.kind === "refund_due" ? "Refund due" : r.kind === "follow_up" ? "Follow up" : r.kind === "escalate" ? "Escalate" : "Auto-delete"}
+                  {" · "}
+                  {new Date(`${r.dueAt}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                </span>
+                <p className="min-w-0 flex-1 text-sm leading-relaxed text-[var(--dim)]">
+                  <button type="button" onClick={() => onOpen(r.caseId)} className="font-bold text-[var(--text)] underline-offset-2 hover:underline">
+                    {r.title}
+                  </button>{" "}
+                  — {r.message}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {account.data?.ownerMode && stats.data ? (
+        <section aria-label="Site health (owner)" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+          <h2 className="flex items-center gap-2 font-bold">
+            <ShieldCheck className="h-5 w-5 text-[var(--accent)]" aria-hidden /> Site health — owner view
+          </h2>
+          <div className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
+            <p>
+              <span className="font-display block text-3xl font-semibold">{stats.data.casesTotal}</span>
+              <span className="text-[var(--dim)]">cases in total ({stats.data.casesByStatus.map((s) => `${s.count} ${STATUS_LABELS[s.status] ?? s.status}`).join(", ") || "none"})</span>
+            </p>
+            <p>
+              <span className="font-display block text-3xl font-semibold">
+                {stats.data.aiCallsToday} <span className="text-base font-normal text-[var(--dim)]">/ {stats.data.aiDailyCap}</span>
+              </span>
+              <span className="text-[var(--dim)]">AI calls today against the daily safety cap ({stats.data.aiCalls7d} in the last 7 days)</span>
+            </p>
+            <p>
+              <span className="font-display block text-3xl font-semibold">{stats.data.events7d.reduce((n, e) => n + e.count, 0)}</span>
+              <span className="text-[var(--dim)]">
+                product events in 7 days ({stats.data.events7d.map((e) => `${e.count} ${e.kind.replaceAll("_", " ")}`).join(", ") || "none yet"}) — counts only, no personal data
+              </span>
+            </p>
+          </div>
+        </section>
+      ) : null}
 
       {q.isPending ? <p className="mt-10 text-[var(--dim)]">Loading your cases…</p> : null}
       {q.error ? (
@@ -1081,6 +1308,11 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
                   {[c.flightDate, c.pnrMasked ? `PNR ${c.pnrMasked}` : "", c.disruptionType.replace("_", " ")].filter(Boolean).join(" · ")}
                 </p>
                 {c.headline ? <p className="font-display mt-3 text-lg leading-snug font-medium">{c.headline}</p> : null}
+                {c.purgeAt ? (
+                  <p className="mt-2 text-xs font-semibold text-[var(--dim)]">
+                    Auto-deletes {new Date(c.purgeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} (6-month retention for finished cases)
+                  </p>
+                ) : null}
                 <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)]">
                   Open case <ArrowRight className="h-4 w-4" aria-hidden />
                 </p>
@@ -1151,14 +1383,41 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     },
     onError: fail,
   });
+  const [replyChallenge, setReplyChallenge] = useState<{ id: string; question: string } | null>(null);
+  const [replyChallengeAnswer, setReplyChallengeAnswer] = useState("");
+  const askReplyChallenge = useMutation({
+    mutationFn: () => api.createChallenge({}),
+    onSuccess: (r) => {
+      setReplyChallenge({ id: r.challengeId, question: r.question });
+      setReplyChallengeAnswer("");
+    },
+    onError: fail,
+  });
   const analyse = useMutation({
-    mutationFn: () => api.analyseReply({ id, accessToken: token, replyText: reply.trim() }),
+    mutationFn: () =>
+      api.analyseReply({
+        id,
+        accessToken: token,
+        replyText: reply.trim(),
+        ...(replyChallenge && replyChallengeAnswer.trim() !== ""
+          ? { challenge: { id: replyChallenge.id, answer: Number(replyChallengeAnswer) } }
+          : {}),
+      }),
     onSuccess: (r) => {
       setAnalysis(r);
       setError("");
+      setReplyChallenge(null);
+      setReplyChallengeAnswer("");
       invalidate();
     },
-    onError: fail,
+    onError: (e) => {
+      if (isChallengeError(e)) {
+        setError("The AI reader is under heavy load. Answer the quick human check below, then retry.");
+        askReplyChallenge.mutate();
+        return;
+      }
+      fail(e);
+    },
   });
   const addNote = useMutation({
     mutationFn: () => api.addCaseNote({ id, accessToken: token, title: noteTitle.trim(), detail: noteDetail.trim(), date: "" }),
@@ -1249,6 +1508,13 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
       {deadline ? (
         <p className="mt-4 flex items-start gap-2 rounded-2xl bg-[var(--warn-bg)] px-4 py-3 text-sm font-semibold text-[var(--warn)]">
           <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {deadline}
+        </p>
+      ) : null}
+      {c.purgeAt ? (
+        <p className="mt-4 flex items-start gap-2 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm font-semibold text-[var(--dim)]">
+          <Trash2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> This finished case will be automatically deleted on{" "}
+          {new Date(c.purgeAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })} under the
+          6-month retention policy. Download your AirSewa pack or copy the letter if you want to keep them.
         </p>
       ) : null}
       {notice ? (
@@ -1373,6 +1639,15 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
             >
               {analyse.isPending ? "Checking reply…" : "Check this reply"}
             </button>
+            {replyChallenge ? (
+              <HumanCheck
+                challenge={replyChallenge}
+                answer={replyChallengeAnswer}
+                setAnswer={setReplyChallengeAnswer}
+                onRetry={() => analyse.mutate()}
+                busy={analyse.isPending}
+              />
+            ) : null}
             {analysis ? (
               <div className="mt-5 space-y-4">
                 <p className="rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed">
@@ -1515,11 +1790,19 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
         ],
         [
           "How your cases are protected",
-          "Every saved case carries a long, unguessable private access key that stays in your browser. Case pages and actions require that key, so a case cannot be opened by guessing or changing its number. Because the key lives in your browser, anyone using this same browser can open your cases — use the delete option on a shared device.",
+          "This standalone FogRescue has no user accounts. Every saved case carries a long, unguessable private access key that stays in your browser; case pages and actions require that key, so a case cannot be opened by guessing or changing its number. Because the key lives in your browser, anyone using this same browser can open your cases — use the delete option on a shared device. The site owner, using the deployment admin token, can additionally open cases bound to the owner identity (their own cases); the admin token alone does not open guest cases.",
         ],
         [
           "PNR and personal details",
-          "Your PNR is shown masked (for example X7••••) in case lists and on the case page; the full PNR appears only inside documents you generate for yourself — your claim letter and AirSewa pack. Your PNR, name, and contact details are never sent to the AI reader: the reply-check feature describes your case to the model using flight facts only.",
+          "When the operator has configured a PNR encryption key (the normal production setup), your PNR field is stored encrypted (AES-256-GCM) with the key kept outside the database; if no key is configured, FogRescue refuses to store a PNR at all rather than keep it in plain text. Your PNR is shown masked (for example X7••••) in case lists and on the case page; the full PNR appears inside documents you generate for yourself — your claim letter draft and AirSewa pack — and in evidence text you paste, both stored as written, so treat a saved case as sensitive. Your PNR, name, and contact details are never sent to the AI reader: the reply-check feature describes your case to the model using flight facts only.",
+        ],
+        [
+          "How long cases are kept",
+          "Cases marked resolved or closed are automatically deleted 180 days (about 6 months) after their last update, together with their PNR, evidence, and timeline. Open cases are kept while you are still working on them. The case page shows the exact deletion date for a finished case, and you can delete any case yourself at any time.",
+        ],
+        [
+          "Usage counts",
+          "FogRescue counts product events — for example how many rights checks ran or cases were created — so the site owner can see usage and keep the AI safety caps tuned. These counts store only the event type and time: never your PNR, name, message text, or which case an event belonged to. There are no advertising trackers.",
         ],
         [
           "AI processing",
@@ -1527,7 +1810,7 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
         ],
         [
           "Deletion and control",
-          "You can delete any case at any time from its case page. Deletion permanently removes the case, its PNR, evidence, claim letter, and timeline. FogRescue does not sell data, run advertising trackers, or share your cases with airlines, DGCA, or AirSewa — it cannot send anything on your behalf.",
+          "You can delete any case at any time from its case page. Deletion permanently removes the case, its PNR, evidence, claim letter, and timeline. Finished cases are also deleted automatically after 180 days (see “How long cases are kept”). FogRescue does not sell data, run advertising trackers, or share your cases with airlines, DGCA, or AirSewa — it cannot send anything on your behalf.",
         ],
       ],
     },
@@ -1550,7 +1833,7 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
         ],
         [
           "Fair use",
-          "The AI reading features are rate-limited to keep the service usable and affordable for everyone. Automated or bulk use, or attempts to access another person's case, are not permitted.",
+          "The AI reading features are rate-limited to keep the service usable and affordable for everyone. When usage is very heavy you may be asked to answer a quick human-check question before an AI feature runs. Automated or bulk use, or attempts to access another person's case, are not permitted.",
         ],
       ],
     },

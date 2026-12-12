@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -13,6 +14,17 @@ export interface InferenceOptions<T> {
 }
 
 export interface ActionContext {
+  /**
+   * Owner mode: true only when the request presented the correct
+   * FOGRESCUE_ADMIN_TOKEN (see resolveAdminAuth). Unlocks site health,
+   * the retention sweeper, and owner-bound cases. There are no user
+   * accounts in standalone FogRescue — passengers use per-case access
+   * tokens. AUTH SLOT: a real session layer (magic-link/OIDC) would set
+   * these two fields from the verified session instead.
+   */
+  isAdmin: boolean;
+  /** Env-configured owner identity when isAdmin, else null. */
+  ownerId: string | null;
   db<TSchema extends Record<string, unknown> = Record<string, never>>(): SqliteRemoteDatabase<TSchema>;
   inference: {
     complete<T>(prompt: string, options: InferenceOptions<T>): Promise<T>;
@@ -78,16 +90,42 @@ function applyMigrations(sqlite: DatabaseSync): void {
     .filter((name) => name.endsWith(".sql"))
     .sort();
 
-  // Databases created by the original hosted runtime already have the final
-  // schema but no standalone migration ledger. Mark the shipped migrations as
-  // applied instead of replaying the destructive second migration.
+  // Databases created by the original hosted runtime already have a cases
+  // table but no standalone migration ledger. Pre-mark ONLY the migrations
+  // whose schema is verifiably already present (0001/0002 always, since
+  // replaying 0002 would try to recreate `cases`), then fall through so
+  // any later migration — Phase 1 0003, Phase 2 0004 — still applies.
+  // Pre-marked names must also enter `applied`, or the loop below would
+  // replay them (the Phase 1 reconciliation bug).
   const hasCases = Boolean(
     sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cases'").get(),
   );
   if (hasCases && applied.size === 0) {
+    const columns = new Set(
+      (sqlite.prepare("PRAGMA table_info(cases)").all() as Array<{ name: string }>).map((row) => row.name),
+    );
+    const tables = new Set(
+      (sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map(
+        (row) => row.name,
+      ),
+    );
+    const alreadyPresent = new Set<string>(["0001_initial.sql", "0002_fogrescue_cases.sql"]);
+    if (columns.has("access_token") && tables.has("ai_calls"))
+      alreadyPresent.add("0003_phase1_ownership_and_ai_usage.sql");
+    if (
+      columns.has("owner_id") &&
+      columns.has("pnr_enc") &&
+      tables.has("app_config") &&
+      tables.has("app_events") &&
+      tables.has("challenges")
+    )
+      alreadyPresent.add("0004_phase2_accounts_encryption_retention.sql");
     const insert = sqlite.prepare("INSERT OR IGNORE INTO _fogrescue_migrations (name, applied_at) VALUES (?, ?)");
-    for (const file of files.filter((f) => f <= "0002_fogrescue_cases.sql")) insert.run(file, Date.now());
-    // fall through so Phase 1 migration 0003 (access_token, ai_calls) still applies
+    for (const file of files) {
+      if (!alreadyPresent.has(file)) continue;
+      insert.run(file, Date.now());
+      applied.add(file);
+    }
   }
 
   for (const file of files) {
@@ -204,8 +242,36 @@ async function inferenceComplete<T>(prompt: string, options: InferenceOptions<T>
   }
 }
 
-export function createActionContext(database: StandaloneDatabase): ActionContext {
+export interface AdminAuth {
+  isAdmin: boolean;
+  ownerId: string | null;
+}
+
+export const GUEST_AUTH: AdminAuth = { isAdmin: false, ownerId: null };
+
+/** The owner identity bound to cases created/opened in owner mode. */
+export function ownerIdentity(): string {
+  return `owner:${process.env.FOGRESCUE_OWNER_ID?.trim() || "owner"}`;
+}
+
+/**
+ * Verifies the x-fogrescue-admin-token header against
+ * FOGRESCUE_ADMIN_TOKEN. Fail closed: no token configured (or none
+ * presented) means guest mode, never admin. Comparison is timing-safe.
+ */
+export function resolveAdminAuth(presented: string | string[] | undefined): AdminAuth {
+  const expected = process.env.FOGRESCUE_ADMIN_TOKEN;
+  if (!expected || typeof presented !== "string" || !presented) return GUEST_AUTH;
+  const a = Buffer.from(presented);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return GUEST_AUTH;
+  return { isAdmin: true, ownerId: ownerIdentity() };
+}
+
+export function createActionContext(database: StandaloneDatabase, auth: AdminAuth = GUEST_AUTH): ActionContext {
   return {
+    isAdmin: auth.isAdmin,
+    ownerId: auth.ownerId,
     db: database.db,
     inference: { complete: inferenceComplete },
     // The standalone client owns React Query invalidation after mutations.

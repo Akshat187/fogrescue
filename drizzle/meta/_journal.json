@@ -15,6 +15,20 @@
       "when": 1797042126971,
       "tag": "0002_fogrescue_cases",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797082390827,
+      "tag": "0003_phase1_ownership_and_ai_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797084737749,
+      "tag": "0004_phase2_accounts_encryption_retention",
+      "breakpoints": true
     }
   ]
 }

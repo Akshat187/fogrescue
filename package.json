@@ -30,6 +30,7 @@
         "build:server": "tsc -p server/tsconfig.json",
         "dev": "tsx watch server/src/index.ts",
         "dev:client": "vite --config client/vite.config.ts",
+        "purge": "node server/dist/purge.js",
         "start": "node server/dist/index.js",
         "test": "tsx --test tests/*.test.ts",
         "typecheck": "tsc --noEmit -p client/tsconfig.json && tsc --noEmit -p server/tsconfig.json"

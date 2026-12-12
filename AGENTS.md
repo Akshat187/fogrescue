@@ -10,6 +10,12 @@ It must remain buildable from a fresh clone with public npm dependencies only.
 - Database schema and migrations: `server/src/schema.ts` and `drizzle/`.
 - Deterministic DGCA rules: `server/src/rules.ts`. A model may extract facts
   or classify a reply, but it must never decide entitlements.
+- Deadline/retention computation: `server/src/deadlines.ts` (pure, tested).
+- Retention sweeper CLI: `server/src/purge.ts` (`npm run purge` after build).
+- No user accounts and no fake login: guests use per-case access tokens;
+  owner mode is the `FOGRESCUE_ADMIN_TOKEN` header only. The PNR key comes
+  from `FOGRESCUE_PNR_KEY` and must never be stored in the database;
+  without a valid key, PNR storage fails closed. See `DEPLOY.md`.
 - Fog/weather is an extraordinary circumstance: never claim cash compensation
   is owed for a fog cancellation.
 - Do not add local filesystem dependency paths or required binary assets.

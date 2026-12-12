@@ -1,0 +1,153 @@
+# FogRescue — production deployment runbook (standalone)
+
+Status: **ready to deploy, not yet deployed.** This repository is the
+standalone FogRescue app (React/Vite client + Node action server +
+SQLite). Nothing here is live until the owner provisions a host and a
+domain; the AWS account step is still pending with the owner.
+
+## Target architecture (10,000 total users, beginner-operated)
+
+| Piece | Choice | Why |
+|---|---|---|
+| Compute | AWS Lightsail, Mumbai (ap-south-1), 2 GB RAM / 1 vCPU | ~₹850–1,700/mo, fixed price, one box to understand |
+| Runtime | Node.js 22.12+ under systemd (`npm ci && npm run build && npm start`) | No container layer to learn; the build is plain `tsc` + Vite |
+| Data | SQLite on the instance disk, WAL mode, `busy_timeout=5000` (set by the server) | Fine at this scale; **never** put the DB on serverless/ephemeral storage |
+| Backups | Nightly snapshot of the DB file to S3 (or Litestream → S3/R2) | Point-in-time recovery; test a restore monthly |
+| HTTPS / edge | Caddy (automatic TLS) behind Cloudflare free tier | Free WAF/DDoS shield, cache for static assets |
+| Domain | Owner's domain, ~₹800/yr | Cloudflare DNS |
+| Errors | Sentry (free tier), PII scrubbing ON | Crash alerts without leaking PNR/names |
+| Uptime | UptimeRobot free, 5-min checks on `/healthz` | Owner gets emailed on downtime |
+| Email (later) | Amazon SES or Resend | Deadline reminder emails — see "Reminder readiness" |
+
+Estimated running cost: **₹1,500–3,000/month + AI inference usage** if an
+inference provider is configured. Without one, the deterministic
+fallbacks run and inference costs are zero.
+
+## Configuration (environment only — never commit secrets)
+
+The app does not load a `.env` file; set these in the systemd unit /
+deployment environment. See `.env.example` for the full list.
+
+| Variable | Required for | Notes |
+|---|---|---|
+| `FOGRESCUE_PNR_KEY` | Storing PNRs | Base64, exactly 32 bytes: `openssl rand -base64 32`. **Fail closed:** without a valid key the server refuses to store a PNR (cases still save without one) and logs a startup warning. |
+| `FOGRESCUE_ADMIN_TOKEN` | Owner mode / site health | Long random token: `openssl rand -hex 32`. Without it owner mode is disabled for everyone. |
+| `FOGRESCUE_OWNER_ID` | Owner-bound cases | Stable identity string; set once, do not change (see below). |
+| `FOGRESCUE_DB_PATH` | — | Default `data/fogrescue.db`; point it at persistent disk. |
+| `PORT` / `HOST` | — | Default `8787` / `0.0.0.0`; bind `127.0.0.1` behind Caddy. |
+| `INFERENCE_API_KEY` / `INFERENCE_MODEL` / `INFERENCE_BASE_URL` | AI extraction | Optional; deterministic fallbacks otherwise. |
+
+### PNR key handling — read before launch
+
+- PNRs are stored AES-256-GCM encrypted (`cases.pnr_enc`, format
+  `v1.<iv>.<ciphertext+tag>`); the key lives **only** in the
+  environment, never in the database, so a leaked DB file alone cannot
+  decrypt PNRs.
+- Back the key up separately from DB backups. **Losing it makes stored
+  PNRs unreadable** (the case page then shows a clear operator error;
+  the rest of the case is intact).
+- There is no re-encryption tool yet: rotating the key orphans PNRs
+  encrypted under the old key. Keep the old key configured until those
+  cases are deleted/purged, or accept losing the PNR field.
+- Honest limit: the claim-letter draft and pasted evidence text are
+  stored as written and may contain the PNR the user typed. Treat the
+  DB file and its backups as sensitive regardless of PNR encryption.
+- Legacy rows with a plaintext `pnr` (pre-Phase-2) still read through
+  the same helper; they are not migrated automatically.
+
+### Access model — no fake login
+
+Standalone FogRescue has **no user accounts**. Passengers are guests:
+each case carries an unguessable access token kept in their browser,
+and every case action requires it. The single exception is the site
+operator: presenting `FOGRESCUE_ADMIN_TOKEN` (pasted on the Cases
+page, kept in `sessionStorage`, sent as the `x-fogrescue-admin-token`
+header, compared timing-safely) unlocks **owner mode** — site health,
+the retention sweeper action, and cases bound to the owner identity
+(`cases.owner_id = "owner:<FOGRESCUE_OWNER_ID>"`, set when a case is
+created or first opened in owner mode). The admin token alone does
+**not** open guest cases; only owner-bound cases or cases whose access
+token is presented.
+
+**Auth slot for real accounts:** verify a session (magic-link email /
+OIDC) in `server/src/index.ts` and populate `ctx.ownerId` /
+`ctx.isAdmin` from it (`createActionContext` in `server/src/runtime.ts`
+is the funnel). Every ownership check already goes through that
+context, so no action logic changes. Do not ship a home-grown password
+database.
+
+## What is already built in the app (do not rebuild)
+
+- **Deadlines & reminders**: `server/src/deadlines.ts` (unit-tested)
+  computes CAR Part II refund due dates (card 7 days, cash immediate,
+  agent/portal 14 working days), the 7-day follow-up nudge, the 30-day
+  AirSewa escalation nudge, and retention warnings; `getReminders`
+  serves them and the Cases page renders them.
+- **Abuse protection**: per-feature hourly AI caps (40/hr), a 300/day
+  kill switch, 4,000-char paste caps, and a one-time human-check
+  challenge gate that engages under burst load (≥25 AI calls/feature/
+  hour; `createChallenge` / `consumeChallenge`). Note the caps are
+  global, not per-IP, and an arithmetic question only slows naive
+  bots — see the Turnstile item below before sharing a public link.
+- **CAPTCHA swap point**: to use Cloudflare Turnstile, verify the
+  Turnstile token inside `guardAiCall` (`server/src/actions.ts`) where
+  the challenge is consumed today — the client already sends a
+  `challenge` object on AI actions and renders the fallback UI. Add
+  the site/secret keys as environment variables only.
+- **Auto-delete**: resolved/closed cases untouched for 180 days are
+  permanently deleted with their timelines, plus expired challenges
+  and AI-usage rows older than 90 days. Run the sweeper daily:
+  `npm run purge` (after `npm run build`) from cron or a systemd
+  timer. The same `purgeOldCases` action is callable in owner mode.
+  Example cron entry (03:30 daily, adjust paths/user):
+  `30 3 * * * cd /srv/fogrescue && FOGRESCUE_DB_PATH=/srv/fogrescue/data/fogrescue.db /usr/bin/npm run purge >> /var/log/fogrescue-purge.log 2>&1`
+- **Monitoring readiness**: `GET /healthz` for uptime checks;
+  owner-only `getStats` returns case counts by status, AI usage vs
+  caps, privacy-safe event counts (`app_events` stores kind +
+  timestamp only — never PNR, names, text, or case ids), and active
+  challenges. It is rendered as the site-health panel in owner mode,
+  or callable directly:
+  `curl -s -H "x-fogrescue-admin-token: $FOGRESCUE_ADMIN_TOKEN" -H 'content-type: application/json' -d '{"action":"getStats","args":{}}' https://<domain>/actions`
+  Alert on AI calls > 80% of the daily cap.
+- **Reminder readiness**: no email is sent today. A reminder worker =
+  a small scheduled job that recomputes `getReminders`-equivalent
+  deadlines per case and sends via SES/Resend to users who opted in;
+  no new deadline logic is needed, but it does need real accounts (or
+  per-case opt-in contact capture) first — see the auth slot above.
+- **Migrations**: `drizzle/*.sql` apply automatically on server start
+  (and on `npm run purge`), including Phase 2 migration `0004`
+  (owner_id, pnr_enc, app_config, app_events, challenges) on existing
+  Phase 1 databases. Back up the DB file before upgrading.
+
+## Launch checklist
+
+1. Create the Lightsail instance (Ubuntu LTS, Mumbai), smallest 2 GB plan.
+2. Install Node.js 22.12+; clone the repo; `npm ci && npm run build`.
+3. Create the systemd unit running `npm start` as a non-root user with
+   `HOST=127.0.0.1`, `FOGRESCUE_DB_PATH` on persistent disk, and the
+   secrets above in an `EnvironmentFile` with `600` permissions.
+4. Generate `FOGRESCUE_PNR_KEY` and `FOGRESCUE_ADMIN_TOKEN`; store
+   copies in a password manager (separately from DB backups).
+5. Put Caddy in front for HTTPS; add the domain in Cloudflare, proxy on.
+6. Schedule `npm run purge` daily (cron/systemd timer above).
+7. Turn on Turnstile (swap point above) before any public link is shared.
+8. Configure Sentry (PII scrubbing on) + UptimeRobot on `/healthz`;
+   test one alert each.
+9. Nightly DB snapshot to S3; do one full restore drill on a scratch
+   instance before launch. Verify a restored case still decrypts its
+   PNR with the backed-up key.
+10. Soft launch to 50–200 users; watch site health + extraction
+    corrections for a week; fix the top issues; then open publicly.
+11. Keep the rules version + "last verified" date current: re-verify
+    the DGCA CAR text each fog season (Dec–Jan) and after any DGCA
+    circular.
+
+## Rollback
+
+Keep the previous build directory (or git tag) on the instance; a bad
+deploy rolls back by pointing systemd at it and restarting. The DB
+snapshot from the night before is the data rollback point — note that
+rolling the code back across migration `0004` is safe (older code
+ignores the new columns/tables), but rolling the DB back loses cases
+created since. Never run two server processes against the same SQLite
+file.

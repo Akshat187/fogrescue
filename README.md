@@ -15,9 +15,18 @@ Features:
 - Evidence extraction from cancellation/delay messages
 - Clause-cited DGCA entitlement verdict with uncertainty shown
 - Saved cases with claim-letter drafts and refund-deadline tracking
+- Deadline reminders (CAR Part II refund due dates, follow-up and
+  AirSewa escalation nudges) on the Cases page
 - Airline-reply gap check with follow-up drafts
 - AirSewa-ready grievance pack
 - DGCA rights guide and FAQ
+- PNR encrypted at rest (AES-256-GCM, key from the environment),
+  masked in every view
+- AI abuse guards: hourly caps, a daily kill switch, and a one-time
+  human-check challenge gate under burst load
+- Finished cases auto-delete after 180 days (`npm run purge`)
+- Owner-only site health: case counts, AI usage vs caps, and
+  privacy-safe event counts (kind + timestamp only)
 
 FogRescue prepares drafts and packs; sending stays in the passenger's hands,
 so you always know what went out in your name.
@@ -73,6 +82,9 @@ does not load a `.env` file itself.
 | `PORT` | `8787` | HTTP port |
 | `HOST` | `0.0.0.0` | HTTP bind address |
 | `FOGRESCUE_DB_PATH` | `data/fogrescue.db` | SQLite database path |
+| `FOGRESCUE_PNR_KEY` | unset | Base64 32-byte AES-256-GCM key for PNRs (`openssl rand -base64 32`). Without a valid key, PNRs are not stored at all (fail closed) |
+| `FOGRESCUE_ADMIN_TOKEN` | unset | Owner-mode token for site health / sweeper / owner-bound cases. Without it, owner mode is disabled |
+| `FOGRESCUE_OWNER_ID` | `owner` | Stable owner identity bound to cases created/opened in owner mode |
 | `INFERENCE_API_KEY` | unset | Optional OpenAI-compatible API key |
 | `INFERENCE_MODEL` | unset | Optional inference model name |
 | `INFERENCE_BASE_URL` | `https://api.openai.com/v1` | Optional compatible API base URL |
@@ -82,12 +94,30 @@ fallbacks for message extraction and airline-reply analysis. Entitlements are
 always decided by the deterministic DGCA rules table, never by a model.
 
 The SQLite migrations in `drizzle/` are applied automatically on server
-startup. Back up the database file before upgrading a deployment with saved
-cases.
+startup (including Phase 2 migration `0004` on existing databases). Back
+up the database file before upgrading a deployment with saved cases.
 
-## Deployment note
+Run the retention sweeper daily in production (deletes resolved/closed
+cases untouched for 180 days, expired human checks, and old AI-usage
+rows):
 
-This is currently a single-user application with no built-in authentication.
-Do not expose a deployment containing real passenger cases to the public
-internet without adding authentication or placing it behind an authenticated
-reverse proxy. Use persistent storage for `FOGRESCUE_DB_PATH`.
+```bash
+npm run build   # once, and after every upgrade
+npm run purge
+```
+
+## Access model and deployment
+
+There are **no user accounts** and no fake login: passengers are guests
+whose cases are locked to their browser by an unguessable per-case
+access token. The site operator can unlock **owner mode** with
+`FOGRESCUE_ADMIN_TOKEN` (pasted on the Cases page, kept in
+`sessionStorage`) for the site-health view, the sweeper action, and
+cases bound to the `FOGRESCUE_OWNER_ID` identity; the admin token alone
+does not open guest cases. Real multi-user accounts are a documented
+auth slot (session verification in `server/src/index.ts` populating the
+action context) — see [DEPLOY.md](DEPLOY.md) for the full production
+runbook: Lightsail sizing, Caddy/Cloudflare, PNR-key handling,
+Turnstile swap point, backups, purge scheduling, and the launch
+checklist. Use persistent storage for `FOGRESCUE_DB_PATH`, and put the
+deployment behind HTTPS (and Turnstile) before sharing a public link.

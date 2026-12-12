@@ -37,6 +37,17 @@ export const cases = sqliteTable("cases", {
     .default("unknown"),
   fareInr: integer("fare_inr"),
   pnr: text("pnr"),
+  // Phase 2 owner binding (standalone): the env-configured owner identity
+  // (FOGRESCUE_OWNER_ID) when the case was created/opened in owner mode
+  // (valid admin token). Null for guest cases, which stay bound to their
+  // access token only. Standalone FogRescue has no user accounts; this
+  // column is the slot a real auth session would populate (see DEPLOY.md).
+  ownerId: text("owner_id"),
+  // Phase 2: PNR encrypted at rest (AES-256-GCM, "v1.<iv>.<ciphertext+tag>",
+  // base64; key from FOGRESCUE_PNR_KEY, never stored in the DB). New cases
+  // store the PNR here and leave `pnr` null; legacy rows with a plaintext
+  // `pnr` still read through the same helper.
+  pnrEnc: text("pnr_enc"),
   // Unguessable per-case capability token, generated at creation and
   // returned only to the creator's browser. Every case-scoped action must
   // present a token the caller already holds; tokens are never minted or
@@ -61,7 +72,7 @@ export const cases = sqliteTable("cases", {
     .$defaultFn(() => new Date()),
 });
 
-// One row per AI (ctx.inference) call. Powers the Phase 1 cost/abuse guard:
+// One row per AI inference call. Powers the Phase 1 cost/abuse guard:
 // hourly per-feature caps and a daily total kill switch in actions.ts.
 export const aiCalls = sqliteTable("ai_calls", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -69,6 +80,44 @@ export const aiCalls = sqliteTable("ai_calls", {
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
+});
+
+// Phase 2 key/value store, kept for schema compatibility with the hosted
+// artifact. Standalone FogRescue deliberately does NOT store the PNR
+// encryption key here (or anywhere in the database): the key comes from
+// the FOGRESCUE_PNR_KEY environment variable only.
+export const appConfig = sqliteTable("app_config", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+
+// Phase 2 privacy-safe product analytics: one row per meaningful product
+// event (rights check run, case created, reply checked…). Stores ONLY the
+// event kind and timestamp — never PNR, names, message text, or case ids —
+// so the owner dashboard can show usage without holding personal data.
+export const appEvents = sqliteTable("app_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Phase 2 CAPTCHA-ready human checks. When AI usage bursts past a soft
+// threshold, AI actions require a solved challenge: the server issues a
+// one-time question here and verifies the answer before running the model.
+// This is the exact integration slot a Cloudflare Turnstile token check
+// replaces on a public deployment (see DEPLOY.md) — same request field,
+// same server gate.
+export const challenges = sqliteTable("challenges", {
+  id: text("id").primaryKey(),
+  question: text("question").notNull(),
+  answer: integer("answer").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  expiresAt: integer("expires_at").notNull(),
+  usedAt: integer("used_at"),
 });
 
 export const caseEvents = sqliteTable("case_events", {

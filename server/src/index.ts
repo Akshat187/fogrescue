@@ -3,8 +3,14 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ZodError } from "zod";
-import { Actions } from "./actions.js";
-import { createActionContext, createDatabase, dispatchAction, type StandaloneDatabase } from "./runtime.js";
+import { Actions, pnrKeyStatus } from "./actions.js";
+import {
+  createActionContext,
+  createDatabase,
+  dispatchAction,
+  resolveAdminAuth,
+  type StandaloneDatabase,
+} from "./runtime.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
 const MIME: Record<string, string> = {
@@ -72,7 +78,6 @@ function serveStatic(response: ServerResponse, pathname: string): void {
 }
 
 export function createFogRescueServer(database: StandaloneDatabase = createDatabase()) {
-  const context = createActionContext(database);
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", "http://localhost");
@@ -90,6 +95,9 @@ export function createFogRescueServer(database: StandaloneDatabase = createDatab
           sendJson(response, 400, { error: "Missing action name." });
           return;
         }
+        // Owner mode is per-request: only a correct admin-token header
+        // unlocks it; everyone else is a guest with per-case tokens.
+        const context = createActionContext(database, resolveAdminAuth(request.headers["x-fogrescue-admin-token"]));
         const result = await dispatchAction(Actions, context, body.action, body.args ?? {});
         sendJson(response, 200, { result });
         return;
@@ -105,7 +113,13 @@ export function createFogRescueServer(database: StandaloneDatabase = createDatab
         return;
       }
       const message = error instanceof Error ? error.message : "Unexpected server error.";
-      const status = message.startsWith("Unknown action") ? 404 : message.includes("too large") ? 413 : 500;
+      const status = message.startsWith("Unknown action")
+        ? 404
+        : message.includes("too large")
+          ? 413
+          : message.includes("site owner only")
+            ? 403
+            : 500;
       if (status === 500) console.error(error);
       sendJson(response, status, { error: message });
     }
@@ -118,6 +132,15 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(imp
 if (isMain) {
   const port = Number(process.env.PORT ?? 8787);
   const host = process.env.HOST ?? "0.0.0.0";
+  const pnrStatus = pnrKeyStatus();
+  if (pnrStatus === "disabled")
+    console.warn(
+      "FOGRESCUE_PNR_KEY is not set: PNRs will NOT be stored (cases save without a PNR). Generate one with `openssl rand -base64 32` — see DEPLOY.md.",
+    );
+  else if (pnrStatus === "invalid")
+    console.warn("FOGRESCUE_PNR_KEY is set but is not base64 for exactly 32 bytes: PNRs will NOT be stored.");
+  if (!process.env.FOGRESCUE_ADMIN_TOKEN)
+    console.warn("FOGRESCUE_ADMIN_TOKEN is not set: owner mode / site health is disabled (guest token model only).");
   createFogRescueServer().listen(port, host, () => {
     console.log(`FogRescue listening on http://${host}:${port}`);
   });
