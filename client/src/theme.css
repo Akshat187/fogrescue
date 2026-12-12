@@ -1,0 +1,104 @@
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Public+Sans:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 38px;
+  --text-4xl: 38px;
+  --text-4xl--line-height: 44px;
+  --text-5xl: 52px;
+  --text-5xl--line-height: 56px;
+  --font-sans: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #e9eef3;
+  --surface: #fbfcfe;
+  --surface-2: #eef3f8;
+  --text: #0b1220;
+  --dim: #51637a;
+  --border: #c9d5e1;
+  --accent: #b97a0a;
+  --accent-strong: #f2a81d;
+  --on-accent: #1a1205;
+  --ink: #0b1220;
+  --good: #177a4c;
+  --good-bg: #e2f3e9;
+  --bad: #b23a32;
+  --bad-bg: #fae7e4;
+  --warn: #96660a;
+  --warn-bg: #fbf0d3;
+  --radius: 14px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1220;
+    --surface: #121e30;
+    --surface-2: #182740;
+    --text: #eef3f8;
+    --dim: #9db0c4;
+    --border: #2a3d57;
+    --accent: #f2a81d;
+    --accent-strong: #f2a81d;
+    --on-accent: #1a1205;
+    --ink: #060b14;
+    --good: #4cc38a;
+    --good-bg: #123325;
+    --bad: #f08a80;
+    --bad-bg: #3a1d1a;
+    --warn: #f2c14e;
+    --warn-bg: #38300f;
+  }
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+.font-display {
+  font-family: var(--font-serif);
+}
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fog-drift {
+    animation: fogdrift 26s ease-in-out infinite alternate;
+  }
+  @keyframes fogdrift {
+    from { transform: translateX(-2.5%); opacity: 0.55; }
+    to { transform: translateX(2.5%); opacity: 0.9; }
+  }
+  .rise {
+    animation: rise 0.55s ease both;
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}

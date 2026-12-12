@@ -1,0 +1,8 @@
+{
+  "description": "FogRescue, a passenger caseworker website for fog flight disruptions in India that helps users build an evidence-backed case, understand DGCA passenger rights, and track claim escalation.",
+  "entry": "client/dist/index.html",
+  "name": "FogRescue",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "fogrescue"
+}

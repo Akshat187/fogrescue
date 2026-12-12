@@ -1,0 +1,1446 @@
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
+import {
+AlertTriangle,
+ArrowRight,
+BadgeCheck,
+BookOpenText,
+CalendarClock,
+Check,
+ChevronDown,
+CircleHelp,
+ClipboardCopy,
+CloudFog,
+Download,
+FileText,
+FolderOpen,
+Landmark,
+Mail,
+Plane,
+PlaneLanding,
+PlaneTakeoff,
+ReceiptText,
+Scale,
+SearchCheck,
+Send,
+ShieldCheck,
+Sparkles,
+Trash2,
+UtensilsCrossed,
+X,
+} from "lucide-react";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
+import { api, type ApiResponse } from "./api";
+import heroImg from "./assets/fog-runway-hero.webp";
+
+const FIELDS = actionFields<typeof Actions>();
+
+type Verdict = ApiResponse<typeof api, "checkRights">["verdict"];
+type CaseDetail = ApiResponse<typeof api, "getCase">;
+type CaseSummary = ApiResponse<typeof api, "listCases">["cases"][number];
+type View = "home" | "check" | "cases" | "case" | "rights";
+
+type Facts = {
+  airline: string;
+  flightNumber: string;
+  origin: string;
+  destination: string;
+  flightDate: string;
+  departureTime: string;
+  disruptionType: "cancelled" | "delayed" | "denied_boarding";
+  reasonCategory: "fog_weather" | "atc" | "technical" | "crew_operations" | "overbooking" | "security" | "other" | "unknown";
+  reasonText: string;
+  noticeTiming: "over_2_weeks" | "2_weeks_to_24h" | "under_24h" | "at_airport" | "unknown";
+  blockTimeHours: number | null;
+  delayHours: number | null;
+  checkedIn: boolean | null;
+  contactProvided: boolean | null;
+  bookingChannel: "airline_direct" | "agent_portal" | "unknown";
+  paymentMethod: "credit_card" | "cash" | "other" | "unknown";
+  fareInr: number | null;
+};
+
+const EMPTY_FACTS: Facts = {
+  airline: "",
+  flightNumber: "",
+  origin: "",
+  destination: "",
+  flightDate: "",
+  departureTime: "",
+  disruptionType: "cancelled",
+  reasonCategory: "fog_weather",
+  reasonText: "",
+  noticeTiming: "unknown",
+  blockTimeHours: null,
+  delayHours: null,
+  checkedIn: null,
+  contactProvided: null,
+  bookingChannel: "unknown",
+  paymentMethod: "unknown",
+  fareInr: null,
+};
+
+const SAMPLE_SMS =
+  "Dear Passenger, we regret to inform you that your IndiGo flight 6E-2134 from Delhi (DEL) to Hyderabad (HYD) on 18 Dec 2026, departing 06:15, has been cancelled due to low visibility / fog at Delhi. PNR: X7K2PQ. You may opt for an alternate flight or a full refund through Manage Booking. We apologise for the inconvenience.";
+
+const AIRLINES = ["IndiGo", "Air India", "Air India Express", "SpiceJet", "Akasa Air", "Vistara", "Alliance Air", "Other"];
+
+const STATUS_LABELS: Record<string, string> = {
+  draft: "Draft",
+  claim_ready: "Claim ready",
+  sent: "Sent to airline",
+  waiting: "Waiting for reply",
+  reply_received: "Airline replied",
+  follow_up: "Follow-up needed",
+  airsewa_ready: "AirSewa-ready",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
+function cx(...parts: (string | false | undefined)[]): string {
+  return parts.filter(Boolean).join(" ");
+}
+
+function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-sm font-semibold text-[var(--text)]">{label}</span>
+      {children}
+      {hint ? <span className="mt-1 block text-xs text-[var(--dim)]">{hint}</span> : null}
+    </label>
+  );
+}
+
+const inputCls =
+  "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-strong)]/30";
+const btnPrimary =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] px-5 py-3 text-base font-bold text-[var(--on-accent)] shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50";
+const btnGhost =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition hover:border-[var(--accent)] disabled:opacity-50";
+
+function StatusPill({ status }: { status: string }) {
+  const tone =
+    status === "resolved"
+      ? "bg-[var(--good-bg)] text-[var(--good)]"
+      : status === "follow_up" || status === "airsewa_ready"
+        ? "bg-[var(--warn-bg)] text-[var(--warn)]"
+        : status === "closed"
+          ? "bg-[var(--surface-2)] text-[var(--dim)]"
+          : "bg-[var(--surface-2)] text-[var(--text)]";
+  return <span className={cx("inline-flex rounded-full px-2.5 py-1 text-xs font-bold", tone)}>{STATUS_LABELS[status] ?? status}</span>;
+}
+
+function VerdictCard({ verdict, missing }: { verdict: Verdict; missing?: string[] }) {
+  const iconFor = (s: string) =>
+    s === "entitled" ? (
+      <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--good)]" aria-hidden />
+    ) : s === "not_entitled" ? (
+      <X className="mt-0.5 h-5 w-5 shrink-0 text-[var(--bad)]" aria-hidden />
+    ) : (
+      <CircleHelp className="mt-0.5 h-5 w-5 shrink-0 text-[var(--warn)]" aria-hidden />
+    );
+  return (
+    <section aria-label="Your DGCA rights verdict" className="overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
+      <div className="border-b border-dashed border-[var(--border)] bg-[var(--surface-2)] px-5 py-5 sm:px-7">
+        <p className="text-xs font-bold tracking-widest text-[var(--accent)] uppercase">DGCA verdict · CAR Section 3, Series M, Part IV</p>
+        <h3 className="font-display mt-2 text-2xl leading-snug font-semibold text-[var(--text)] sm:text-3xl">{verdict.headline}</h3>
+        <p className="mt-2 text-base leading-relaxed text-[var(--dim)]">{verdict.summary}</p>
+      </div>
+      <ul className="divide-y divide-[var(--border)]">
+        {verdict.items.map((item) => (
+          <li key={item.title} className="flex gap-3 px-5 py-4 sm:px-7">
+            {iconFor(item.status)}
+            <div className="min-w-0">
+              <p className="font-semibold text-[var(--text)]">
+                {item.title}{" "}
+                <span className="ml-1 rounded-md bg-[var(--surface-2)] px-1.5 py-0.5 align-middle text-[11px] font-bold whitespace-nowrap text-[var(--dim)]">
+                  {item.clause}
+                </span>
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{item.detail}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {missing && missing.length > 0 ? (
+        <div className="border-t border-[var(--border)] bg-[var(--warn-bg)] px-5 py-4 sm:px-7">
+          <p className="flex items-center gap-2 text-sm font-bold text-[var(--warn)]">
+            <AlertTriangle className="h-4 w-4" aria-hidden /> Evidence still missing — collect this to make your case strong
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[var(--text)]">
+            {missing.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function App() {
+  const [view, setView] = useState<View>("home");
+  const [facts, setFacts] = useState<Facts>(EMPTY_FACTS);
+  const [evidence, setEvidence] = useState("");
+  const [pnr, setPnr] = useState("");
+  const [selectedCase, setSelectedCase] = useState<number | null>(null);
+  const casesQuery = useQuery({ queryKey: ["cases"], queryFn: () => api.listCases({}) });
+  const caseCount = casesQuery.data?.cases.length ?? 0;
+
+  const go = (v: View) => {
+    setView(v);
+    window.scrollTo({ top: 0 });
+  };
+  const openCase = (id: number) => {
+    setSelectedCase(id);
+    go("case");
+  };
+
+  const navBtn = (v: View, label: string, short?: string) => (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={() => go(v)}
+      aria-current={view === v || (v === "cases" && view === "case") ? "page" : undefined}
+      className={cx(
+        "rounded-full px-2.5 py-2 text-[13px] font-semibold whitespace-nowrap transition sm:px-4 sm:text-sm",
+        view === v || (v === "cases" && view === "case")
+          ? "bg-[var(--accent-strong)] text-[var(--on-accent)]"
+          : "text-[var(--dim)] hover:text-[var(--text)]",
+      )}
+    >
+      <span className="sm:hidden">{short ?? label}</span>
+      <span className="hidden sm:inline">{label}</span>
+      {v === "cases" && caseCount > 0 ? <span className="ml-1.5 rounded-full bg-[var(--ink)]/15 px-1.5 text-xs">{caseCount}</span> : null}
+    </button>
+  );
+
+  return (
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      <SafeAreaTopScrim backgroundColor="var(--bg)" />
+      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/90 pt-safe backdrop-blur">
+        <nav aria-label="FogRescue sections" className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-3 py-2.5 sm:px-6">
+          <span className="mr-1 flex shrink-0 items-center gap-1.5 font-bold text-[var(--text)]">
+            <CloudFog className="h-5 w-5 text-[var(--accent)]" aria-hidden />
+            <span className="hidden sm:inline">FogRescue</span>
+          </span>
+          {navBtn("home", "Home")}
+          {navBtn("check", "Check my rights", "Check rights")}
+          {navBtn("cases", "My cases", "Cases")}
+          {navBtn("rights", "DGCA rights", "DGCA")}
+          <a
+            href="https://airsewa.gov.in"
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto hidden shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-semibold text-[var(--dim)] hover:text-[var(--text)] md:inline-flex"
+          >
+            <Landmark className="h-4 w-4" aria-hidden /> AirSewa portal
+          </a>
+        </nav>
+      </header>
+
+      {view === "home" ? (
+        <Home
+          onExtracted={(f, ev, p) => {
+            setFacts(f);
+            setEvidence(ev);
+            if (p) setPnr(p);
+            go("check");
+          }}
+          onCheck={() => go("check")}
+          onRights={() => go("rights")}
+          onCases={() => go("cases")}
+          caseCount={caseCount}
+        />
+      ) : null}
+      {view === "check" ? (
+        <CheckRights
+          facts={facts}
+          setFacts={setFacts}
+          evidence={evidence}
+          setEvidence={setEvidence}
+          pnr={pnr}
+          setPnr={setPnr}
+          onSaved={openCase}
+        />
+      ) : null}
+      {view === "cases" ? <CasesList onOpen={openCase} onCheck={() => go("check")} /> : null}
+      {view === "case" && selectedCase != null ? (
+        <CaseView id={selectedCase} onBack={() => go("cases")} />
+      ) : null}
+      {view === "rights" ? <RightsLibrary onCheck={() => go("check")} /> : null}
+
+      <footer className="border-t border-[var(--border)] px-4 py-10 pb-safe">
+        <div className="mx-auto max-w-6xl text-sm leading-relaxed text-[var(--dim)]">
+          <p className="font-display text-lg font-semibold text-[var(--text)]">FogRescue — your fog-disruption caseworker</p>
+          <p className="mt-2 max-w-3xl">
+            Rights shown here come from the DGCA Civil Aviation Requirements, Section 3, Series M, Part IV (Rev. 4, 25 Jan 2023)
+            and Part II refund timelines (Rev. 3, 2026). FogRescue prepares your case, drafts and deadlines — you review and send
+            everything yourself. It is not a law firm and does not replace the airline, AirSewa, or legal advice. Rules can change;
+            check the latest DGCA circulars before filing.
+          </p>
+          <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+            <a className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline" href="https://www.goindigo.in/content/dam/s6web/in/en/assets/static-pages/conditions-of-carriage/D3M_M4_R4_Jan2023.pdf" target="_blank" rel="noreferrer">
+              DGCA CAR Part IV (PDF)
+            </a>
+            <a className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline" href="https://airsewa.gov.in" target="_blank" rel="noreferrer">
+              AirSewa — official grievance portal
+            </a>
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function Home({
+  onExtracted,
+  onCheck,
+  onRights,
+  onCases,
+  caseCount,
+}: {
+  onExtracted: (f: Facts, evidence: string, pnr: string) => void;
+  onCheck: () => void;
+  onRights: () => void;
+  onCases: () => void;
+  caseCount: number;
+}) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const extract = useMutation({
+    mutationFn: (t: string) => api.extractEvidence({ text: t }),
+    onSuccess: (r, t) => {
+      onExtracted(
+        {
+          ...EMPTY_FACTS,
+          airline: r.airline ?? "",
+          flightNumber: r.flightNumber ?? "",
+          origin: r.origin ?? "",
+          destination: r.destination ?? "",
+          flightDate: r.flightDate ?? "",
+          departureTime: r.departureTime ?? "",
+          disruptionType: r.disruptionType === "unknown" ? "cancelled" : r.disruptionType,
+          reasonCategory: r.reasonCategory,
+          reasonText: r.reasonText ?? "",
+          noticeTiming: r.noticeTiming,
+        },
+        t,
+        r.pnr ?? "",
+      );
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : "Could not read that message. You can still enter details manually."),
+  });
+
+  const submit = () => {
+    if (text.trim().length < 10) {
+      setError("Paste the airline's cancellation or delay message first — or tap “Try a sample message”.");
+      return;
+    }
+    setError("");
+    extract.mutate(text.trim());
+  };
+
+  return (
+    <main>
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-[#0b1220]">
+        <img
+          src={heroImg}
+          alt="Illustration of an airport runway in thick winter fog, amber runway lights fading into mist beside a parked airplane"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-90"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0b1220]/55 via-transparent to-[#0b1220]/85" aria-hidden />
+        <div className="fog-drift pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-white/25 to-transparent blur-md" aria-hidden />
+        <div className="relative mx-auto max-w-6xl px-4 pt-12 pb-10 sm:px-6 sm:pt-20 sm:pb-16">
+          <div className="rise max-w-3xl">
+            <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold tracking-wide text-amber-200 uppercase backdrop-blur">
+              <CloudFog className="h-4 w-4" aria-hidden /> India · Winter fog season
+            </p>
+            <h1 className="font-display mt-5 text-4xl leading-[1.05] font-semibold text-white sm:text-5xl">
+              Flight cancelled in the fog?
+              <br />
+              <span className="text-amber-300">Know exactly what the airline owes you.</span>
+            </h1>
+            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-slate-200">
+              Paste the airline's message. FogRescue reads it, checks the official DGCA rules clause by clause, drafts your claim,
+              and tracks it until the airline answers — or you escalate to AirSewa.
+            </p>
+          </div>
+
+          <div className="rise mt-8 max-w-3xl rounded-3xl border border-white/25 bg-white/95 p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
+            <label htmlFor="sms-input" className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <Sparkles className="h-5 w-5 text-amber-600" aria-hidden /> Paste your cancellation / delay SMS or email
+            </label>
+            <textarea
+              {...FIELDS.extractEvidence.text} id="sms-input"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={4}
+              placeholder="e.g. Dear Passenger, your flight 6E-2134 Delhi to Hyderabad on 18 Dec has been cancelled due to low visibility…"
+              className="mt-3 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/40"
+            />
+            {error ? (
+              <p role="alert" className="mt-2 text-sm font-semibold text-red-700">
+                {error}
+              </p>
+            ) : null}
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={submit} disabled={extract.isPending} className={btnPrimary}>
+                {extract.isPending ? "Reading your message…" : "Check my rights"} <ArrowRight className="h-5 w-5" aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setText(SAMPLE_SMS);
+                  setError("");
+                }}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 hover:border-amber-500"
+              >
+                Try a sample message
+              </button>
+              <button type="button" onClick={onCheck} className="px-2 py-3 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline">
+                Enter details manually
+              </button>
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-slate-500">
+              Your message is read only to fill the form — you confirm every detail before any verdict. Nothing is sent to any airline
+              from here.
+            </p>
+          </div>
+
+          <ul className="mt-8 flex max-w-3xl flex-wrap gap-x-6 gap-y-2 text-sm font-semibold text-slate-200">
+            <li className="flex items-center gap-1.5"><Scale className="h-4 w-4 text-amber-300" aria-hidden /> Every right cited to its DGCA clause</li>
+            <li className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-amber-300" aria-hidden /> Honest about fog: no fake compensation promises</li>
+            <li className="flex items-center gap-1.5"><ReceiptText className="h-4 w-4 text-amber-300" aria-hidden /> Claim draft + AirSewa pack included</li>
+          </ul>
+        </div>
+      </section>
+
+      {/* Fog truth */}
+      <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+        <div className="grid items-start gap-8 lg:grid-cols-[1.1fr_1fr]">
+          <div>
+            <h2 className="font-display text-3xl font-semibold sm:text-4xl">The honest fog rule, in plain words</h2>
+            <p className="mt-4 text-lg leading-relaxed text-[var(--dim)]">
+              Fog is an <strong className="text-[var(--text)]">extraordinary circumstance</strong> in DGCA rules. So for a fog
+              cancellation there is <strong className="text-[var(--text)]">no cash compensation</strong> — para 1.5 and 3.3.4 are
+              clear, and anyone promising you compensation money for fog is misleading you.
+            </p>
+            <p className="mt-3 text-lg leading-relaxed text-[var(--dim)]">
+              But that is not the end of your rights. The <strong className="text-[var(--text)]">choice</strong> of an alternate
+              flight or a <strong className="text-[var(--text)]">full refund</strong> is still yours, refund deadlines still apply,
+              and on long delays meals, the 6-hour alternate/refund choice, and hotel rules still matter. FogRescue makes sure you
+              claim everything that is actually yours — and nothing that isn't.
+            </p>
+            <button type="button" onClick={onRights} className={cx(btnGhost, "mt-6")}>
+              <BookOpenText className="h-4 w-4" aria-hidden /> Read the DGCA rights guide
+            </button>
+          </div>
+          <div className="grid gap-3">
+            {[
+              { icon: PlaneTakeoff, title: "Cancelled", body: "Alternate flight or full refund — your choice (para 3.3.1). Compensation ₹5,000–₹10,000 only for late notice outside extraordinary causes (3.3.2)." },
+              { icon: CalendarClock, title: "Delayed", body: "Meals at 2/3/4 hours by flight length (3.4.1). Past 6 hours domestic: alternate within 6h or full refund (3.4.2). Hotel on overnight waits (3.4.3)." },
+              { icon: UtensilsCrossed, title: "Denied boarding", body: "Overbooked and refused a seat? 200%/400% of basic fare + fuel charge, up to ₹10,000/₹20,000 (para 3.2.2). Volunteers must be asked first." },
+            ].map((c) => (
+              <article key={c.title} className="flex gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--surface-2)] text-[var(--accent)]">
+                  <c.icon className="h-5 w-5" aria-hidden />
+                </span>
+                <div>
+                  <h3 className="font-bold">{c.title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{c.body}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="border-y border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+          <h2 className="font-display text-3xl font-semibold sm:text-4xl">How FogRescue works for you</h2>
+          <ol className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { n: "1", title: "Paste the message", body: "Your cancellation SMS, email, or ticket text. FogRescue extracts flight, route, date and reason — you confirm or correct every field." },
+              { n: "2", title: "Get a clause-cited verdict", body: "A fixed DGCA rules table decides what you are owed, what you are not, and what evidence is still missing. No guesswork, no invented entitlements." },
+              { n: "3", title: "Send a ready claim", body: "A polite, firm letter citing the exact clauses. Copy it or open it in your mail app and send it to the airline's nodal officer yourself." },
+              { n: "4", title: "Follow through to AirSewa", body: "Log the airline's reply — FogRescue checks it against your rights and drafts the follow-up. Still stuck? Download an AirSewa-ready grievance pack." },
+            ].map((s) => (
+              <li key={s.n} className="relative rounded-3xl bg-[var(--surface-2)] p-5">
+                <span className="font-display text-4xl font-semibold text-[var(--accent)]">{s.n}</span>
+                <h3 className="mt-2 font-bold">{s.title}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">{s.body}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <button type="button" onClick={onCheck} className={btnPrimary}>
+              Start a rights check <ArrowRight className="h-5 w-5" aria-hidden />
+            </button>
+            {caseCount > 0 ? (
+              <button type="button" onClick={onCases} className={btnGhost}>
+                <FolderOpen className="h-4 w-4" aria-hidden /> Open my {caseCount} case{caseCount === 1 ? "" : "s"}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      {/* Escalation ladder + FAQ */}
+      <section className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-2">
+        <div>
+          <h2 className="font-display text-3xl font-semibold">If the airline ignores you</h2>
+          <ol className="mt-6 space-y-0">
+            {[
+              ["Airline customer care", "Write first, keep the complaint reference number — every complaint must get one (para 3.10.5)."],
+              ["Nodal Officer, then Appellate Authority", "Every airline must appoint and publish both (para 3.10.4). Find them on the airline's website under grievance / nodal officer."],
+              ["AirSewa portal", "The Ministry of Civil Aviation's official grievance portal (para 3.9.2). FogRescue prepares the pack; you file it in minutes."],
+              ["Statutory body / court", "Not satisfied with the airline or AirSewa outcome? You may approach a statutory body or court (para 3.9.3)."],
+            ].map(([t, b], i) => (
+              <li key={t} className="relative flex gap-4 pb-6 last:pb-0">
+                {i < 3 ? <span className="absolute top-9 left-[15px] h-[calc(100%-2rem)] w-px bg-[var(--border)]" aria-hidden /> : null}
+                <span className="z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-sm font-extrabold text-[var(--on-accent)]">
+                  {i + 1}
+                </span>
+                <div>
+                  <h3 className="font-bold">{t}</h3>
+                  <p className="mt-0.5 text-sm leading-relaxed text-[var(--dim)]">{b}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <Faq />
+      </section>
+    </main>
+  );
+}
+
+function Faq() {
+  const faqs: [string, string][] = [
+    [
+      "My flight was cancelled due to fog. Can I get compensation money?",
+      "No. DGCA CAR Part IV para 1.5 says airlines are not liable to pay compensation for cancellations clearly attributable to meteorological conditions, and para 3.3.4 repeats this for extraordinary circumstances. What you do get is your choice of an alternate flight or a full refund (para 3.3.1), with refund deadlines under CAR Part II. Be careful of services that promise fog compensation.",
+    ],
+    [
+      "The airline offered a credit shell instead of a refund. Must I accept?",
+      "No. Holding your refund as a credit shell is the passenger's choice, not the airline's default, under the DGCA refund rules (CAR Part II, Rev. 3, 2026). If you want money back, say so in writing and cite the refund timeline: 7 days for credit card, immediate for cash, 14 working days for agent/portal bookings.",
+    ],
+    [
+      "How fast must my refund arrive?",
+      "Credit card: within 7 days of cancellation to the card account. Cash: immediately at the airline office where you bought the ticket. Booked through an agent or portal: the airline must ensure completion within 14 working days, and the airline remains responsible (CAR Part II, Rev. 3).",
+    ],
+    [
+      "Does FogRescue send the claim or file on AirSewa for me?",
+      "No — and it will never pretend to. FogRescue prepares the verdict, letter, follow-up drafts, deadlines and an AirSewa-ready pack. You review everything and send/file it yourself, so you always know exactly what was submitted in your name.",
+    ],
+    [
+      "What evidence should I save?",
+      "The cancellation/delay SMS or email with its timestamp, your ticket/PNR, boarding pass if issued, the airline's replies with complaint reference number, and receipts for meals, hotel or transport you paid for. Notice timing and timestamps decide compensation in non-weather cases.",
+    ],
+    [
+      "My delay crossed 6 hours. What can I demand?",
+      "For a domestic flight expected to be delayed more than 6 hours from the published departure time, the airline must offer an alternate flight within 6 hours or a full refund (para 3.4.2). Meals apply earlier (2/3/4 hours by block time, para 3.4.1), and hotel + transfers on delays over 24 hours, or over 6 hours for 8pm–3am departures (para 3.4.3) — though in fog the facilities duty is softened by para 3.4.4, so ask and keep receipts.",
+    ],
+  ];
+  const [open, setOpen] = useState(0);
+  return (
+    <div>
+      <h2 className="font-display text-3xl font-semibold">Questions passengers ask</h2>
+      <div className="mt-6 divide-y divide-[var(--border)] rounded-3xl border border-[var(--border)] bg-[var(--surface)]">
+        {faqs.map(([q, a], i) => (
+          <div key={q}>
+            <button
+              type="button"
+              onClick={() => setOpen(open === i ? -1 : i)}
+              aria-expanded={open === i}
+              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left font-semibold"
+            >
+              {q}
+              <ChevronDown className={cx("h-5 w-5 shrink-0 text-[var(--dim)] transition", open === i && "rotate-180")} aria-hidden />
+            </button>
+            {open === i ? <p className="px-5 pb-5 text-sm leading-relaxed text-[var(--dim)]">{a}</p> : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Segmented<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string }[];
+}) {
+  return (
+    <div>
+      <span className="mb-1.5 block text-sm font-semibold">{label}</span>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            onClick={() => onChange(o.value)}
+            aria-pressed={value === o.value}
+            className={cx(
+              "rounded-full border px-3.5 py-2 text-sm font-semibold transition",
+              value === o.value
+                ? "border-[var(--accent-strong)] bg-[var(--accent-strong)] text-[var(--on-accent)]"
+                : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:text-[var(--text)]",
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CheckRights({
+  facts,
+  setFacts,
+  evidence,
+  setEvidence,
+  pnr,
+  setPnr,
+  onSaved,
+}: {
+  facts: Facts;
+  setFacts: (f: Facts) => void;
+  evidence: string;
+  setEvidence: (s: string) => void;
+  pnr: string;
+  setPnr: (s: string) => void;
+  onSaved: (id: number) => void;
+}) {
+  const [result, setResult] = useState<{ verdict: Verdict; missing: string[] } | null>(null);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState("");
+  const verdictRef = useRef<HTMLDivElement>(null);
+  const set = <K extends keyof Facts>(k: K, v: Facts[K]) => setFacts({ ...facts, [k]: v });
+
+  const check = useMutation({
+    mutationFn: () => api.checkRights({ ...facts, evidenceText: evidence, pnr }),
+    onSuccess: (r) => {
+      setResult(r);
+      setError("");
+      requestAnimationFrame(() => verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : "Could not run the check. Please try again."),
+  });
+  const save = useMutation({
+    mutationFn: () =>
+      api.createCase({ ...facts, evidenceText: evidence, pnr, passengerName: name, contactEmail: email }),
+    onSuccess: (r) => onSaved(r.id),
+    onError: (e) => setError(e instanceof Error ? e.message : "Could not save the case. Please try again."),
+  });
+
+  const num = (v: string): number | null => {
+    const n = Number(v);
+    return v.trim() === "" || Number.isNaN(n) ? null : n;
+  };
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
+      <h1 className="font-display text-3xl font-semibold sm:text-4xl">Check your rights</h1>
+      <p className="mt-2 max-w-2xl text-base leading-relaxed text-[var(--dim)]">
+        Confirm the facts below. The verdict comes from a fixed DGCA rules table — the same clauses an airline or AirSewa officer
+        will check — never from a guess.
+      </p>
+
+      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1fr_1.05fr]">
+        <form
+          className="space-y-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7"
+          onSubmit={(e) => {
+            e.preventDefault();
+            check.mutate();
+          }}
+        >
+          <Segmented
+            label="What happened?"
+            value={facts.disruptionType}
+            onChange={(v) => set("disruptionType", v)}
+            options={[
+              { value: "cancelled", label: "Flight cancelled" },
+              { value: "delayed", label: "Flight delayed" },
+              { value: "denied_boarding", label: "Denied boarding" },
+            ]}
+          />
+          <Segmented
+            label="Reason the airline gave"
+            value={facts.reasonCategory}
+            onChange={(v) => set("reasonCategory", v)}
+            options={[
+              { value: "fog_weather", label: "Fog / weather" },
+              { value: "atc", label: "Air traffic control" },
+              { value: "technical", label: "Technical" },
+              { value: "crew_operations", label: "Crew / operations" },
+              { value: "overbooking", label: "Overbooking" },
+              { value: "security", label: "Security" },
+              { value: "other", label: "Other" },
+              { value: "unknown", label: "Not told" },
+            ]}
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Airline">
+              <input {...FIELDS.checkRights.airline} aria-label="Airline" list="airlines" className={inputCls} value={facts.airline} onChange={(e) => set("airline", e.target.value)} placeholder="e.g. IndiGo" />
+              <datalist id="airlines">
+                {AIRLINES.map((a) => (
+                  <option key={a} value={a} />
+                ))}
+              </datalist>
+            </Field>
+            <Field label="Flight number">
+              <input {...FIELDS.checkRights.flightNumber} aria-label="Flight number" className={inputCls} value={facts.flightNumber} onChange={(e) => set("flightNumber", e.target.value)} placeholder="e.g. 6E-2134" />
+            </Field>
+            <Field label="From">
+              <input {...FIELDS.checkRights.origin} aria-label="From airport or city" className={inputCls} value={facts.origin} onChange={(e) => set("origin", e.target.value)} placeholder="Delhi (DEL)" />
+            </Field>
+            <Field label="To">
+              <input {...FIELDS.checkRights.destination} aria-label="To airport or city" className={inputCls} value={facts.destination} onChange={(e) => set("destination", e.target.value)} placeholder="Hyderabad (HYD)" />
+            </Field>
+            <Field label="Flight date">
+              <input aria-label="Flight date" type="date" className={inputCls} value={/^\d{4}-\d{2}-\d{2}$/.test(facts.flightDate) ? facts.flightDate : ""} onChange={(e) => set("flightDate", e.target.value)} />
+            </Field>
+            <Field label="Scheduled departure time">
+              <input aria-label="Scheduled departure time" type="time" className={inputCls} value={/^\d{2}:\d{2}$/.test(facts.departureTime) ? facts.departureTime : ""} onChange={(e) => set("departureTime", e.target.value)} />
+            </Field>
+          </div>
+
+          {facts.disruptionType === "cancelled" ? (
+            <Segmented
+              label="When did the airline inform you?"
+              value={facts.noticeTiming}
+              onChange={(v) => set("noticeTiming", v)}
+              options={[
+                { value: "over_2_weeks", label: "2+ weeks before" },
+                { value: "2_weeks_to_24h", label: "Under 2 weeks, over 24h" },
+                { value: "under_24h", label: "Under 24 hours" },
+                { value: "at_airport", label: "At the airport" },
+                { value: "unknown", label: "Not sure" },
+              ]}
+            />
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Flight duration (hours)" hint="Block time — decides meal & compensation tiers.">
+              <input {...FIELDS.checkRights.blockTimeHours} aria-label="Flight duration in hours" type="number" className={inputCls} value={facts.blockTimeHours ?? ""} onChange={(e) => set("blockTimeHours", num(e.target.value))} placeholder="e.g. 2.2" />
+            </Field>
+            {facts.disruptionType === "delayed" ? (
+              <Field label="Expected delay (hours)">
+                <input {...FIELDS.checkRights.delayHours} aria-label="Expected delay in hours" type="number" className={inputCls} value={facts.delayHours ?? ""} onChange={(e) => set("delayHours", num(e.target.value))} placeholder="e.g. 7" />
+              </Field>
+            ) : (
+              <Field label="One-way basic fare + fuel charge (₹)" hint="Optional — caps compensation in non-weather cases.">
+                <input {...FIELDS.checkRights.fareInr} aria-label="One-way basic fare plus fuel charge in rupees" type="number" className={inputCls} value={facts.fareInr ?? ""} onChange={(e) => set("fareInr", num(e.target.value))} placeholder="e.g. 4500" />
+              </Field>
+            )}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Segmented
+              label="Booked through"
+              value={facts.bookingChannel}
+              onChange={(v) => set("bookingChannel", v)}
+              options={[
+                { value: "airline_direct", label: "Airline directly" },
+                { value: "agent_portal", label: "Agent / portal" },
+                { value: "unknown", label: "Not sure" },
+              ]}
+            />
+            <Segmented
+              label="Paid by"
+              value={facts.paymentMethod}
+              onChange={(v) => set("paymentMethod", v)}
+              options={[
+                { value: "credit_card", label: "Credit card" },
+                { value: "cash", label: "Cash" },
+                { value: "other", label: "Other" },
+                { value: "unknown", label: "Not sure" },
+              ]}
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Segmented
+              label="Did you check in on time?"
+              value={facts.checkedIn == null ? "unknown" : facts.checkedIn ? "yes" : "no"}
+              onChange={(v) => set("checkedIn", v === "unknown" ? null : v === "yes")}
+              options={[
+                { value: "yes", label: "Yes" },
+                { value: "no", label: "No" },
+                { value: "unknown", label: "Not sure" },
+              ]}
+            />
+            <Segmented
+              label="Email/phone on the booking?"
+              value={facts.contactProvided == null ? "unknown" : facts.contactProvided ? "yes" : "no"}
+              onChange={(v) => set("contactProvided", v === "unknown" ? null : v === "yes")}
+              options={[
+                { value: "yes", label: "Yes" },
+                { value: "no", label: "No" },
+                { value: "unknown", label: "Not sure" },
+              ]}
+            />
+          </div>
+
+          <Field label="Reason in the airline's words" hint="Copy it exactly if you have it — it matters for the weather exception.">
+            <input {...FIELDS.checkRights.reasonText} aria-label="Reason in the airline's words" className={inputCls} value={facts.reasonText} onChange={(e) => set("reasonText", e.target.value)} placeholder="e.g. low visibility / fog at Delhi" />
+          </Field>
+          <Field label="Airline message (evidence)">
+            <textarea {...FIELDS.checkRights.evidenceText} aria-label="Airline message evidence" className={inputCls} rows={3} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Paste the SMS/email here so it stays with your case." />
+          </Field>
+
+          {error ? (
+            <p role="alert" className="rounded-xl bg-[var(--bad-bg)] px-4 py-3 text-sm font-semibold text-[var(--bad)]">
+              {error}
+            </p>
+          ) : null}
+          <button type="submit" disabled={check.isPending} className={cx(btnPrimary, "w-full sm:w-auto")}>
+            <SearchCheck className="h-5 w-5" aria-hidden /> {check.isPending ? "Checking DGCA rules…" : "Show my rights"}
+          </button>
+        </form>
+
+        <div ref={verdictRef} className="scroll-mt-24 space-y-5">
+          {result ? (
+            <>
+              <VerdictCard verdict={result.verdict} missing={result.missing} />
+              <section aria-label="Save as a case" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
+                <h3 className="font-display text-2xl font-semibold">Save this as a case</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+                  FogRescue will draft your claim letter, track deadlines, check the airline's reply, and prepare your AirSewa pack.
+                  Your PNR is masked in lists and deleted with the case.
+                </p>
+                <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                  <Field label="Your name">
+                    <input {...FIELDS.createCase.passengerName} aria-label="Your name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" />
+                  </Field>
+                  <Field label="Your email / phone">
+                    <input {...FIELDS.createCase.contactEmail} aria-label="Your email or phone" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="For the letter signature" />
+                  </Field>
+                  <Field label="PNR">
+                    <input {...FIELDS.createCase.pnr} aria-label="PNR" className={inputCls} value={pnr} onChange={(e) => setPnr(e.target.value.toUpperCase())} placeholder="e.g. X7K2PQ" />
+                  </Field>
+                </div>
+                <button type="button" disabled={save.isPending} onClick={() => save.mutate()} className={cx(btnPrimary, "mt-5")}>
+                  <FolderOpen className="h-5 w-5" aria-hidden /> {save.isPending ? "Saving…" : "Save case & draft my claim"}
+                </button>
+                <ol className="mt-6 space-y-2.5">
+                  {result.verdict.nextSteps.map((s, i) => (
+                    <li key={s} className="flex gap-3 text-sm leading-relaxed text-[var(--dim)]">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-2)] text-xs font-extrabold text-[var(--text)]">{i + 1}</span>
+                      {s}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            </>
+          ) : (
+            <div className="rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-8 text-center">
+              <Plane className="mx-auto h-10 w-10 text-[var(--dim)]" aria-hidden />
+              <p className="font-display mt-3 text-2xl font-semibold">Your verdict will appear here</p>
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
+                Fill the facts and tap “Show my rights”. You will see what you are owed, what you are not owed, and which DGCA clause
+                says so.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck: () => void }) {
+  const q = useQuery({ queryKey: ["cases"], queryFn: () => api.listCases({}) });
+  const cases = q.data?.cases ?? [];
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-semibold sm:text-4xl">My cases</h1>
+          <p className="mt-2 text-base text-[var(--dim)]">Every disruption you are chasing, with its status and next step.</p>
+        </div>
+        <button type="button" onClick={onCheck} className={btnPrimary}>
+          <SearchCheck className="h-5 w-5" aria-hidden /> New rights check
+        </button>
+      </div>
+
+      {q.isPending ? <p className="mt-10 text-[var(--dim)]">Loading your cases…</p> : null}
+      {q.error ? (
+        <p role="alert" className="mt-10 rounded-xl bg-[var(--bad-bg)] px-4 py-3 font-semibold text-[var(--bad)]">
+          Could not load cases. {q.error instanceof Error ? q.error.message : ""}
+        </p>
+      ) : null}
+      {!q.isPending && cases.length === 0 ? (
+        <div className="mt-10 rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-10 text-center">
+          <FolderOpen className="mx-auto h-10 w-10 text-[var(--dim)]" aria-hidden />
+          <p className="font-display mt-3 text-2xl font-semibold">No cases yet</p>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[var(--dim)]">
+            When a flight is cancelled or delayed, run a rights check and save it here. FogRescue will draft the claim and track the
+            airline's response with you.
+          </p>
+          <button type="button" onClick={onCheck} className={cx(btnPrimary, "mt-6")}>
+            Check my rights <ArrowRight className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
+      ) : (
+        <ul className="mt-8 grid gap-4 sm:grid-cols-2">
+          {cases.map((c: CaseSummary) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => onOpen(c.id)}
+                aria-label={`Open case ${c.title}`}
+                className="w-full rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 text-left transition hover:border-[var(--accent)]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className="flex items-center gap-2 font-bold">
+                    {c.disruptionType === "delayed" ? (
+                      <CalendarClock className="h-5 w-5 shrink-0 text-[var(--accent)]" aria-hidden />
+                    ) : (
+                      <PlaneLanding className="h-5 w-5 shrink-0 text-[var(--accent)]" aria-hidden />
+                    )}
+                    {c.title}
+                  </p>
+                  <StatusPill status={c.status} />
+                </div>
+                <p className="mt-2 text-sm text-[var(--dim)]">
+                  {[c.flightDate, c.pnrMasked ? `PNR ${c.pnrMasked}` : "", c.disruptionType.replace("_", " ")].filter(Boolean).join(" · ")}
+                </p>
+                {c.headline ? <p className="font-display mt-3 text-lg leading-snug font-medium">{c.headline}</p> : null}
+                <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)]">
+                  Open case <ArrowRight className="h-4 w-4" aria-hidden />
+                </p>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}
+
+function refundDeadline(c: CaseDetail): string | null {
+  if (!c.sentAt) return null;
+  const sent = new Date(c.sentAt);
+  const fmt = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  if (c.facts.bookingChannel === "agent_portal") {
+    const d = new Date(sent);
+    let added = 0;
+    while (added < 14) {
+      d.setDate(d.getDate() + 1);
+      if (d.getDay() !== 0 && d.getDay() !== 6) added++;
+    }
+    return `Refund should be completed by about ${fmt(d)} (14 working days from when you sent the claim, CAR Part II).`;
+  }
+  if (c.facts.paymentMethod === "credit_card") {
+    const d = new Date(sent);
+    d.setDate(d.getDate() + 7);
+    return `Card refund due within 7 days of cancellation — by about ${fmt(d)} if counted from your claim date (CAR Part II).`;
+  }
+  return null;
+}
+
+function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["case", id], queryFn: () => api.getCase({ id }) });
+  const [letter, setLetter] = useState<string | null>(null);
+  const [reply, setReply] = useState("");
+  const [analysis, setAnalysis] = useState<ApiResponse<typeof api, "analyseReply"> | null>(null);
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteDetail, setNoteDetail] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [nodalEmail, setNodalEmail] = useState("");
+
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ["case", id] });
+    void qc.invalidateQueries({ queryKey: ["cases"] });
+  };
+  const fail = (e: unknown) => setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+
+  const statusMut = useMutation({
+    mutationFn: (status: CaseDetail["status"]) => api.updateCaseStatus({ id, status, note: "", date: "" }),
+    onSuccess: () => {
+      setError("");
+      setNotice("Status updated and logged on your timeline.");
+      invalidate();
+    },
+    onError: fail,
+  });
+  const saveLetter = useMutation({
+    mutationFn: (text: string) => api.saveClaimLetter({ id, letter: text }),
+    onSuccess: () => {
+      setNotice("Claim letter saved.");
+      invalidate();
+    },
+    onError: fail,
+  });
+  const analyse = useMutation({
+    mutationFn: () => api.analyseReply({ id, replyText: reply.trim() }),
+    onSuccess: (r) => {
+      setAnalysis(r);
+      setError("");
+      invalidate();
+    },
+    onError: fail,
+  });
+  const addNote = useMutation({
+    mutationFn: () => api.addCaseNote({ id, title: noteTitle.trim(), detail: noteDetail.trim(), date: "" }),
+    onSuccess: () => {
+      setNoteTitle("");
+      setNoteDetail("");
+      setNotice("Note added to your timeline.");
+      invalidate();
+    },
+    onError: fail,
+  });
+  const pack = useMutation({
+    mutationFn: () => api.airSewaPack({ id }),
+    onSuccess: (r) => {
+      const url = URL.createObjectURL(new Blob([r.content], { type: "text/plain;charset=utf-8" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = r.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      setNotice("AirSewa pack downloaded. File it at airsewa.gov.in with your evidence attached.");
+    },
+    onError: fail,
+  });
+  const del = useMutation({
+    mutationFn: () => api.deleteCase({ id }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["cases"] });
+      onBack();
+    },
+    onError: fail,
+  });
+
+  const c = q.data;
+  const letterText = letter ?? c?.claimLetter ?? "";
+  const deadline = useMemo(() => (c ? refundDeadline(c) : null), [c]);
+
+  if (q.isPending) return <main className="mx-auto max-w-6xl px-4 py-12 text-[var(--dim)]">Loading case…</main>;
+  if (q.error || !c)
+    return (
+      <main className="mx-auto max-w-6xl px-4 py-12">
+        <p role="alert" className="rounded-xl bg-[var(--bad-bg)] px-4 py-3 font-semibold text-[var(--bad)]">
+          {q.error instanceof Error ? q.error.message : "Case not found."}
+        </p>
+        <button type="button" onClick={onBack} className={cx(btnGhost, "mt-4")}>Back to my cases</button>
+      </main>
+    );
+
+  const copyText = async (text: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice(`${what} copied — paste it into your email or the AirSewa form.`);
+    } catch {
+      setError("Copy was blocked by the browser. Select the text and copy it manually.");
+    }
+  };
+
+  const subject = letterText.split("\n")[0]?.replace(/^Subject:\s*/, "") ?? "Flight disruption claim";
+  const body = letterText.split("\n").slice(2).join("\n");
+  const mailto = `mailto:${encodeURIComponent(nodalEmail.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+  const pipeline: { status: CaseDetail["status"]; label: string }[] = [
+    { status: "claim_ready", label: "Claim ready" },
+    { status: "sent", label: "I sent it" },
+    { status: "waiting", label: "Waiting" },
+    { status: "reply_received", label: "Airline replied" },
+    { status: "follow_up", label: "Follow-up" },
+    { status: "airsewa_ready", label: "AirSewa" },
+    { status: "resolved", label: "Resolved" },
+  ];
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
+      <button type="button" onClick={onBack} className="text-sm font-semibold text-[var(--accent)] underline-offset-2 hover:underline">
+        ← My cases
+      </button>
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-semibold sm:text-4xl">{c.title}</h1>
+          <p className="mt-1.5 text-sm text-[var(--dim)]">
+            {[c.facts.flightDate, c.facts.departureTime, c.pnr ? `PNR ${c.pnr}` : "", c.facts.reasonText].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        <StatusPill status={c.status} />
+      </div>
+
+      {deadline ? (
+        <p className="mt-4 flex items-start gap-2 rounded-2xl bg-[var(--warn-bg)] px-4 py-3 text-sm font-semibold text-[var(--warn)]">
+          <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {deadline}
+        </p>
+      ) : null}
+      {notice ? (
+        <p role="status" className="mt-4 flex items-start gap-2 rounded-2xl bg-[var(--good-bg)] px-4 py-3 text-sm font-semibold text-[var(--good)]">
+          <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {notice}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-4 rounded-2xl bg-[var(--bad-bg)] px-4 py-3 text-sm font-semibold text-[var(--bad)]">
+          {error}
+        </p>
+      ) : null}
+
+      <section aria-label="Case progress" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+        <h2 className="font-bold">Where is this case?</h2>
+        <p className="mt-1 text-sm text-[var(--dim)]">Tap the stage you have reached. FogRescue logs it with today's date — your paper trail for AirSewa.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {pipeline.map((p) => (
+            <button
+              key={p.status}
+              type="button"
+              disabled={statusMut.isPending}
+              onClick={() => statusMut.mutate(p.status)}
+              aria-pressed={c.status === p.status}
+              className={cx(
+                "rounded-full border px-3.5 py-2 text-sm font-semibold transition",
+                c.status === p.status
+                  ? "border-[var(--accent-strong)] bg-[var(--accent-strong)] text-[var(--on-accent)]"
+                  : "border-[var(--border)] text-[var(--dim)] hover:text-[var(--text)]",
+              )}
+            >
+              {p.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={statusMut.isPending}
+            onClick={() => statusMut.mutate("closed")}
+            aria-pressed={c.status === "closed"}
+            className="rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-semibold text-[var(--dim)] hover:text-[var(--text)]"
+          >
+            Close case
+          </button>
+        </div>
+      </section>
+
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
+          <VerdictCard verdict={c.verdict} missing={c.missing} />
+          {c.evidenceText ? (
+            <section aria-label="Evidence on record" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+              <h2 className="flex items-center gap-2 font-bold">
+                <FileText className="h-5 w-5 text-[var(--accent)]" aria-hidden /> Airline message on record
+              </h2>
+              <p className="mt-3 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap">{c.evidenceText}</p>
+            </section>
+          ) : null}
+        </div>
+
+        <div className="space-y-6">
+          <section aria-label="Claim letter" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+            <h2 className="flex items-center gap-2 font-bold">
+              <Mail className="h-5 w-5 text-[var(--accent)]" aria-hidden /> Your claim letter
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+              Review and edit freely. Send it to the airline's customer care / Nodal Officer (published on the airline's website,
+              para 3.10.4). FogRescue never sends it for you.
+            </p>
+            <textarea
+              {...FIELDS.saveClaimLetter.letter} aria-label="Claim letter text"
+              className={cx(inputCls, "mt-4 font-mono text-[13px] leading-relaxed")}
+              rows={16}
+              value={letterText}
+              onChange={(e) => setLetter(e.target.value)}
+            />
+            <div className="mt-3">
+              <Field label="Airline nodal officer / customer care email (optional)" hint="Paste it from the airline's grievance page to open a ready email.">
+                <input aria-label="Airline email address" type="email" className={inputCls} value={nodalEmail} onChange={(e) => setNodalEmail(e.target.value)} placeholder="nodal@airline.example" />
+              </Field>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              <button type="button" onClick={() => void copyText(letterText, "Claim letter")} className={btnPrimary}>
+                <ClipboardCopy className="h-4 w-4" aria-hidden /> Copy letter
+              </button>
+              <a href={mailto} className={btnGhost}>
+                <Send className="h-4 w-4" aria-hidden /> Open in my mail app
+              </a>
+              <button type="button" disabled={saveLetter.isPending || letter == null} onClick={() => saveLetter.mutate(letterText)} className={btnGhost}>
+                Save edits
+              </button>
+            </div>
+          </section>
+
+          <section aria-label="Check the airline reply" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+            <h2 className="flex items-center gap-2 font-bold">
+              <SearchCheck className="h-5 w-5 text-[var(--accent)]" aria-hidden /> Airline replied? Check it here
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+              Paste the reply. FogRescue compares it line by line against what you are owed and drafts the follow-up for whatever is
+              still missing.
+            </p>
+            <textarea
+              {...FIELDS.analyseReply.replyText} aria-label="Airline reply text"
+              className={cx(inputCls, "mt-3")}
+              rows={5}
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+              placeholder="e.g. Dear Guest, due to low visibility your flight was cancelled. Refund will be processed as per policy…"
+            />
+            <button
+              type="button"
+              disabled={analyse.isPending}
+              onClick={() => {
+                if (reply.trim().length < 10) {
+                  setError("Paste the airline's reply first (at least a sentence or two).");
+                  return;
+                }
+                setError("");
+                analyse.mutate();
+              }}
+              className={cx(btnPrimary, "mt-3")}
+            >
+              {analyse.isPending ? "Checking reply…" : "Check this reply"}
+            </button>
+            {analysis ? (
+              <div className="mt-5 space-y-4">
+                <p className="rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed">
+                  <strong className="capitalize">{analysis.assessment}.</strong> {analysis.explanation}
+                </p>
+                {analysis.offered.length ? (
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--good)]">Clearly offered</h3>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-[var(--dim)]">
+                      {analysis.offered.map((o) => (
+                        <li key={o}>{o}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {analysis.gaps.length ? (
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--warn)]">Still missing</h3>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-[var(--dim)]">
+                      {analysis.gaps.map((g) => (
+                        <li key={g}>{g}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                <div>
+                  <h3 className="text-sm font-bold">Follow-up draft</h3>
+                  <p className="mt-1.5 rounded-2xl bg-[var(--surface-2)] px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap">
+                    {analysis.followUpDraft}
+                  </p>
+                  <button type="button" onClick={() => void copyText(analysis.followUpDraft, "Follow-up draft")} className={cx(btnGhost, "mt-3")}>
+                    <ClipboardCopy className="h-4 w-4" aria-hidden /> Copy follow-up
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </section>
+
+          <section aria-label="AirSewa escalation" className="rounded-3xl border border-[var(--border)] bg-[var(--ink)] p-5 text-white sm:p-6">
+            <h2 className="flex items-center gap-2 font-bold">
+              <Landmark className="h-5 w-5 text-amber-300" aria-hidden /> Escalate to AirSewa
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
+              If the airline has not resolved this, file on the official AirSewa portal (para 3.9.2). The pack contains every field,
+              the grievance summary with clauses, your case history, and the evidence checklist.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              <button type="button" disabled={pack.isPending} onClick={() => pack.mutate()} className={btnPrimary}>
+                <Download className="h-4 w-4" aria-hidden /> {pack.isPending ? "Preparing…" : "Download AirSewa pack"}
+              </button>
+              <a
+                href="https://airsewa.gov.in"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/30 px-4 py-2.5 text-sm font-semibold text-white hover:border-amber-300"
+              >
+                Open airsewa.gov.in
+              </a>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <section aria-label="Case timeline" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+        <h2 className="font-bold">Case timeline</h2>
+        <ol className="mt-4 space-y-0">
+          {c.events.map((e, i) => (
+            <li key={e.id} className="relative flex gap-4 pb-5 last:pb-0">
+              {i < c.events.length - 1 ? <span className="absolute top-4 left-[7px] h-full w-px bg-[var(--border)]" aria-hidden /> : null}
+              <span className="z-10 mt-1 h-[15px] w-[15px] shrink-0 rounded-full border-[3px] border-[var(--accent-strong)] bg-[var(--surface)]" aria-hidden />
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {e.title} <span className="ml-1 text-xs font-semibold text-[var(--dim)]">{e.eventDate ?? ""}</span>
+                </p>
+                {e.detail ? <p className="mt-0.5 text-sm leading-relaxed whitespace-pre-wrap text-[var(--dim)]">{e.detail}</p> : null}
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-6 grid gap-3 border-t border-[var(--border)] pt-5 sm:grid-cols-[1fr_1.4fr_auto]">
+          <input {...FIELDS.addCaseNote.title} aria-label="Note title" className={inputCls} value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} placeholder="Note title — e.g. Complaint ref received" />
+          <input {...FIELDS.addCaseNote.detail} aria-label="Note detail" className={inputCls} value={noteDetail} onChange={(e) => setNoteDetail(e.target.value)} placeholder="Detail — e.g. Ref 6E-2026-8841, refund promised in 7 days" />
+          <button
+            type="button"
+            disabled={addNote.isPending}
+            onClick={() => {
+              if (!noteTitle.trim()) {
+                setError("Give the note a title first — for example “Complaint reference received”.");
+                return;
+              }
+              setError("");
+              addNote.mutate();
+            }}
+            className={btnGhost}
+          >
+            Add note
+          </button>
+        </div>
+      </section>
+
+      <section aria-label="Delete case" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+        {!confirmDelete ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-[var(--dim)]">Done with this case? Deleting removes the PNR, evidence and timeline permanently.</p>
+            <button type="button" onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-2 rounded-xl border border-[var(--bad)] px-4 py-2.5 text-sm font-semibold text-[var(--bad)]">
+              <Trash2 className="h-4 w-4" aria-hidden /> Delete case
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-semibold text-[var(--bad)]">Delete this case permanently?</p>
+            <div className="flex gap-2.5">
+              <button type="button" disabled={del.isPending} onClick={() => del.mutate()} className="rounded-xl bg-[var(--bad)] px-4 py-2.5 text-sm font-bold text-white">
+                Yes, delete
+              </button>
+              <button type="button" onClick={() => setConfirmDelete(false)} className={btnGhost}>
+                Keep it
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function RightsLibrary({ onCheck }: { onCheck: () => void }) {
+  const sections: { title: string; icon: typeof Plane; rows: [string, string, string][] }[] = [
+    {
+      title: "Flight cancelled by the airline",
+      icon: PlaneLanding,
+      rows: [
+        ["Told 2+ weeks before", "Alternate flight or refund, as acceptable to you", "3.3.1"],
+        ["Told under 2 weeks, up to 24h before", "Alternate flight or refund, as acceptable to you", "3.3.1"],
+        ["Not informed in time (under 24h)", "Alternate flight, OR full refund + compensation ₹5,000 (block ≤1h) / ₹7,500 (1–2h) / ₹10,000 (>2h), capped at one-way basic fare + fuel charge; plus airport meals while waiting", "3.3.2"],
+        ["No email/phone on booking", "No financial compensation; refund/alternate + reasonable waiting facilities still apply", "3.3.3"],
+        ["Fog / weather / ATC / security cause", "No cash compensation (extraordinary circumstance). Alternate-or-refund choice remains", "1.5, 3.3.4"],
+      ],
+    },
+    {
+      title: "Flight delayed",
+      icon: CalendarClock,
+      rows: [
+        ["Meals & refreshments (checked in on time)", "Expected delay 2h+ (block ≤2.5h), 3h+ (block 2.5–5h), 4h+ (block >5h)", "3.4.1, 3.8.1(a)"],
+        ["Domestic delay over 6 hours", "Alternate flight within 6 hours OR full refund — your choice", "3.4.2"],
+        ["Delay over 24h, or over 6h for 8pm–3am departures", "Hotel accommodation when necessary, including transfers", "3.4.3, 3.8.1(b)"],
+        ["Fog / extraordinary cause", "Airline not obliged to provide para 3.8 facilities — ask anyway, keep receipts", "3.4.4"],
+        ["Who proves notice timing?", "The airline bears the burden of proof on whether/when you were informed", "3.4.5"],
+      ],
+    },
+    {
+      title: "Denied boarding (overbooking)",
+      icon: PlaneTakeoff,
+      rows: [
+        ["First step", "Airline must ask for volunteers before denying anyone involuntarily", "3.2.1"],
+        ["Alternate departs within 1 hour", "No compensation", "3.2.2"],
+        ["Alternate within 24 hours", "200% of one-way basic fare + fuel charge, max ₹10,000", "3.2.2(a)"],
+        ["Alternate after 24 hours", "400% of one-way basic fare + fuel charge, max ₹20,000", "3.2.2(b)"],
+        ["You decline the alternate", "Full ticket refund + 400%, max ₹20,000", "3.2.2(c)"],
+      ],
+    },
+    {
+      title: "Refunds & grievances",
+      icon: ReceiptText,
+      rows: [
+        ["Paid by credit card", "Refund within 7 days of cancellation to the card account", "Part II Rev. 3"],
+        ["Paid in cash", "Immediate refund at the airline office where you bought the ticket", "Part II Rev. 3"],
+        ["Agent / portal booking", "Airline must ensure refund within 14 working days; airline stays responsible", "Part II Rev. 3"],
+        ["Credit shell / voucher", "Only if you choose it — never the airline's default", "Part II Rev. 3"],
+        ["Complain to the airline", "Customer care → Nodal Officer → Appellate Authority; unique reference number for every complaint", "3.9.1, 3.10.4–3.10.5"],
+        ["Escalate", "AirSewa portal/app; then statutory body/court if still unsatisfied", "3.9.2–3.9.3"],
+      ],
+    },
+  ];
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
+      <h1 className="font-display text-3xl font-semibold sm:text-4xl">DGCA passenger rights, in plain words</h1>
+      <p className="mt-3 max-w-3xl text-base leading-relaxed text-[var(--dim)]">
+        From the DGCA Civil Aviation Requirements, Section 3, Series M, Part IV (Rev. 4, 25 January 2023, effective 15 February
+        2023) and Part II refund rules (Rev. 3, 2026). Clause numbers are shown so you can quote them to the airline. This is a
+        plain-language summary, not legal advice — the CAR text prevails.
+      </p>
+      <div className="mt-6 rounded-3xl bg-[var(--ink)] p-5 text-white sm:p-6">
+        <p className="flex items-start gap-3 text-base leading-relaxed">
+          <CloudFog className="mt-0.5 h-6 w-6 shrink-0 text-amber-300" aria-hidden />
+          <span>
+            <strong>The fog rule:</strong> meteorological conditions are an extraordinary circumstance. No cash compensation is
+            payable for fog cancellations or delays (para 1.5, 3.3.4) — but your alternate-flight-or-full-refund choice, refund
+            deadlines, and grievance rights remain fully intact.
+          </span>
+        </p>
+      </div>
+
+      <div className="mt-8 space-y-8">
+        {sections.map((s) => (
+          <section key={s.title} aria-label={s.title} className="overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)]">
+            <h2 className="flex items-center gap-2.5 border-b border-[var(--border)] bg-[var(--surface-2)] px-5 py-4 text-lg font-bold sm:px-7">
+              <s.icon className="h-5 w-5 text-[var(--accent)]" aria-hidden /> {s.title}
+            </h2>
+            <ul className="divide-y divide-[var(--border)]">
+              {s.rows.map(([when, what, clause]) => (
+                <li key={when} className="grid gap-1 px-5 py-4 sm:grid-cols-[1fr_1.6fr_auto] sm:items-start sm:gap-4 sm:px-7">
+                  <p className="font-semibold">{when}</p>
+                  <p className="text-sm leading-relaxed text-[var(--dim)]">{what}</p>
+                  <span className="w-fit rounded-md bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-[var(--dim)]">
+                    Para {clause}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+
+      <div className="mt-10 flex flex-wrap items-center gap-3">
+        <button type="button" onClick={onCheck} className={btnPrimary}>
+          Check my own flight <ArrowRight className="h-5 w-5" aria-hidden />
+        </button>
+        <a
+          href="https://www.goindigo.in/content/dam/s6web/in/en/assets/static-pages/conditions-of-carriage/D3M_M4_R4_Jan2023.pdf"
+          target="_blank"
+          rel="noreferrer"
+          className={btnGhost}
+        >
+          <BookOpenText className="h-4 w-4" aria-hidden /> Read the DGCA CAR Part IV PDF
+        </a>
+        <a href="https://airsewa.gov.in" target="_blank" rel="noreferrer" className={btnGhost}>
+          <Landmark className="h-4 w-4" aria-hidden /> AirSewa portal
+        </a>
+      </div>
+    </main>
+  );
+}

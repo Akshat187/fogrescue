@@ -1,0 +1,519 @@
+import { defineAction, z, type ActionsModule } from "@hatch/space-sdk";
+import { asc, desc, eq } from "drizzle-orm";
+import * as schema from "./schema";
+import { airSewaPack, claimLetter, decide, missingEvidence, type Facts, type Verdict } from "./rules";
+
+const factsShape = {
+  airline: z.string().trim().max(80).default(""),
+  flightNumber: z.string().trim().max(20).default(""),
+  origin: z.string().trim().max(60).default(""),
+  destination: z.string().trim().max(60).default(""),
+  flightDate: z.string().trim().max(30).default(""),
+  departureTime: z.string().trim().max(10).default(""),
+  disruptionType: z.enum(["cancelled", "delayed", "denied_boarding"]).default("cancelled"),
+  reasonCategory: z
+    .enum(["fog_weather", "atc", "technical", "crew_operations", "overbooking", "security", "other", "unknown"])
+    .default("fog_weather"),
+  reasonText: z.string().trim().max(300).default(""),
+  noticeTiming: z.enum(["over_2_weeks", "2_weeks_to_24h", "under_24h", "at_airport", "unknown"]).default("unknown"),
+  blockTimeHours: z.number().min(0).max(30).nullable().default(null),
+  delayHours: z.number().min(0).max(96).nullable().default(null),
+  checkedIn: z.boolean().nullable().default(null),
+  contactProvided: z.boolean().nullable().default(null),
+  bookingChannel: z.enum(["airline_direct", "agent_portal", "unknown"]).default("unknown"),
+  paymentMethod: z.enum(["credit_card", "cash", "other", "unknown"]).default("unknown"),
+  fareInr: z.number().int().min(0).max(10000000).nullable().default(null),
+};
+
+const verdictItem = z.object({
+  title: z.string(),
+  detail: z.string(),
+  clause: z.string(),
+  status: z.enum(["entitled", "not_entitled", "uncertain", "ask"]),
+});
+const verdictSchema = z.object({
+  headline: z.string(),
+  summary: z.string(),
+  items: z.array(verdictItem),
+  nextSteps: z.array(z.string()),
+  refundTimeline: z.string(),
+  extraordinary: z.boolean(),
+});
+
+const caseStatus = z.enum([
+  "draft",
+  "claim_ready",
+  "sent",
+  "waiting",
+  "reply_received",
+  "follow_up",
+  "airsewa_ready",
+  "resolved",
+  "closed",
+]);
+
+function parseVerdict(json: string): Verdict {
+  try {
+    const v = verdictSchema.parse(JSON.parse(json));
+    return v;
+  } catch {
+    return { headline: "", summary: "", items: [], nextSteps: [], refundTimeline: "", extraordinary: false };
+  }
+}
+
+function rowToFacts(row: typeof schema.cases.$inferSelect): Facts {
+  return {
+    airline: row.airline,
+    flightNumber: row.flightNumber,
+    origin: row.origin,
+    destination: row.destination,
+    flightDate: row.flightDate,
+    departureTime: row.departureTime,
+    disruptionType: row.disruptionType,
+    reasonCategory: row.reasonCategory,
+    reasonText: row.reasonText,
+    noticeTiming: row.noticeTiming,
+    blockTimeHours: row.blockTimeHours,
+    delayHours: row.delayHours,
+    checkedIn: row.checkedIn == null ? null : row.checkedIn === 1,
+    contactProvided: row.contactProvided == null ? null : row.contactProvided === 1,
+    bookingChannel: row.bookingChannel,
+    paymentMethod: row.paymentMethod,
+    fareInr: row.fareInr,
+  };
+}
+
+function maskPnr(pnr: string | null): string {
+  if (!pnr) return "";
+  if (pnr.length <= 2) return "••";
+  return pnr.slice(0, 2) + "•".repeat(Math.max(2, pnr.length - 2));
+}
+
+const caseSummary = z.object({
+  id: z.number(),
+  title: z.string(),
+  airline: z.string(),
+  flightNumber: z.string(),
+  origin: z.string(),
+  destination: z.string(),
+  flightDate: z.string(),
+  disruptionType: z.enum(["cancelled", "delayed", "denied_boarding"]),
+  reasonCategory: z.string(),
+  status: caseStatus,
+  pnrMasked: z.string(),
+  headline: z.string(),
+  sentAt: z.string().nullable(),
+  updatedAt: z.string(),
+  createdAt: z.string(),
+});
+
+export const Actions = {
+  extractEvidence: defineAction({
+    description:
+      "Extracts flight disruption facts (airline, flight, route, date, reason) from a pasted airline SMS/email/ticket text; returns nulls for anything not stated, never guesses entitlements.",
+    request: z.object({ text: z.string().trim().min(10).max(6000) }),
+    response: z.object({
+      airline: z.string().nullable(),
+      flightNumber: z.string().nullable(),
+      origin: z.string().nullable(),
+      destination: z.string().nullable(),
+      flightDate: z.string().nullable(),
+      departureTime: z.string().nullable(),
+      pnr: z.string().nullable(),
+      disruptionType: z.enum(["cancelled", "delayed", "denied_boarding", "unknown"]),
+      reasonCategory: z.enum([
+        "fog_weather",
+        "atc",
+        "technical",
+        "crew_operations",
+        "overbooking",
+        "security",
+        "other",
+        "unknown",
+      ]),
+      reasonText: z.string().nullable(),
+      noticeTiming: z.enum(["over_2_weeks", "2_weeks_to_24h", "under_24h", "at_airport", "unknown"]),
+    }),
+    async handler(ctx, args) {
+      return await ctx.inference.complete(
+        `Extract flight-disruption facts from this airline message/ticket text. Use null for anything not clearly stated; never invent values. flightDate as YYYY-MM-DD if the date is clear, otherwise the date text as written or null. departureTime as HH:MM 24-hour if stated. reasonCategory: fog_weather for fog/low visibility/weather, atc for air traffic control, technical for aircraft/maintenance, crew_operations for crew/operational, overbooking, security, other, unknown. noticeTiming: only if the message itself makes clear how long before departure the passenger was informed; otherwise unknown.\n\nMessage:\n${args.text}`,
+        {
+          schema: z.object({
+            airline: z.string().nullable(),
+            flightNumber: z.string().nullable(),
+            origin: z.string().nullable(),
+            destination: z.string().nullable(),
+            flightDate: z.string().nullable(),
+            departureTime: z.string().nullable(),
+            pnr: z.string().nullable(),
+            disruptionType: z.enum(["cancelled", "delayed", "denied_boarding", "unknown"]),
+            reasonCategory: z.enum([
+              "fog_weather",
+              "atc",
+              "technical",
+              "crew_operations",
+              "overbooking",
+              "security",
+              "other",
+              "unknown",
+            ]),
+            reasonText: z.string().nullable(),
+            noticeTiming: z.enum(["over_2_weeks", "2_weeks_to_24h", "under_24h", "at_airport", "unknown"]),
+          }),
+        },
+      );
+    },
+  }),
+
+  checkRights: defineAction({
+    description:
+      "Runs the deterministic DGCA CAR Part IV rules table over disruption facts and returns clause-cited entitlements, non-entitlements, uncertainties, next steps, and missing-evidence flags.",
+    request: z.object({ ...factsShape, evidenceText: z.string().max(6000).default(""), pnr: z.string().max(20).default("") }),
+    response: z.object({ verdict: verdictSchema, missing: z.array(z.string()) }),
+    async handler(_ctx, args) {
+      const facts: Facts = args;
+      return {
+        verdict: decide(facts),
+        missing: missingEvidence({ ...facts, evidenceText: args.evidenceText, pnr: args.pnr }),
+      };
+    },
+  }),
+
+  createCase: defineAction({
+    description:
+      "Saves a disruption case with its DGCA verdict and a ready-to-send claim letter draft; returns the new case id.",
+    request: z.object({
+      ...factsShape,
+      evidenceText: z.string().max(6000).default(""),
+      pnr: z.string().trim().max(20).default(""),
+      passengerName: z.string().trim().max(100).default(""),
+      contactEmail: z.string().trim().max(150).default(""),
+    }),
+    response: z.object({ id: z.number() }),
+    async handler(ctx, args) {
+      const facts: Facts = args;
+      const verdict = decide(facts);
+      const letter = claimLetter(facts, verdict, {
+        passengerName: args.passengerName,
+        pnr: args.pnr,
+        contactEmail: args.contactEmail,
+        evidenceText: args.evidenceText,
+      });
+      const title =
+        [args.airline, args.flightNumber, [args.origin, args.destination].filter(Boolean).join(" → ")]
+          .filter(Boolean)
+          .join(" · ") || "Flight disruption case";
+      const db = ctx.db<typeof schema>();
+      const [row] = await db
+        .insert(schema.cases)
+        .values({
+          title,
+          airline: args.airline,
+          flightNumber: args.flightNumber,
+          origin: args.origin,
+          destination: args.destination,
+          flightDate: args.flightDate,
+          departureTime: args.departureTime,
+          disruptionType: args.disruptionType,
+          reasonCategory: args.reasonCategory,
+          reasonText: args.reasonText,
+          noticeTiming: args.noticeTiming,
+          blockTimeHours: args.blockTimeHours,
+          delayHours: args.delayHours,
+          checkedIn: args.checkedIn == null ? null : args.checkedIn ? 1 : 0,
+          contactProvided: args.contactProvided == null ? null : args.contactProvided ? 1 : 0,
+          bookingChannel: args.bookingChannel,
+          paymentMethod: args.paymentMethod,
+          fareInr: args.fareInr,
+          pnr: args.pnr || null,
+          passengerName: args.passengerName,
+          contactEmail: args.contactEmail,
+          evidenceText: args.evidenceText,
+          verdictJson: JSON.stringify(verdict),
+          claimLetter: letter,
+          status: "claim_ready",
+        })
+        .returning();
+      if (!row) throw new Error("Could not save the case. Please try again.");
+      await db.insert(schema.caseEvents).values({
+        caseId: row.id,
+        kind: "created",
+        title: "Case created",
+        detail: verdict.headline,
+        eventDate: new Date().toISOString().slice(0, 10),
+      });
+      ctx.invalidateQueries();
+      return { id: row.id };
+    },
+  }),
+
+  listCases: defineAction({
+    description: "Lists the user's saved disruption cases, most recently updated first, with PNRs masked.",
+    request: z.object({}),
+    response: z.object({ cases: z.array(caseSummary) }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      const rows = await db.select().from(schema.cases).orderBy(desc(schema.cases.updatedAt)).limit(100);
+      return {
+        cases: rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          airline: r.airline,
+          flightNumber: r.flightNumber,
+          origin: r.origin,
+          destination: r.destination,
+          flightDate: r.flightDate,
+          disruptionType: r.disruptionType,
+          reasonCategory: r.reasonCategory,
+          status: r.status,
+          pnrMasked: maskPnr(r.pnr),
+          headline: parseVerdict(r.verdictJson).headline,
+          sentAt: r.sentAt ? r.sentAt.toISOString() : null,
+          updatedAt: r.updatedAt.toISOString(),
+          createdAt: r.createdAt.toISOString(),
+        })),
+      };
+    },
+  }),
+
+  getCase: defineAction({
+    description: "Returns one case in full: facts, DGCA verdict, claim letter, evidence, and its timeline of events.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({
+      id: z.number(),
+      title: z.string(),
+      facts: z.object(factsShape),
+      pnr: z.string(),
+      passengerName: z.string(),
+      contactEmail: z.string(),
+      evidenceText: z.string(),
+      verdict: verdictSchema,
+      missing: z.array(z.string()),
+      claimLetter: z.string(),
+      status: caseStatus,
+      sentAt: z.string().nullable(),
+      createdAt: z.string(),
+      updatedAt: z.string(),
+      events: z.array(
+        z.object({
+          id: z.number(),
+          kind: z.string(),
+          title: z.string(),
+          detail: z.string(),
+          eventDate: z.string().nullable(),
+          createdAt: z.string(),
+        }),
+      ),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.cases).where(eq(schema.cases.id, args.id)).limit(1);
+      if (!row) throw new Error("That case no longer exists.");
+      const events = await db
+        .select()
+        .from(schema.caseEvents)
+        .where(eq(schema.caseEvents.caseId, args.id))
+        .orderBy(asc(schema.caseEvents.id));
+      const facts = rowToFacts(row);
+      return {
+        id: row.id,
+        title: row.title,
+        facts,
+        pnr: row.pnr ?? "",
+        passengerName: row.passengerName,
+        contactEmail: row.contactEmail,
+        evidenceText: row.evidenceText,
+        verdict: parseVerdict(row.verdictJson),
+        missing: missingEvidence({ ...facts, evidenceText: row.evidenceText, pnr: row.pnr ?? "" }),
+        claimLetter: row.claimLetter,
+        status: row.status,
+        sentAt: row.sentAt ? row.sentAt.toISOString() : null,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+        events: events.map((e) => ({
+          id: e.id,
+          kind: e.kind,
+          title: e.title,
+          detail: e.detail,
+          eventDate: e.eventDate,
+          createdAt: e.createdAt.toISOString(),
+        })),
+      };
+    },
+  }),
+
+  updateCaseStatus: defineAction({
+    description:
+      "Moves a case to a new status (sent, waiting, reply received, follow-up, AirSewa-ready, resolved, closed) and logs it on the timeline with an optional note and date.",
+    request: z.object({
+      id: z.number().int().positive(),
+      status: caseStatus,
+      note: z.string().trim().max(1000).default(""),
+      date: z.string().trim().max(30).default(""),
+    }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.cases).where(eq(schema.cases.id, args.id)).limit(1);
+      if (!row) throw new Error("That case no longer exists.");
+      const labels: Record<string, string> = {
+        draft: "Draft",
+        claim_ready: "Claim ready to send",
+        sent: "Claim sent to airline",
+        waiting: "Waiting for airline reply",
+        reply_received: "Airline replied",
+        follow_up: "Follow-up needed",
+        airsewa_ready: "Ready to file on AirSewa",
+        resolved: "Resolved",
+        closed: "Closed",
+      };
+      await db
+        .update(schema.cases)
+        .set({
+          status: args.status,
+          sentAt: args.status === "sent" && !row.sentAt ? new Date() : row.sentAt,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.cases.id, args.id));
+      await db.insert(schema.caseEvents).values({
+        caseId: args.id,
+        kind: "status",
+        title: labels[args.status] ?? args.status,
+        detail: args.note,
+        eventDate: args.date || new Date().toISOString().slice(0, 10),
+      });
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  addCaseNote: defineAction({
+    description: "Adds a dated note to a case timeline (e.g. complaint reference number, phone call outcome, refund received).",
+    request: z.object({
+      id: z.number().int().positive(),
+      title: z.string().trim().min(1).max(200),
+      detail: z.string().trim().max(2000).default(""),
+      date: z.string().trim().max(30).default(""),
+    }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      await db.insert(schema.caseEvents).values({
+        caseId: args.id,
+        kind: "note",
+        title: args.title,
+        detail: args.detail,
+        eventDate: args.date || new Date().toISOString().slice(0, 10),
+      });
+      await db.update(schema.cases).set({ updatedAt: new Date() }).where(eq(schema.cases.id, args.id));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  saveClaimLetter: defineAction({
+    description: "Saves the user's edited claim letter text on the case.",
+    request: z.object({ id: z.number().int().positive(), letter: z.string().max(12000) }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      await db
+        .update(schema.cases)
+        .set({ claimLetter: args.letter, updatedAt: new Date() })
+        .where(eq(schema.cases.id, args.id));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  analyseReply: defineAction({
+    description:
+      "Compares a pasted airline reply against the case's DGCA entitlements, lists what was offered vs what is still missing, and drafts a targeted follow-up; logs the analysis on the case timeline.",
+    request: z.object({ id: z.number().int().positive(), replyText: z.string().trim().min(10).max(8000) }),
+    response: z.object({
+      assessment: z.enum(["resolved", "partial", "incomplete", "rejected", "unclear"]),
+      offered: z.array(z.string()),
+      gaps: z.array(z.string()),
+      explanation: z.string(),
+      followUpDraft: z.string(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.cases).where(eq(schema.cases.id, args.id)).limit(1);
+      if (!row) throw new Error("That case no longer exists.");
+      const verdict = parseVerdict(row.verdictJson);
+      const entitled = verdict.items.filter((i) => i.status === "entitled");
+      const result = await ctx.inference.complete(
+        `You are checking an airline's reply against a passenger's DGCA entitlements in India. Be precise and conservative: only credit the airline with what the reply clearly commits to (amounts, dates, confirmed alternate flight). Vague promises ("will be processed", "as per policy") without amount/date count as gaps, not offers.\n\nCase: ${row.title}, flight date ${row.flightDate || "unknown"}, disruption ${row.disruptionType}, reason ${row.reasonText || row.reasonCategory}.\nEntitlements under DGCA CAR Part IV:\n${entitled.map((i) => `- ${i.title} (${i.clause}): ${i.detail}`).join("\n")}\nRefund timeline: ${verdict.refundTimeline}\n${verdict.extraordinary ? "Fog/weather is an extraordinary circumstance: no cash compensation is owed; do not list compensation as a gap.\n" : ""}\nAirline reply:\n${args.replyText}\n\nAssess: resolved (everything entitled is clearly committed), partial (some committed, some missing), incomplete (reply does not address the entitlements), rejected (airline refuses), unclear. List offered items, gaps (entitled things not clearly committed), a plain-English explanation, and a polite but firm follow-up email draft asking only for the gaps, citing the clauses. Sign off with the passenger name placeholder [Your full name] if unknown.`,
+        {
+          schema: z.object({
+            assessment: z.enum(["resolved", "partial", "incomplete", "rejected", "unclear"]),
+            offered: z.array(z.string()).max(10),
+            gaps: z.array(z.string()).max(10),
+            explanation: z.string(),
+            followUpDraft: z.string(),
+          }),
+        },
+      );
+      await db.insert(schema.caseEvents).values({
+        caseId: args.id,
+        kind: "reply_analysis",
+        title: `Airline reply analysed: ${result.assessment}`,
+        detail: [result.explanation, result.gaps.length ? `Still missing: ${result.gaps.join("; ")}` : ""]
+          .filter(Boolean)
+          .join("\n"),
+        eventDate: new Date().toISOString().slice(0, 10),
+      });
+      await db
+        .update(schema.cases)
+        .set({
+          status: result.assessment === "resolved" ? "resolved" : "follow_up",
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.cases.id, args.id));
+      ctx.invalidateQueries();
+      return result;
+    },
+  }),
+
+  airSewaPack: defineAction({
+    description:
+      "Generates a downloadable AirSewa-ready grievance pack (fields, summary, relief sought with clauses, case history, evidence checklist) for the user to file themselves on airsewa.gov.in.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({ filename: z.string(), content: z.string() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.cases).where(eq(schema.cases.id, args.id)).limit(1);
+      if (!row) throw new Error("That case no longer exists.");
+      const events = await db
+        .select()
+        .from(schema.caseEvents)
+        .where(eq(schema.caseEvents.caseId, args.id))
+        .orderBy(asc(schema.caseEvents.id));
+      const content = airSewaPack(rowToFacts(row), parseVerdict(row.verdictJson), {
+        passengerName: row.passengerName,
+        pnr: row.pnr ?? "",
+        contactEmail: row.contactEmail,
+        evidenceText: row.evidenceText,
+        status: row.status,
+        events: events.map((e) => ({ title: e.title, detail: e.detail, eventDate: e.eventDate })),
+      });
+      return { filename: `fogrescue-airsewa-pack-case-${row.id}.txt`, content };
+    },
+  }),
+
+  deleteCase: defineAction({
+    description: "Permanently deletes a case and its timeline, including any stored PNR and evidence text.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      await db.batch([
+        db.delete(schema.caseEvents).where(eq(schema.caseEvents.caseId, args.id)),
+        db.delete(schema.cases).where(eq(schema.cases.id, args.id)),
+      ]);
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+} satisfies ActionsModule;

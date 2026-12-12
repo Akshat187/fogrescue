@@ -1,0 +1,53 @@
+# Data Plan
+
+## Context provenance
+- `i am not building the project for hackont fo my self i build hich should have great ui design and production ready ebsite` + `FogRescue ko production website banao` + `Abhi banao, hackathon mein submit nahi karunga` (verbatim request; build now as a production-quality website for the user, explicitly NOT a hackathon submission/demo)
+- `Lock FogRescue 2.0` (prior user statement; the locked concept: India's fog-disruption passenger caseworker — evidence-backed case, DGCA clause-cited rights incl. weather exception, follow-through/escalation, AirSewa-ready pack)
+- Spec file `~/workspace/winter-hacks/fogrescue-spec.md` (handed-off source; agent loop ingest→investigate→decide→act→monitor→escalate, hard rule: fog = extraordinary circumstance, NO cash compensation, never claim otherwise; mask PNR, permission before sending, case deletion)
+- Parent conversation: user wants real-world problem, AI agent that acts, easy/simple explanations; challenges noted: no airline/IRCTC booking API (cannot truly rebook), legal accuracy, AirSewa/AirHelp exist (wedge = during-disruption casework + automatic follow-through)
+- Honest product boundary inside this artifact: it cannot send email to an airline or submit to AirSewa on the user's behalf. It generates the claim/follow-up drafts (copy + mailto), tracks the case with deadlines, analyses pasted airline replies, and produces a downloadable AirSewa-ready pack the user files themselves. UI must say this plainly, never simulate sending.
+
+## Tested sources
+### DGCA CAR Section 3, Series M, Part IV (primary rules text, Rev. 4 dated 25 Jan 2023, effective 15 Feb 2023)
+**Used by**: deterministic rules engine (server), rights library, claim-letter citations
+**Test command**: browser.search `DGCA CAR Section 3 Series M Part IV passenger rights flight cancellation delay refund extraordinary circumstances weather`, then browser.open result 3 (full PDF text, 488 lines read)
+**Sample output**: Para 1.5 no compensation for meteorological conditions/ATC; 3.3.1 cancellation notice ≥2 weeks / <2 weeks–24h → alternate flight or refund as acceptable; 3.3.2 not informed as required → alternate or full refund + compensation ₹5,000/₹7,500/₹10,000 by block time (≤1h / 1–2h / >2h, capped at one-way basic fare + fuel charge) + airport meals 3.8.1(a); 3.3.3 no compensation without contact info; 3.3.4 no compensation for extraordinary circumstances; 3.4.1 delay meals at 2h/3h/4h by block time (≤2.5h / 2.5–5h / >5h) if checked in on time; 3.4.2 domestic delay >6h → alternate within 6h or full refund; 3.4.3 delay >24h or >6h for 2000–0300 departures → hotel+transfers 3.8.1(b); 3.4.4 airline not obliged re 3.8 facilities if extraordinary circumstances; 3.2 denied boarding 200%/400% caps ₹10,000/₹20,000; 3.9.1 complain to airline, 3.9.2 AirSewa grievance, 3.9.3 statutory body/court; 3.10.4 nodal officer + appellate authority; 3.10.5 unique complaint reference number
+**Processing**: hand-encoded as a deterministic decision table in server code with clause citations on every verdict line; fog/weather/ATC/security/force-majeure reasons suppress cash compensation (1.4/1.5/3.3.4) and flag meals/hotel as not guaranteed under 3.4.4 while alternate/refund choice remains. Uncertainty shown when reason/notice/block-time unknown.
+**Source URL (verbatim)**: https://www.goindigo.in/content/dam/s6web/in/en/assets/static-pages/conditions-of-carriage/D3M_M4_R4_Jan2023.pdf
+
+### DGCA CAR Part II refund timelines (Rev. 3, 24 Feb 2026, in force 26 Mar 2026) — secondary reporting, cross-checked across 4 sources
+**Used by**: refund-deadline computation in case tracker, rights library
+**Test command**: browser.search `DGCA CAR Part II refund timeline credit card 7 days cash immediate travel agent 14 working days 2026`
+**Sample output**: credit card refund within 7 days; cash immediate at selling office; agent/portal booking airline must complete within 14 working days; credit shell only with passenger consent; 48-hour look-in window (limits apply). One source cautions the public DGCA portal copy may still show older figures — UI will present timelines as per Part II Rev. 3 with a check-latest note.
+**Processing**: deadline = claim/cancellation date + 7 days (card) or +14 working days (agent/portal); shown as tracker milestones, not guarantees.
+**Source URLs (verbatim)**: https://www.happyfares.in/news/dgca-passenger-rights-india-guide-2026 ; https://caakhilesh.in/blog/flight-ticket-cancellation-refund-rules-48-hour-window-fee-cap/ ; https://www.re-view.io/blog/flight-cancelled-delayed-refund-compensation-india
+
+### AirSewa escalation route
+**Used by**: escalation ladder, AirSewa pack generator, outbound link
+**Test command**: browser.search `AirSewa portal official grievance flight complaint India airsewa.gov.in`
+**Sample output**: AirSewa is Ministry of Civil Aviation grievance portal (airsewa.gov.in / app), CAR Part IV para 3.9.2; ladder: airline customer care → nodal officer → appellate authority → AirSewa → statutory body/court (3.9.3). Portal URL as printed in sources: https://airsewa.gov.in
+**Processing**: outbound link only (target _blank); pack is a downloadable text file with fields AirSewa asks for (airline, PNR, flight, date, summary, relief sought, evidence list). No submission is simulated.
+
+### ctx.inference extraction (SMS/email → structured facts) and reply analysis
+**Used by**: `extractEvidence` and `analyseReply` server actions
+**Test command**: `printf ... > /tmp/probe-fog.ts; bun /opt/muse/assets/spaces/ts-runtime/dist/probe-ctx.js < /tmp/probe-fog.ts` with `return await ctx.inference.complete(prompt, { schema: z.object({ airline, flightNumber, reason }) })`
+**Sample output**: `{"airline":"IndiGo","flightNumber":"6E-2134","reason":"low visibility fog"}` (~2s)
+**Processing**: model only extracts/classifies facts the user pasted (null when absent, never guesses); all entitlement decisions come from the deterministic DGCA table, never the model. Extraction result fills editable form fields for user confirmation before any verdict/letter.
+
+### Hero imagery
+**Used by**: landing hero background
+**Source**: one generated illustration via media.generate_image into `client/src/assets/` (drawn/painted foggy runway at dawn, amber runway lights, parked aircraft silhouette, no text/logos) — decoration, not a photograph of a real place. No other imagery; airline logos are never reproduced (airlines named in text only).
+
+## Long-term data behavior
+- **Refresh policy**: none — no external live data; DGCA rules are versioned reference content in code with revision dates shown. No cron.
+- **Growth**: user-created cases only (starts empty; a clearly-labelled sample SMS can be loaded into the intake form but is never saved as a case unless the user saves it). Case events append as the user logs sent/reply/escalation steps.
+- **Ordering**: cases newest-updated first; timeline chronological.
+- **Time semantics**: flight date/time and notice timing are user-entered local facts; refund/follow-up deadlines computed from user-marked sent dates; created/updated instants rendered viewer-local. PNR stored only if user enters it, masked in list views, deletable with the case.
+
+## Rejected approaches
+- **Tried**: simulating SES email sending / Step Functions escalation / airline sandbox replies from the hackathon spec.
+  **Why rejected**: user explicitly wants a production website for themselves, not a hackathon demo; fake sending would be dishonest. Replaced with real drafts (copy/mailto), user-marked sent dates, deadline tracking, reply analysis, and a real AirSewa pack download.
+- **Tried**: promising rebooking or cash compensation for fog.
+  **Why rejected**: no airline API exists for this, and DGCA para 1.5/3.3.4 bars compensation for meteorological causes — the site's credibility rests on stating this clearly.
+- **Tried**: hard-coding airline nodal-officer emails.
+  **Why rejected**: contacts change and unverified emails would misdirect claims; UI directs users to the nodal officer/appellate contacts each airline must publish (para 3.10.4) and lets them paste the address into the draft.
