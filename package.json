@@ -33,7 +33,8 @@
         "purge": "node server/dist/purge.js",
         "start": "node server/dist/index.js",
         "test": "tsx --test tests/*.test.ts",
-        "typecheck": "tsc --noEmit -p client/tsconfig.json && tsc --noEmit -p server/tsconfig.json"
+        "typecheck": "tsc --noEmit -p client/tsconfig.json && tsc --noEmit -p server/tsconfig.json",
+        "backup": "node server/dist/backup.js"
     },
     "type": "module",
     "version": "1.0.0"

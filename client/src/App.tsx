@@ -335,6 +335,21 @@ function VerdictCard({ verdict, missing }: { verdict: Verdict; missing?: string[
               : ""}
           </p>
         ) : null}
+        {verdict.evidenceStrength && verdict.evidenceStrength.note ? (
+          <div className="mt-3 rounded-xl bg-[var(--surface)] px-3.5 py-2.5">
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <strong>Evidence strength: {verdict.evidenceStrength.level}</strong>
+              <span className="text-[var(--dim)]">({verdict.evidenceStrength.score}% of deciding facts recorded)</span>
+            </p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--surface-2)]" role="img" aria-label={`Evidence strength ${verdict.evidenceStrength.level}, ${verdict.evidenceStrength.score} percent`}>
+              <div
+                className={cx("h-full rounded-full", verdict.evidenceStrength.level === "strong" ? "bg-[var(--good)]" : verdict.evidenceStrength.level === "medium" ? "bg-[var(--warn)]" : "bg-[var(--bad)]")}
+                style={{ width: `${verdict.evidenceStrength.score}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">{verdict.evidenceStrength.note}</p>
+          </div>
+        ) : null}
       </div>
       <ul className="divide-y divide-[var(--border)]">
         {verdict.items.map((item) => (
@@ -456,6 +471,21 @@ export function App() {
     queryFn: () => api.listCases({ accessTokens: Object.values(loadCaseTokens()) }),
   });
   const caseCount = casesQuery.data?.cases.length ?? 0;
+
+  // Magic link (round 4): a copied private link carries the case id and
+  // access key in the URL fragment (never sent to the server). Import the
+  // key into this browser, open the case, and scrub the fragment so it
+  // does not linger in history or get shared by accident.
+  useEffect(() => {
+    const m = /^#case=(\d+)&key=([A-Za-z0-9._~-]+)$/.exec(window.location.hash);
+    if (!m) return;
+    saveCaseToken(Number(m[1]), m[2]!);
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    setSelectedCase(Number(m[1]));
+    setView("case");
+    void casesQuery.refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const go = (v: View) => {
     setView(v);
@@ -1583,6 +1613,24 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     },
     onError: fail,
   });
+  const contactsQ = useQuery({
+    queryKey: ["airline-contacts", q.data?.facts.airline ?? ""],
+    queryFn: () => api.airlineContacts({ airline: q.data?.facts.airline ?? "", subject: "Flight disruption claim under DGCA CAR Part IV", body: "" }),
+    enabled: Boolean(q.data),
+  });
+  const calendar = useMutation({
+    mutationFn: () => api.caseCalendar({ id, accessToken: token }),
+    onSuccess: (r) => {
+      const url = URL.createObjectURL(new Blob([r.content], { type: "text/calendar;charset=utf-8" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = r.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      setNotice(`Calendar file downloaded with ${r.eventCount} deadline(s) — open it to add them to your phone calendar.`);
+    },
+    onError: fail,
+  });
   const del = useMutation({
     mutationFn: () => api.deleteCase({ id, accessToken: token }),
     onSuccess: () => {
@@ -1720,6 +1768,22 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               </span>
             </p>
           ) : null}
+          <div className="mt-3 flex flex-wrap gap-2.5">
+            <button type="button" disabled={calendar.isPending || !c.sentAt} onClick={() => calendar.mutate()} className={btnGhost} title={c.sentAt ? "Download refund / follow-up / AirSewa dates for your phone calendar" : "Mark the claim as sent first"}>
+              <CalendarClock className="h-4 w-4" aria-hidden /> {calendar.isPending ? "Preparing…" : "Add deadlines to calendar (.ics)"}
+            </button>
+            {token ? (
+              <button
+                type="button"
+                onClick={() => void copyText(`${window.location.origin}${window.location.pathname}#case=${id}&key=${token}`, "Private case link")}
+                className={btnGhost}
+                title="Copies a private link that opens this case on another device. Anyone with the link can open the case — keep it secret, never post it publicly."
+              >
+                <ClipboardCopy className="h-4 w-4" aria-hidden /> Copy private case link
+              </button>
+            ) : null}
+          </div>
+          {!c.sentAt ? <p className="mt-1.5 text-xs text-[var(--dim)]">Calendar deadlines unlock after you mark the claim as sent. The private case link contains your access key — treat it like a password.</p> : null}
           <button
             type="button"
             disabled={statusMut.isPending}
@@ -1762,8 +1826,38 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               value={letterText}
               onChange={(e) => setLetter(e.target.value)}
             />
+            {contactsQ.data?.contacts ? (
+              <div className="mt-3 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed">
+                <p className="font-bold">{contactsQ.data.contacts.airline} grievance contacts</p>
+                <p className="mt-1 text-[var(--dim)]">
+                  From the airline's official grievance page (checked {contactsQ.data.contacts.verifiedOn}). Write to customer care
+                  first, then the Nodal Officer, then the Appellate Authority.
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {contactsQ.data.contacts.customerCare ? (
+                    <button type="button" onClick={() => setNodalEmail(contactsQ.data!.contacts!.customerCare!)} className={btnGhost}>
+                      Customer care
+                    </button>
+                  ) : null}
+                  <button type="button" onClick={() => setNodalEmail(contactsQ.data!.contacts!.nodalOfficer)} className={btnGhost}>
+                    Nodal Officer
+                  </button>
+                  <button type="button" onClick={() => setNodalEmail(contactsQ.data!.contacts!.appellateAuthority)} className={btnGhost}>
+                    Appellate Authority
+                  </button>
+                  <a href={contactsQ.data.contacts.sourceUrl} target="_blank" rel="noreferrer" className={cx(btnGhost, "underline-offset-2 hover:underline")}>
+                    Verify on airline site
+                  </a>
+                </div>
+              </div>
+            ) : contactsQ.data ? (
+              <p className="mt-3 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed text-[var(--dim)]">
+                No verified grievance email on file for this airline yet (directory covers {contactsQ.data.directory.join(", ")}).
+                Use the Nodal Officer address published on the airline's own grievance page — FogRescue never guesses an address.
+              </p>
+            ) : null}
             <div className="mt-3">
-              <Field label="Airline nodal officer / customer care email (optional)" hint="Paste it from the airline's grievance page to open a ready email.">
+              <Field label="Send to (airline email)" hint="Pick a verified contact above, or paste one from the airline's grievance page.">
                 <input aria-label="Airline email address" type="email" className={inputCls} value={nodalEmail} onChange={(e) => setNodalEmail(e.target.value)} placeholder="nodal@airline.example" />
               </Field>
             </div>

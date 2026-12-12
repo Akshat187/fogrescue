@@ -13,20 +13,32 @@ VPS) if traffic outgrows Railway.
 The Railway volume is the ONLY copy of every passenger's case. Treat it
 that way:
 
-1. **Nightly off-Railway copy.** Once a day, copy `/data/fogrescue.db`
-   off the volume to storage Railway does not control (S3 / Cloudflare
-   R2 / a local machine), e.g. a small script run against the service
-   that uploads the file, or Litestream replicating to S3/R2. Keep at
-   least 14 daily copies. A backup that lives only on the same volume
-   protects against nothing.
+1. **Nightly off-Railway copy — built in (round 4).** `npm run backup`
+   writes a consistent snapshot (`VACUUM INTO`), verifies it
+   (`integrity_check` + counts), AES-256-GCM encrypts it when
+   `FOGRESCUE_BACKUP_KEY` is set, and uploads it to any S3-compatible
+   store (AWS S3 / Cloudflare R2 / Backblaze B2) when all four
+   `FOGRESCUE_BACKUP_S3_*` variables are set (see `.env.example`).
+   It fails closed: partial S3 config, or uploading without an
+   encryption key, is a hard error — passenger data never uploads in
+   plaintext. Local copies prune after `FOGRESCUE_BACKUP_KEEP_DAYS`
+   (default 30). The operator must supply their own storage account
+   and key; schedule it daily (Railway cron service running
+   `npm run backup`, or any external cron with volume access). A
+   backup that lives only on the same volume protects against nothing.
+   Restore-test any snapshot without touching the live DB:
+   `npm run backup -- --verify <file>` (decrypts + integrity-checks).
 2. **Encryption-key backup, stored separately.** `FOGRESCUE_PNR_KEY` and
    `FOGRESCUE_ADMIN_TOKEN` live in Railway environment variables; export
    copies once into the owner's password manager, never next to the DB
    backups. Losing the PNR key makes stored PNRs unreadable.
-3. **Monthly restore drill.** Restore last night's copy onto a scratch
+3. **Monthly restore drill.** `npm run backup -- --verify <file>` is
+   the automated half (decrypt + integrity + counts; exercised in the
+   test suite on a real snapshot). Monthly, also restore onto a scratch
    instance/volume, open three cases, confirm PNRs decrypt and verdicts
    render. An untested backup is a hope, not a backup. Log the date of
-   the last successful drill here: _(not yet done)_.
+   the last successful drill here: _(automated verify in tests, round 4;
+   full scratch-instance drill not yet done)_.
 4. **Single instance only.** Never scale the Railway service past one
    replica against the same SQLite file; two writers corrupt it.
 5. **Build:** `railpack.json` + `.dockerignore` in the repo root pin the
@@ -153,6 +165,23 @@ database.
   (access_token_hash, ai_calls.client_id, access_attempts) on existing
   databases; legacy plaintext access tokens upgrade to hashes on first
   successful open. Back up the DB file before upgrading.
+
+## Monitoring (round 4)
+
+- `GET /healthz` → `{ok, db:"ok", journalMode, cases, uptimeSeconds,
+  time}`; HTTP 503 if the database stops answering. Point UptimeRobot
+  or Better Stack (free tiers) at it every 1–5 minutes and alert the
+  owner by email/Telegram. It exposes no personal data.
+- Owner site-health panel (Cases page, admin token) shows case counts,
+  AI usage vs caps, and privacy-safe event counts — check it after any
+  fog-morning traffic spike; AI caps are the spend kill-switch.
+- Still to wire by the operator (needs their accounts): Sentry with PII
+  scrubbing for crash alerts, and a hard spend cap on the inference
+  provider dashboard if `INFERENCE_API_KEY` is ever configured.
+- Trial-expiry watch: the Railway trial that hosts production ends
+  ~28 Dec 2026 (16 days / $4.08 left at sign-in on 12 Dec). Upgrade to
+  Hobby ($5/mo) or migrate at least 5 days before expiry; backups above
+  must be running before that date either way.
 
 ## Launch checklist
 

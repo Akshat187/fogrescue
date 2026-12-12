@@ -59,6 +59,9 @@ export type Verdict = {
   // as a "needs a human look" outcome instead of a false-clean verdict.
   humanReview: string | null;
   disclaimer: string;
+  // Round 4: how strong the recorded evidence is (strong/medium/weak),
+  // from facts completeness only — never from the model's opinion.
+  evidenceStrength: { level: "strong" | "medium" | "weak"; score: number; missing: string[]; note: string };
   rulesVersion: string;
   verifiedOn: string;
 };
@@ -66,7 +69,7 @@ export type Verdict = {
 // Versioned rules: bump RULES_VERSION whenever the table below changes, and
 // re-verify against the official CAR text. Shown on every verdict so a user
 // (or an airline officer) can see exactly which rules produced the answer.
-export const RULES_VERSION = "FogRescue rules v1.1 · DGCA CAR Part IV Rev. 4 (25 Jan 2023) · CAR Part II Rev. 3 (2026)";
+export const RULES_VERSION = "FogRescue rules v1.2 · DGCA CAR Part IV Rev. 4 (25 Jan 2023) · CAR Part II Rev. 3 (2026)";
 export const RULES_VERIFIED_ON = "12 Dec 2026";
 
 // Printed on every result, claim letter, AirSewa pack, and shareable
@@ -118,6 +121,29 @@ export function statedReasonText(f: Facts): string {
   const words = f.reasonText.trim();
   if (words) return words;
   return REASON_LABELS[f.reasonCategory];
+}
+
+export function evidenceStrength(f: Facts): Verdict["evidenceStrength"] {
+  const checks: Array<[boolean, string]> = [
+    [Boolean(f.airline.trim()), "Airline name"],
+    [Boolean(f.flightNumber.trim()), "Flight number"],
+    [Boolean(f.flightDate.trim()), "Flight date"],
+    [Boolean(f.origin.trim() && f.destination.trim()), "Route (from → to)"],
+    [f.reasonCategory !== "unknown", "Airline's stated cause, in writing"],
+    [f.disruptionType !== "cancelled" || f.noticeTiming !== "unknown", "When the airline informed you (SMS/email timestamp)"],
+    [f.blockTimeHours != null, "Flight duration / block time"],
+    [f.disruptionType !== "delayed" || f.delayHours != null, "Expected delay in hours"],
+  ];
+  const missing = checks.filter(([ok]) => !ok).map(([, label]) => label);
+  const score = Math.round(((checks.length - missing.length) / checks.length) * 100);
+  const level = score >= 85 ? "strong" : score >= 55 ? "medium" : "weak";
+  const note =
+    level === "strong"
+      ? "Strong evidence: the key facts are recorded. Keep the airline message, ticket and receipts with timestamps."
+      : level === "medium"
+        ? "Medium evidence: the verdict stands, but filling the gaps below makes the claim much harder to refuse."
+        : "Weak evidence so far: several deciding facts are missing. Collect them before relying on the compensation lines.";
+  return { level, score, missing, note };
 }
 
 export function decide(f: Facts): Verdict {
@@ -424,6 +450,7 @@ export function decide(f: Facts): Verdict {
     extraordinary,
     statedReason: statedReasonText(f),
     humanReview,
+    evidenceStrength: evidenceStrength(f),
     disclaimer: DISCLAIMER,
     rulesVersion: RULES_VERSION,
     verifiedOn: RULES_VERIFIED_ON,
@@ -473,7 +500,7 @@ Under the DGCA Civil Aviation Requirements (Section 3, Series M, Part IV, Rev. 4
 ${asks || "1. A clear written statement of the facilities/refund applicable to my booking under CAR Part IV."}
 
 Refund timeline: ${verdict.refundTimeline}
-${verdict.extraordinary ? "\nI understand that compensation is not payable where a disruption is clearly attributable to meteorological conditions (para 1.5 / 3.3.4). Please confirm in writing the specific cause recorded for this flight's disruption. My requests above are for the alternate flight / refund and facilities the CAR provides in all cases.\n" : ""}
+${verdict.extraordinary ? "\nI understand that compensation is not payable where a disruption is clearly attributable to meteorological conditions (para 1.5 / 3.3.4) — and I am not claiming it on that basis. But that exception is not automatic, so please confirm in writing: (1) the specific cause recorded for THIS flight (not the day's general disruption), (2) the weather/visibility evidence relied on (for example the METAR/RVR readings and any ATC restriction in force at the scheduled departure time), and (3) whether other flights were operating at the airport at that time. If the recorded cause was crew duty limits, aircraft rotation, or another operational reason rather than the weather itself, please say so, as the normal compensation rules would then apply. My requests above are for the alternate flight / refund and facilities the CAR provides in all cases.\n" : ""}
 Please confirm in writing: (a) my chosen option, (b) the refund amount and date if refunding, and (c) a unique complaint reference number for this request (para 3.10.5).
 
 ${opts.evidenceText.trim() ? `Evidence attached/quoted: the airline's own message — "${opts.evidenceText.trim().slice(0, 600)}"\n` : ""}I have retained my ticket, the disruption message, and receipts, and can share them on request.

@@ -147,7 +147,10 @@ test("standalone HTTP server exposes health, actions, and admin-token owner mode
     const base = `http://127.0.0.1:${address.port}`;
     const health = await fetch(`${base}/healthz`);
     assert.equal(health.status, 200);
-    assert.deepEqual(await health.json(), { ok: true });
+    const healthBody = (await health.json()) as any;
+    assert.equal(healthBody.ok, true);
+    assert.equal(healthBody.db, "ok");
+    assert.equal(healthBody.journalMode, "wal");
 
     const response = await fetch(`${base}/actions`, {
       method: "POST",

@@ -82,7 +82,21 @@ export function createFogRescueServer(database: StandaloneDatabase = createDatab
     try {
       const url = new URL(request.url ?? "/", "http://localhost");
       if (url.pathname === "/healthz") {
-        sendJson(response, 200, { ok: true });
+        // Monitoring probe (UptimeRobot/BetterStack): proves the process
+        // AND the database answer. No personal data, no case contents.
+        try {
+          const h = database.health();
+          sendJson(response, 200, {
+            ok: h.ok,
+            db: "ok",
+            journalMode: h.journalMode,
+            cases: h.cases,
+            uptimeSeconds: Math.round(process.uptime()),
+            time: new Date().toISOString(),
+          });
+        } catch {
+          sendJson(response, 503, { ok: false, db: "error" });
+        }
         return;
       }
       if (url.pathname === "/actions") {

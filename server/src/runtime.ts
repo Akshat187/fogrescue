@@ -155,13 +155,18 @@ function applyMigrations(sqlite: DatabaseSync): void {
 
 export interface StandaloneDatabase {
   db<TSchema extends Record<string, unknown> = Record<string, never>>(): SqliteRemoteDatabase<TSchema>;
+  /** Round 4 monitoring probe: live SELECT + journal mode, no personal data. */
+  health(): { ok: boolean; journalMode: string; cases: number };
   close(): void;
 }
 
 export function createDatabase(path = process.env.FOGRESCUE_DB_PATH ?? "data/fogrescue.db"): StandaloneDatabase {
   if (path !== ":memory:") mkdirSync(dirname(resolve(path)), { recursive: true });
   const sqlite = new DatabaseSync(path);
-  sqlite.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+  sqlite.exec(
+    "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; " +
+      "PRAGMA busy_timeout = 5000; PRAGMA wal_autocheckpoint = 1000; PRAGMA cache_size = -8000; PRAGMA temp_store = MEMORY;",
+  );
   applyMigrations(sqlite);
 
   const execute = async (sql: string, params: unknown[], method: "run" | "all" | "values" | "get") => {
@@ -195,6 +200,11 @@ export function createDatabase(path = process.env.FOGRESCUE_DB_PATH ?? "data/fog
   return {
     db: <TSchema extends Record<string, unknown> = Record<string, never>>() =>
       database as unknown as SqliteRemoteDatabase<TSchema>,
+    health: () => {
+      const row = sqlite.prepare("SELECT COUNT(*) AS n FROM cases").get() as { n: number };
+      const jm = sqlite.prepare("PRAGMA journal_mode").get() as { journal_mode: string };
+      return { ok: true, journalMode: jm.journal_mode, cases: row.n };
+    },
     close: () => sqlite.close(),
   };
 }
