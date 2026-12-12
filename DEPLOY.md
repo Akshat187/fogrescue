@@ -1,11 +1,44 @@
-# FogRescue — production deployment runbook (standalone)
+# FogRescue — production deployment runbook
 
-Status: **ready to deploy, not yet deployed.** This repository is the
-standalone FogRescue app (React/Vite client + Node action server +
-SQLite). Nothing here is live until the owner provisions a host and a
-domain; the AWS account step is still pending with the owner.
+Status: **live on Railway** at
+<https://fogrescue-production.up.railway.app>, auto-deployed from this
+repository's `main` branch (React/Vite client + Node action server +
+SQLite on a persistent volume at `/data/fogrescue.db`, single instance).
+This runbook covers (1) keeping that live deployment's data safe,
+(2) its configuration, and (3) the checked scale-up option (one small
+VPS) if traffic outgrows Railway.
 
-## Target architecture (10,000 total users, beginner-operated)
+## Backups on Railway (current host — do this)
+
+The Railway volume is the ONLY copy of every passenger's case. Treat it
+that way:
+
+1. **Nightly off-Railway copy.** Once a day, copy `/data/fogrescue.db`
+   off the volume to storage Railway does not control (S3 / Cloudflare
+   R2 / a local machine), e.g. a small script run against the service
+   that uploads the file, or Litestream replicating to S3/R2. Keep at
+   least 14 daily copies. A backup that lives only on the same volume
+   protects against nothing.
+2. **Encryption-key backup, stored separately.** `FOGRESCUE_PNR_KEY` and
+   `FOGRESCUE_ADMIN_TOKEN` live in Railway environment variables; export
+   copies once into the owner's password manager, never next to the DB
+   backups. Losing the PNR key makes stored PNRs unreadable.
+3. **Monthly restore drill.** Restore last night's copy onto a scratch
+   instance/volume, open three cases, confirm PNRs decrypt and verdicts
+   render. An untested backup is a hope, not a backup. Log the date of
+   the last successful drill here: _(not yet done)_.
+4. **Single instance only.** Never scale the Railway service past one
+   replica against the same SQLite file; two writers corrupt it.
+5. **Build:** `railpack.json` + `.dockerignore` in the repo root pin the
+   build to npm (`npm ci`, `npm run build`, `npm start`) and exclude the
+   stale `bun.lock` from the build context, so Railpack never picks Bun.
+   The `RAILPACK_*_CMD` environment overrides set during first deploy
+   are now redundant and can be removed.
+6. **If the volume is lost:** redeploy from GitHub, restore the newest
+   off-Railway database, verify the PNR key matches (step 2), and only
+   then reopen traffic.
+
+## Target architecture — scale-up option (10,000 total users, beginner-operated)
 
 | Piece | Choice | Why |
 |---|---|---|
@@ -83,11 +116,12 @@ database.
   agent/portal 14 working days), the 7-day follow-up nudge, the 30-day
   AirSewa escalation nudge, and retention warnings; `getReminders`
   serves them and the Cases page renders them.
-- **Abuse protection**: per-feature hourly AI caps (40/hr), a 300/day
+- **Abuse protection**: per-device hourly AI cap (12/hr, opaque
+  browser device id — deliberately not IP-based, Indian mobile users
+  share CGNAT IPs), per-feature hourly caps (40/hr), a 300/day
   kill switch, 4,000-char paste caps, and a one-time human-check
   challenge gate that engages under burst load (≥25 AI calls/feature/
-  hour; `createChallenge` / `consumeChallenge`). Note the caps are
-  global, not per-IP, and an arithmetic question only slows naive
+  hour; `createChallenge` / `consumeChallenge`). Note an arithmetic question only slows naive
   bots — see the Turnstile item below before sharing a public link.
 - **CAPTCHA swap point**: to use Cloudflare Turnstile, verify the
   Turnstile token inside `guardAiCall` (`server/src/actions.ts`) where
@@ -115,9 +149,10 @@ database.
   no new deadline logic is needed, but it does need real accounts (or
   per-case opt-in contact capture) first — see the auth slot above.
 - **Migrations**: `drizzle/*.sql` apply automatically on server start
-  (and on `npm run purge`), including Phase 2 migration `0004`
-  (owner_id, pnr_enc, app_config, app_events, challenges) on existing
-  Phase 1 databases. Back up the DB file before upgrading.
+  (and on `npm run purge`), including round-3 migration `0005`
+  (access_token_hash, ai_calls.client_id, access_attempts) on existing
+  databases; legacy plaintext access tokens upgrade to hashes on first
+  successful open. Back up the DB file before upgrading.
 
 ## Launch checklist
 
@@ -147,7 +182,7 @@ database.
 Keep the previous build directory (or git tag) on the instance; a bad
 deploy rolls back by pointing systemd at it and restarting. The DB
 snapshot from the night before is the data rollback point — note that
-rolling the code back across migration `0004` is safe (older code
+rolling the code back across migration `0005` is safe (older code
 ignores the new columns/tables), but rolling the DB back loses cases
 created since. Never run two server processes against the same SQLite
 file.

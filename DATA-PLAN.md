@@ -48,6 +48,37 @@ Ported from the hosted artifact's Phase 2 with honest standalone adaptations —
 - **Tests**: 41 node:test cases (22 rules + 12 deadlines + 7 standalone: full flow with encrypted-PNR assertions, HTTP admin-token gating, owner binding/reminders/stats/purge, PNR fail-closed, crypto tamper/wrong-key, challenge gate, migration fixtures).
 
 ## Long-term data behavior
+## Round 3 fixes + sharing (standalone reconciliation, 12 Dec 2026)
+Ported from the hosted artifact's round 3 (ChatGPT/Claude review of the live
+site, ~/workspace/fogrescue-next-steps.md) with the same honest standalone
+adaptations as Phase 2 (no accounts, admin-token owner mode, env PNR key):
+- **Hashed access keys + lockout**: migration 0005 adds
+  `cases.access_token_hash`, `ai_calls.client_id`, `access_attempts`. New
+  cases store only the SHA-256 hash; legacy plaintext rows upgrade on first
+  successful open; 10 failed attempts/hour lock token access; lost-key
+  policy stated in the privacy page.
+- **Per-device AI limits**: 12 AI calls/hour per opaque browser device id,
+  layered under per-feature caps + daily kill switch; not IP-based (CGNAT).
+- **IST deadlines**: all day math via `istDateKey()` (explicit
+  Asia/Kolkata); tests use late-evening UTC instants.
+- **Never assume fog**: form default cause "Not told", unknown cause →
+  uncertain compensation/meals/hotel with both branches, stated reason on
+  every verdict, `humanReview` needs-a-human outcome (denied boarding,
+  agent/portal, long-haul, unconfirmed cause).
+- **Disclaimer everywhere**: verdict, claim letter, AirSewa pack, share
+  report; stored pre-round-3 verdicts still parse via schema defaults.
+- **WhatsApp share report**: `shareReport` action from flight facts only
+  (no PNR/name/contact field exists in its schema); wa.me anchor + copy
+  fallback on check result and case page.
+- **Progress tracker**: 7-step tracker with next action + next deadline
+  date; case cards show "Step n of 7".
+- **OG tags** in client/index.html (text-only, no og:image).
+- **README/DEPLOY corrected** to the live Railway deployment + backup
+  routine; `railpack.json` + `.dockerignore` pin npm builds and exclude
+  the stale bun.lock (snapshot pushes cannot delete repo files).
+- **Tests**: artifact suite 47 (31 rules + 16 deadlines) plus standalone
+  suite incl. hashed-token, lockout, per-device limit, share-report
+  no-PNR, and 0005 migration fixtures.
 - **Refresh policy**: no external live data; DGCA rules are versioned reference content in code with revision dates shown. One daily retention sweep (`npm run purge`, operator-scheduled) deletes finished cases after 180 days; no content refresh cron.
 - **Growth**: user-created cases only (starts empty; a clearly-labelled sample SMS can be loaded into the intake form but is never saved as a case unless the user saves it). Case events append as the user logs sent/reply/escalation steps. `app_events` grows by one small row per product event (counts only).
 - **Ordering**: cases newest-updated first; timeline chronological.

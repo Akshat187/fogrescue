@@ -16,6 +16,7 @@ FileText,
 FolderOpen,
 Landmark,
 Mail,
+MessageCircle,
 Plane,
 PlaneLanding,
 PlaneTakeoff,
@@ -23,6 +24,7 @@ ReceiptText,
 Scale,
 SearchCheck,
 Send,
+Share2,
 ShieldCheck,
 Sparkles,
 Trash2,
@@ -124,6 +126,24 @@ function forgetCaseToken(id: number) {
   }
 }
 
+// Per-device id for the AI rate limit (round 3): a random UUID kept in this
+// browser and sent with AI requests, so heavy use from one device hits its
+// own ceiling instead of the caps everyone shares. It is not an account,
+// not a fingerprint, and never leaves the AI actions.
+const CLIENT_ID_KEY = "fogrescue-client-id";
+function getClientId(): string {
+  try {
+    let id = localStorage.getItem(CLIENT_ID_KEY);
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(CLIENT_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
+}
+
 type Facts = {
   airline: string;
   flightNumber: string;
@@ -152,7 +172,10 @@ const EMPTY_FACTS: Facts = {
   flightDate: "",
   departureTime: "",
   disruptionType: "cancelled",
-  reasonCategory: "fog_weather",
+  // Never assume fog: the form starts at "Not told" and the passenger (or
+  // the airline's own message) supplies the cause. A wrong assumed cause
+  // flips the compensation answer.
+  reasonCategory: "unknown",
   reasonText: "",
   noticeTiming: "unknown",
   blockTimeHours: null,
@@ -180,6 +203,38 @@ const STATUS_LABELS: Record<string, string> = {
   resolved: "Resolved",
   closed: "Closed",
 };
+
+// Case progress tracker (round 3): the ordered journey of a claim, and the
+// single next action for wherever the case currently sits. The next DATE
+// comes from the deadline engine (getReminders), not from this table.
+const PIPELINE: { status: CaseDetail["status"]; label: string }[] = [
+  { status: "claim_ready", label: "Claim ready" },
+  { status: "sent", label: "Sent" },
+  { status: "waiting", label: "Waiting" },
+  { status: "reply_received", label: "Airline replied" },
+  { status: "follow_up", label: "Follow-up" },
+  { status: "airsewa_ready", label: "AirSewa" },
+  { status: "resolved", label: "Resolved" },
+];
+
+const NEXT_STEP_TEXT: Record<string, string> = {
+  draft: "Finish the claim draft, then send it to the airline and mark it sent here.",
+  claim_ready: "Send the claim letter below to the airline's customer care / Nodal Officer, then tap “Sent”.",
+  sent: "Wait for the airline's reply — and note the refund deadline below. No reply in 7 days? Send a follow-up.",
+  waiting: "Wait for the reply. The moment it arrives, paste it into the reply checker on this page.",
+  reply_received: "Check the reply against your rights (reply checker below) and note anything still missing.",
+  follow_up: "Send the follow-up draft. Still ignored? Escalate to the airline's Nodal Officer, then prepare the AirSewa pack.",
+  airsewa_ready: "Download the AirSewa pack on this page and file it at airsewa.gov.in with your evidence attached.",
+  resolved: "Resolved — nothing more to do. Keep your documents until the retention date shown on this page.",
+  closed: "This case is closed.",
+};
+
+function progressText(status: string): string {
+  const idx = PIPELINE.findIndex((p) => p.status === status);
+  if (status === "closed") return "Closed";
+  if (idx < 0) return STATUS_LABELS[status] ?? status;
+  return `Step ${idx + 1} of ${PIPELINE.length} · ${PIPELINE[idx]?.label}`;
+}
 
 function cx(...parts: (string | false | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
@@ -272,6 +327,14 @@ function VerdictCard({ verdict, missing }: { verdict: Verdict; missing?: string[
         <p className="text-xs font-bold tracking-widest text-[var(--accent)] uppercase">DGCA verdict · CAR Section 3, Series M, Part IV</p>
         <h3 className="font-display mt-2 text-2xl leading-snug font-semibold text-[var(--text)] sm:text-3xl">{verdict.headline}</h3>
         <p className="mt-2 text-base leading-relaxed text-[var(--dim)]">{verdict.summary}</p>
+        {verdict.statedReason ? (
+          <p className="mt-3 rounded-xl bg-[var(--surface)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--dim)]">
+            <strong className="text-[var(--text)]">Airline's stated reason:</strong> {verdict.statedReason}
+            {verdict.extraordinary
+              ? " — the no-compensation answer holds only if this was the real, recorded cause of your flight's disruption."
+              : ""}
+          </p>
+        ) : null}
       </div>
       <ul className="divide-y divide-[var(--border)]">
         {verdict.items.map((item) => (
@@ -289,9 +352,20 @@ function VerdictCard({ verdict, missing }: { verdict: Verdict; missing?: string[
           </li>
         ))}
       </ul>
+      {verdict.humanReview ? (
+        <div className="border-t border-[var(--border)] bg-[var(--warn-bg)] px-5 py-4 sm:px-7">
+          <p className="flex items-center gap-2 text-sm font-bold text-[var(--warn)]">
+            <UserRound className="h-4 w-4" aria-hidden /> This one needs a human look
+          </p>
+          <p className="mt-1.5 text-sm leading-relaxed text-[var(--text)]">{verdict.humanReview}</p>
+        </div>
+      ) : null}
       <p className="border-t border-[var(--border)] px-5 py-3 text-xs leading-relaxed text-[var(--dim)] sm:px-7">
         {verdict.rulesVersion} · Last verified {verdict.verifiedOn}. Plain-language summary — the official CAR text prevails.
       </p>
+      {verdict.disclaimer ? (
+        <p className="border-t border-[var(--border)] px-5 py-3 text-xs leading-relaxed text-[var(--dim)] sm:px-7">{verdict.disclaimer}</p>
+      ) : null}
       {missing && missing.length > 0 ? (
         <div className="border-t border-[var(--border)] bg-[var(--warn-bg)] px-5 py-4 sm:px-7">
           <p className="flex items-center gap-2 text-sm font-bold text-[var(--warn)]">
@@ -303,6 +377,64 @@ function VerdictCard({ verdict, missing }: { verdict: Verdict; missing?: string[
             ))}
           </ul>
         </div>
+      ) : null}
+    </section>
+  );
+}
+
+// Shareable rights report (round 3): a plain-text summary of the verdict —
+// flight, headline, entitlements with clauses, refund timeline, disclaimer
+// — built by the server from flight facts only. It has no PNR, name, or
+// contact field anywhere in its inputs, so it is always safe to forward to
+// family or a travel group. The WhatsApp button is a wa.me share link with
+// the report pre-filled; nothing is posted anywhere by FogRescue itself.
+function ShareReport({ facts }: { facts: Facts }) {
+  const [copied, setCopied] = useState(false);
+  const q = useQuery({
+    queryKey: ["share-report", JSON.stringify(facts)],
+    queryFn: () => api.shareReport({ ...facts }),
+  });
+  const report = q.data?.report ?? "";
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(report);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <section aria-label="Share your rights report" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+      <h3 className="flex items-center gap-2 font-bold">
+        <Share2 className="h-5 w-5 text-[var(--accent)]" aria-hidden /> Share this result
+      </h3>
+      <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+        Send your rights summary to family or your travel group. The shared report contains your flight, what you're owed, and the
+        DGCA clauses — <strong className="text-[var(--text)]">never your PNR, name, or contact details</strong>.
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2.5">
+        <a
+          href={report ? `https://wa.me/?text=${encodeURIComponent(report)}` : undefined}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Share rights report on WhatsApp"
+          aria-disabled={!report}
+          className={cx(
+            "inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-bold shadow-sm transition",
+            report ? "bg-[#1faa55] text-white hover:brightness-105" : "cursor-wait bg-[var(--surface-2)] text-[var(--dim)]",
+          )}
+        >
+          <MessageCircle className="h-5 w-5" aria-hidden /> {q.isPending ? "Preparing report…" : "Share on WhatsApp"}
+        </a>
+        <button type="button" disabled={!report} onClick={() => void copy()} className={btnGhost}>
+          <ClipboardCopy className="h-4 w-4" aria-hidden /> {copied ? "Copied!" : "Copy report text"}
+        </button>
+      </div>
+      {q.error ? (
+        <p role="alert" className="mt-3 text-sm font-semibold text-[var(--bad)]">
+          Could not prepare the share report. Your verdict above is unaffected.
+        </p>
       ) : null}
     </section>
   );
@@ -483,6 +615,7 @@ function Home({
     mutationFn: (t: string) =>
       api.extractEvidence({
         text: t,
+        clientId: getClientId(),
         ...(challenge && challengeAnswer.trim() !== ""
           ? { challenge: { id: challenge.id, answer: Number(challengeAnswer) } }
           : {}),
@@ -1058,6 +1191,7 @@ function CheckRights({
           {result ? (
             <>
               <VerdictCard verdict={result.verdict} missing={result.missing} />
+              <ShareReport facts={facts} />
               <section aria-label="Save as a case" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
                 <h3 className="font-display text-2xl font-semibold">Save this as a case</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
@@ -1308,6 +1442,7 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
                   {[c.flightDate, c.pnrMasked ? `PNR ${c.pnrMasked}` : "", c.disruptionType.replace("_", " ")].filter(Boolean).join(" · ")}
                 </p>
                 {c.headline ? <p className="font-display mt-3 text-lg leading-snug font-medium">{c.headline}</p> : null}
+                <p className="mt-2 text-xs font-bold tracking-wide text-[var(--dim)] uppercase">{progressText(c.status)}</p>
                 {c.purgeAt ? (
                   <p className="mt-2 text-xs font-semibold text-[var(--dim)]">
                     Auto-deletes {new Date(c.purgeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} (6-month retention for finished cases)
@@ -1350,6 +1485,10 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   const qc = useQueryClient();
   const [token] = useState(() => getCaseToken(id));
   const q = useQuery({ queryKey: ["case", id], queryFn: () => api.getCase({ id, accessToken: token }) });
+  const remindersQ = useQuery({
+    queryKey: ["reminders"],
+    queryFn: () => api.getReminders({ accessTokens: Object.values(loadCaseTokens()) }),
+  });
   const [letter, setLetter] = useState<string | null>(null);
   const [reply, setReply] = useState("");
   const [analysis, setAnalysis] = useState<ApiResponse<typeof api, "analyseReply"> | null>(null);
@@ -1363,6 +1502,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ["case", id] });
     void qc.invalidateQueries({ queryKey: ["cases"] });
+    void qc.invalidateQueries({ queryKey: ["reminders"] });
   };
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
 
@@ -1399,6 +1539,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
         id,
         accessToken: token,
         replyText: reply.trim(),
+        clientId: getClientId(),
         ...(replyChallenge && replyChallengeAnswer.trim() !== ""
           ? { challenge: { id: replyChallenge.id, answer: Number(replyChallengeAnswer) } }
           : {}),
@@ -1480,15 +1621,9 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   const body = letterText.split("\n").slice(2).join("\n");
   const mailto = `mailto:${encodeURIComponent(nodalEmail.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
-  const pipeline: { status: CaseDetail["status"]; label: string }[] = [
-    { status: "claim_ready", label: "Claim ready" },
-    { status: "sent", label: "I sent it" },
-    { status: "waiting", label: "Waiting" },
-    { status: "reply_received", label: "Airline replied" },
-    { status: "follow_up", label: "Follow-up" },
-    { status: "airsewa_ready", label: "AirSewa" },
-    { status: "resolved", label: "Resolved" },
-  ];
+  const myReminders = (remindersQ.data?.reminders ?? []).filter((r) => r.caseId === id);
+  const nextDeadline = myReminders.find((r) => r.kind !== "auto_delete") ?? myReminders[0];
+  const currentStep = PIPELINE.findIndex((p) => p.status === c.status);
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
@@ -1529,34 +1664,70 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
       ) : null}
 
       <section aria-label="Case progress" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
-        <h2 className="font-bold">Where is this case?</h2>
-        <p className="mt-1 text-sm text-[var(--dim)]">Tap the stage you have reached. FogRescue logs it with today's date — your paper trail for AirSewa.</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {pipeline.map((p) => (
-            <button
-              key={p.status}
-              type="button"
-              disabled={statusMut.isPending}
-              onClick={() => statusMut.mutate(p.status)}
-              aria-pressed={c.status === p.status}
-              className={cx(
-                "rounded-full border px-3.5 py-2 text-sm font-semibold transition",
-                c.status === p.status
-                  ? "border-[var(--accent-strong)] bg-[var(--accent-strong)] text-[var(--on-accent)]"
-                  : "border-[var(--border)] text-[var(--dim)] hover:text-[var(--text)]",
-              )}
-            >
-              {p.label}
-            </button>
-          ))}
+        <h2 className="font-bold">Case progress</h2>
+        <p className="mt-1 text-sm text-[var(--dim)]">
+          {c.status === "closed" ? "This case is closed." : `You are at step ${Math.max(currentStep + 1, 1)} of ${PIPELINE.length}.`} Tap a
+          stage when you reach it — FogRescue logs it with today's date, your paper trail for AirSewa.
+        </p>
+        <ol className="mt-5 flex flex-wrap items-start gap-y-4" aria-label="Claim progress steps">
+          {PIPELINE.map((p, i) => {
+            const done = currentStep >= 0 && i < currentStep;
+            const current = i === currentStep;
+            return (
+              <li key={p.status} className="flex items-start">
+                <button
+                  type="button"
+                  disabled={statusMut.isPending}
+                  onClick={() => statusMut.mutate(p.status)}
+                  aria-pressed={current}
+                  aria-label={`Mark stage: ${p.label}${current ? " (current stage)" : done ? " (done)" : ""}`}
+                  className="group flex w-[4.6rem] flex-col items-center gap-1.5 text-center"
+                >
+                  <span
+                    className={cx(
+                      "flex h-9 w-9 items-center justify-center rounded-full border-2 text-sm font-extrabold transition",
+                      done
+                        ? "border-[var(--good)] bg-[var(--good)] text-white"
+                        : current
+                          ? "border-[var(--accent-strong)] bg-[var(--accent-strong)] text-[var(--on-accent)] ring-4 ring-[var(--accent-strong)]/25"
+                          : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] group-hover:border-[var(--accent)]",
+                    )}
+                  >
+                    {done ? <Check className="h-4.5 w-4.5" aria-hidden /> : i + 1}
+                  </span>
+                  <span className={cx("text-[11px] leading-tight font-semibold", current ? "text-[var(--text)]" : "text-[var(--dim)]")}>
+                    {p.label}
+                  </span>
+                </button>
+                {i < PIPELINE.length - 1 ? (
+                  <span className={cx("mt-[17px] h-0.5 w-3 shrink-0 rounded sm:w-5", currentStep > i ? "bg-[var(--good)]" : "bg-[var(--border)]")} aria-hidden />
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+        <div className="mt-5 rounded-2xl bg-[var(--surface-2)] px-4 py-3.5">
+          <p className="text-sm leading-relaxed">
+            <strong>Next step:</strong> {NEXT_STEP_TEXT[c.status] ?? ""}
+          </p>
+          {nextDeadline ? (
+            <p className="mt-1.5 flex items-start gap-2 text-sm leading-relaxed font-semibold text-[var(--warn)]">
+              <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span>
+                Next date:{" "}
+                {new Date(`${nextDeadline.dueAt}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}{" "}
+                — {nextDeadline.message}
+              </span>
+            </p>
+          ) : null}
           <button
             type="button"
             disabled={statusMut.isPending}
             onClick={() => statusMut.mutate("closed")}
             aria-pressed={c.status === "closed"}
-            className="rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-semibold text-[var(--dim)] hover:text-[var(--text)]"
+            className="mt-3 text-sm font-semibold text-[var(--dim)] underline-offset-2 hover:text-[var(--text)] hover:underline"
           >
-            Close case
+            Close this case instead
           </button>
         </div>
       </section>
@@ -1564,6 +1735,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">
           <VerdictCard verdict={c.verdict} missing={c.missing} />
+          <ShareReport facts={c.facts} />
           {c.evidenceText ? (
             <section aria-label="Evidence on record" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
               <h2 className="flex items-center gap-2 font-bold">
@@ -1790,7 +1962,11 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
         ],
         [
           "How your cases are protected",
-          "This standalone FogRescue has no user accounts. Every saved case carries a long, unguessable private access key that stays in your browser; case pages and actions require that key, so a case cannot be opened by guessing or changing its number. Because the key lives in your browser, anyone using this same browser can open your cases — use the delete option on a shared device. The site owner, using the deployment admin token, can additionally open cases bound to the owner identity (their own cases); the admin token alone does not open guest cases.",
+          "This standalone FogRescue has no user accounts. Every saved case carries a long, unguessable private access key that stays in your browser; the server stores only a one-way hash of that key, so even a leaked copy of the database cannot open your cases. Case actions require the key — it is never part of a web address — and after 10 wrong key attempts a case locks its key access for an hour. Because the key lives in your browser, anyone using this same browser can open your cases — use the delete option on a shared device. The site owner, using the deployment admin token, can additionally open cases bound to the owner identity (their own cases); the admin token alone does not open guest cases.",
+        ],
+        [
+          "If you lose your access key",
+          "A guest key cannot be recovered or re-issued: FogRescue deliberately keeps no copy that could open your case, and support cannot reset it. If you clear this browser's data, that case stays locked forever — which is the same protection that keeps strangers out. Keep your own copies of the claim letter and AirSewa pack (both downloadable from the case page) if the case matters to you.",
         ],
         [
           "PNR and personal details",
@@ -1833,7 +2009,7 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
         ],
         [
           "Fair use",
-          "The AI reading features are rate-limited to keep the service usable and affordable for everyone. When usage is very heavy you may be asked to answer a quick human-check question before an AI feature runs. Automated or bulk use, or attempts to access another person's case, are not permitted.",
+          "The AI reading features are rate-limited per device and overall to keep the service usable and affordable for everyone — limits are counted per browser/device rather than per network address, so sharing a mobile network with other passengers never blocks you for their use. When usage is very heavy you may be asked to answer a quick human-check question before an AI feature runs. Automated or bulk use, or attempts to access another person's case, are not permitted.",
         ],
       ],
     },

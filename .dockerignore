@@ -1,0 +1,16 @@
+# Keep the stale Bun lockfile (left in the repo from the first upload;
+# snapshot pushes cannot delete files) out of the Railway build context
+# so Railpack detects Node/npm, never Bun. See DEPLOY.md.
+bun.lock
+bunfig.toml
+space.json
+node_modules
+client/dist
+server/dist
+data
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example

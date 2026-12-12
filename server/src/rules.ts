@@ -49,6 +49,16 @@ export type Verdict = {
   nextSteps: string[];
   refundTimeline: string;
   extraordinary: boolean;
+  // Round 3: the cause exactly as the airline stated it (their words, or
+  // "not stated") — shown on every result so nobody has to guess whether
+  // fog was actually the recorded cause.
+  statedReason: string;
+  // Round 3: non-null when the situation has a wrinkle this fixed table
+  // cannot decide (denied boarding timings, agent/portal disputes,
+  // long-haul/international sectors, unconfirmed cause…). The UI shows it
+  // as a "needs a human look" outcome instead of a false-clean verdict.
+  humanReview: string | null;
+  disclaimer: string;
   rulesVersion: string;
   verifiedOn: string;
 };
@@ -58,6 +68,12 @@ export type Verdict = {
 // (or an airline officer) can see exactly which rules produced the answer.
 export const RULES_VERSION = "FogRescue rules v1.1 · DGCA CAR Part IV Rev. 4 (25 Jan 2023) · CAR Part II Rev. 3 (2026)";
 export const RULES_VERIFIED_ON = "12 Dec 2026";
+
+// Printed on every result, claim letter, AirSewa pack, and shareable
+// report. FogRescue's credibility rule: the reader must always be able to
+// see that this is an independent summary, not the DGCA or a law firm.
+export const DISCLAIMER =
+  "Disclaimer: FogRescue is an independent information tool — not a law firm, not the DGCA, and not affiliated with any airline or AirSewa. This is a plain-language summary of the DGCA Civil Aviation Requirements; the official CAR text prevails, rules can change, and no outcome is guaranteed.";
 
 const EXTRAORDINARY = new Set(["fog_weather", "atc", "security"]);
 
@@ -86,8 +102,27 @@ export function refundTimelineText(f: Facts): string {
   return "Refund speed depends on how you paid: credit card within 7 days, cash immediately at the selling office, agent/portal bookings within 14 working days (CAR Part II, Rev. 3). A credit shell/voucher is your choice, never the airline's default.";
 }
 
+const REASON_LABELS: Record<Facts["reasonCategory"], string> = {
+  fog_weather: "Fog / weather",
+  atc: "Air traffic control",
+  technical: "Technical (aircraft/maintenance)",
+  crew_operations: "Crew / airline operations",
+  overbooking: "Overbooking",
+  security: "Security",
+  other: "Other (as stated by the airline)",
+  unknown: "Not stated by the airline",
+};
+
+/** The cause exactly as stated — the airline's own words win over the category. */
+export function statedReasonText(f: Facts): string {
+  const words = f.reasonText.trim();
+  if (words) return words;
+  return REASON_LABELS[f.reasonCategory];
+}
+
 export function decide(f: Facts): Verdict {
   const extraordinary = isExtraordinary(f.reasonCategory);
+  const reasonUnknown = f.reasonCategory === "unknown";
   const items: VerdictItem[] = [];
   const nextSteps: string[] = [];
   let headline = "";
@@ -134,6 +169,33 @@ export function decide(f: Facts): Verdict {
         clause: "CAR Part IV, para 1.5 and 3.4.5",
         status: "ask",
       });
+    } else if (reasonUnknown) {
+      // Never assume fog — and never assume the opposite either. With no
+      // stated cause, compensation cannot be decided: it flips entirely on
+      // what the recorded cause turns out to be.
+      items.push({
+        title: "Cause not confirmed — compensation depends on it",
+        detail:
+          "The airline has not stated (or you have not recorded) why this flight was cancelled, so compensation cannot be decided yet. If the recorded cause was weather, ATC, or security, no cash compensation is payable (para 1.5 / 3.3.4). If the cause was the airline's own — technical, crew, operations — and you were informed less than 24 hours before departure, compensation of ₹5,000–₹10,000 by block time is payable on top of a full refund (para 3.3.2). Your alternate-flight-or-refund choice above applies either way.",
+        clause: "CAR Part IV, para 1.5, 3.3.2 and 3.3.4",
+        status: "uncertain",
+      });
+      items.push({
+        title: "Make the airline state the cause in writing",
+        detail:
+          "Ask the airline for the recorded cause of YOUR flight's cancellation in writing — not the generic reason for the day's disruption. That one line decides which compensation rule applies, and on delays the airline bears the burden of proof about notice (para 3.4.5).",
+        clause: "CAR Part IV, para 1.5 and 3.4.5",
+        status: "ask",
+      });
+      if (lateNotice) {
+        items.push({
+          title: "Meals/refreshments while you wait at the airport",
+          detail:
+            "If you had already reported for the original flight and are waiting for the alternate, airport facilities (meals and refreshments in relation to waiting time) should be provided — unless the cause turns out to be an extraordinary circumstance, where para 3.4.4 softens that duty. Ask, and keep receipts.",
+          clause: "CAR Part IV, para 3.3.2, 3.4.4 and 3.8.1(a)",
+          status: "uncertain",
+        });
+      }
     } else if (lateNotice) {
       const { cap, label } = cancellationCompensationCap(f.blockTimeHours);
       const amount =
@@ -211,9 +273,9 @@ export function decide(f: Facts): Verdict {
       if (delay >= mealThreshold) {
         items.push({
           title: "Free meals and refreshments",
-          detail: `Your expected delay (${delay}h) crosses the ${mealThreshold}h threshold for your flight's block time. If you checked in on time, meals/refreshments appropriate to the waiting time are free of charge.${extraordinary ? " Note: in extraordinary circumstances (fog/ATC) the airline is not strictly obliged under para 3.4.4 — ask anyway, and keep receipts." : ""}`,
+          detail: `Your expected delay (${delay}h) crosses the ${mealThreshold}h threshold for your flight's block time. If you checked in on time, meals/refreshments appropriate to the waiting time are free of charge.${extraordinary ? " Note: in extraordinary circumstances (fog/ATC) the airline is not strictly obliged under para 3.4.4 — ask anyway, and keep receipts." : reasonUnknown ? " Note: the cause is not confirmed — if it turns out to be an extraordinary circumstance (weather/ATC/security), para 3.4.4 softens this duty, so ask and keep receipts." : ""}`,
           clause: "CAR Part IV, para 3.4.1 and 3.8.1(a)",
-          status: extraordinary ? "uncertain" : f.checkedIn === false ? "uncertain" : "entitled",
+          status: extraordinary || reasonUnknown ? "uncertain" : f.checkedIn === false ? "uncertain" : "entitled",
         });
       } else {
         items.push({
@@ -260,9 +322,9 @@ export function decide(f: Facts): Verdict {
     if (delay != null && (delay > 24 || (delay > 6 && nightDeparture === true))) {
       items.push({
         title: "Hotel accommodation including transfers",
-        detail: `Total delay over 24 hours${nightDeparture ? ", or over 6 hours for a flight scheduled between 8pm and 3am," : ""} means hotel accommodation when necessary, including transfers, free of charge.${extraordinary ? " In fog/extraordinary circumstances the airline is not strictly obliged (para 3.4.4) — ask firmly, keep receipts, and claim in writing." : ""}`,
+        detail: `Total delay over 24 hours${nightDeparture ? ", or over 6 hours for a flight scheduled between 8pm and 3am," : ""} means hotel accommodation when necessary, including transfers, free of charge.${extraordinary ? " In fog/extraordinary circumstances the airline is not strictly obliged (para 3.4.4) — ask firmly, keep receipts, and claim in writing." : reasonUnknown ? " If the cause turns out to be an extraordinary circumstance, the airline is not strictly obliged (para 3.4.4) — ask firmly and keep receipts." : ""}`,
         clause: "CAR Part IV, para 3.4.3 and 3.8.1(b)",
-        status: extraordinary ? "uncertain" : "entitled",
+        status: extraordinary || reasonUnknown ? "uncertain" : "entitled",
       });
     } else {
       items.push({
@@ -332,6 +394,27 @@ export function decide(f: Facts): Verdict {
     "Still unsatisfied after AirSewa? You may approach a statutory body/court under applicable law (para 3.9.3).",
   );
 
+  // Needs-a-human outcome: situations this fixed table cannot honestly
+  // decide on its own. Better to say so than to print a false-clean answer.
+  const humanNotes: string[] = [];
+  if (f.disruptionType === "denied_boarding")
+    humanNotes.push(
+      "Denied boarding compensation turns on facts this check doesn't capture — the exact departure time of the alternate flight you were offered, and whether you first volunteered. If the airline disputes your claim, get a human to review it (the airline's Nodal Officer, then AirSewa) before accepting any offer.",
+    );
+  if (f.bookingChannel === "agent_portal")
+    humanNotes.push(
+      "You booked through an agent or portal. The airline stays responsible for the refund under CAR Part II, but agent fees and portal processes can complicate the chase — if the airline and the agent pass you back and forth, escalate to the airline's Nodal Officer in writing and keep both sides' replies.",
+    );
+  if ((f.blockTimeHours != null && f.blockTimeHours > 5) || (f.delayHours != null && f.delayHours > 24))
+    humanNotes.push(
+      "This looks like a long-haul, international-length, or multi-day disruption. This table applies the DGCA CAR for Indian carriers; connecting flights, diversions, and foreign sectors can also involve other rules (for example EU261) that FogRescue does not model — a human should check before you settle.",
+    );
+  if (reasonUnknown)
+    humanNotes.push(
+      "The cause of this disruption is not confirmed, and several answers above flip completely depending on the real cause. Get the airline to state the recorded cause in writing before relying on the compensation lines.",
+    );
+  const humanReview = humanNotes.length ? humanNotes.slice(0, 3).join(" ") : null;
+
   return {
     headline,
     summary,
@@ -339,6 +422,9 @@ export function decide(f: Facts): Verdict {
     nextSteps,
     refundTimeline: refundTimelineText(f),
     extraordinary,
+    statedReason: statedReasonText(f),
+    humanReview,
+    disclaimer: DISCLAIMER,
     rulesVersion: RULES_VERSION,
     verifiedOn: RULES_VERIFIED_ON,
   };
@@ -394,7 +480,10 @@ ${opts.evidenceText.trim() ? `Evidence attached/quoted: the airline's own messag
 
 Thank you,
 ${opts.passengerName || "[Your full name]"}
-${opts.contactEmail || "[Your email / phone]"}`;
+${opts.contactEmail || "[Your email / phone]"}
+
+—
+Prepared with FogRescue from the DGCA Civil Aviation Requirements (${verdict.rulesVersion}; rules checked ${verdict.verifiedOn}). FogRescue is an independent tool — not a law firm, not the DGCA, and not affiliated with any airline; the official CAR text prevails.`;
 }
 
 export function airSewaPack(
@@ -435,5 +524,54 @@ ${opts.events.length ? opts.events.map((e) => `- ${e.eventDate ?? ""} ${e.title}
 - Airline replies and complaint reference number
 - Receipts for meals/hotel/transport you paid for
 ${opts.evidenceText.trim() ? `\n== Airline message on record ==\n${opts.evidenceText.trim()}\n` : ""}
-Note: Fog/weather is an extraordinary circumstance — compensation is not payable where the disruption is clearly attributable to it (CAR Part IV para 1.5, 3.3.4). This grievance claims the alternate flight / refund / facilities the CAR provides, and asks the airline to confirm the recorded cause in writing.`;
+Note: Fog/weather is an extraordinary circumstance — compensation is not payable where the disruption is clearly attributable to it (CAR Part IV para 1.5, 3.3.4). This grievance claims the alternate flight / refund / facilities the CAR provides, and asks the airline to confirm the recorded cause in writing.
+
+${DISCLAIMER}
+Rules: ${verdict.rulesVersion} · Checked ${verdict.verifiedOn}.`;
+}
+
+/**
+ * Shareable plain-text rights report (WhatsApp/messages). Built from Facts
+ * only — the Facts type has no PNR, passenger-name, or contact field, so a
+ * report structurally cannot contain them. Safe to forward to family or a
+ * travel group chat.
+ */
+export function rightsReport(f: Facts, verdict: Verdict): string {
+  const disruptionWord =
+    f.disruptionType === "cancelled" ? "Cancelled" : f.disruptionType === "delayed" ? "Delayed" : "Denied boarding";
+  const flightLine =
+    [f.airline, f.flightNumber, [f.origin, f.destination].filter(Boolean).join(" → "), f.flightDate].filter(Boolean).join(" · ") ||
+    "Flight details not recorded";
+  const entitled = verdict.items.filter((i) => i.status === "entitled");
+  const open = verdict.items.filter((i) => i.status === "uncertain" || i.status === "ask");
+  const lines: string[] = [
+    "My DGCA passenger rights — checked with FogRescue",
+    "",
+    `Flight: ${flightLine}`,
+    `What happened: ${disruptionWord}`,
+    `Airline's stated reason: ${verdict.statedReason}`,
+    "",
+    verdict.headline,
+    "",
+  ];
+  if (entitled.length) {
+    lines.push("What the airline owes me:");
+    for (const i of entitled) lines.push(`• ${i.title} (${i.clause})`);
+    lines.push("");
+  }
+  if (open.length) {
+    lines.push("Still to confirm / ask:");
+    for (const i of open) lines.push(`• ${i.title} (${i.clause})`);
+    lines.push("");
+  }
+  if (verdict.humanReview) lines.push(`Needs a human look: ${verdict.humanReview}`, "");
+  lines.push(
+    `Refund timeline: ${verdict.refundTimeline}`,
+    "",
+    `Rules: ${verdict.rulesVersion} · Checked ${verdict.verifiedOn}`,
+    verdict.disclaimer,
+    "",
+    "Flight cancelled or delayed in the fog? Check your own rights free on FogRescue — paste the airline's message, get the DGCA answer clause by clause.",
+  );
+  return lines.join("\n");
 }

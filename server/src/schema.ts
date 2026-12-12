@@ -52,7 +52,12 @@ export const cases = sqliteTable("cases", {
   // returned only to the creator's browser. Every case-scoped action must
   // present a token the caller already holds; tokens are never minted or
   // disclosed for rows the caller cannot already open.
+  // Round 3: new cases store ONLY the SHA-256 hash of the token in
+  // `access_token_hash` and leave this column null, so a leaked database
+  // alone cannot open any case. Rows created before that keep the plaintext
+  // here until their first successful open, when they are upgraded in place.
   accessToken: text("access_token"),
+  accessTokenHash: text("access_token_hash"),
   passengerName: text("passenger_name").notNull().default(""),
   contactEmail: text("contact_email").notNull().default(""),
   evidenceText: text("evidence_text").notNull().default(""),
@@ -77,6 +82,23 @@ export const cases = sqliteTable("cases", {
 export const aiCalls = sqliteTable("ai_calls", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   kind: text("kind").notNull(),
+  // Round 3: opaque per-device id (random UUID kept in the visitor's
+  // browser, sent with AI requests). Powers the per-device rate limit so
+  // one heavy device cannot exhaust the shared caps; empty for rows logged
+  // before the column existed or when the client sent none.
+  clientId: text("client_id").notNull().default(""),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Round 3: one row per FAILED access-token presentation against an existing
+// case. loadOwnedCase refuses all token access to a case for an hour after
+// 10 failures, so a leaked case id cannot be brute-forced. Rows are swept
+// by purgeOldCases after a day.
+export const accessAttempts = sqliteTable("access_attempts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  caseId: integer("case_id").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),

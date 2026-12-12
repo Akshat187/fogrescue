@@ -63,6 +63,12 @@ test("standalone actions extract, decide, save, analyse, and delete a case", asy
     })) as any;
     assert.match(checked.verdict.headline, /compensation/i);
     assert.equal(checked.verdict.extraordinary, true);
+    assert.ok(checked.verdict.statedReason);
+    assert.ok(checked.verdict.disclaimer);
+
+    const shared = (await dispatchAction(Actions, context, "shareReport", { ...facts })) as any;
+    assert.match(shared.report, /DGCA|CAR/);
+    assert.doesNotMatch(shared.report, /X7K2PQ|Test Passenger|test@example\.com/);
 
     const created = (await dispatchAction(Actions, context, "createCase", {
       ...facts,
@@ -76,13 +82,17 @@ test("standalone actions extract, decide, save, analyse, and delete a case", asy
     // Phase 2: the PNR column stays null; only AES-256-GCM ciphertext is
     // stored, and it decrypts back with the env key.
     const raw = new DatabaseSync(dbPath, { readOnly: true });
-    const row = raw.prepare("SELECT pnr, pnr_enc, owner_id FROM cases WHERE id = ?").get(created.id) as any;
+    const row = raw.prepare("SELECT pnr, pnr_enc, owner_id, access_token, access_token_hash FROM cases WHERE id = ?").get(created.id) as any;
     raw.close();
     assert.equal(row.pnr, null);
     assert.match(row.pnr_enc, /^v1\./);
     assert.doesNotMatch(row.pnr_enc, /X7K2PQ/);
     assert.equal(decryptPnr(row.pnr_enc), "X7K2PQ");
     assert.equal(row.owner_id, null); // guest case: token-bound only
+    // Round 3: only the SHA-256 hash of the access token is stored.
+    assert.equal(row.access_token, null);
+    assert.match(row.access_token_hash, /^[0-9a-f]{64}$/);
+    assert.notEqual(row.access_token_hash, created.accessToken);
 
     const account = (await dispatchAction(Actions, context, "getAccount", {})) as any;
     assert.deepEqual(account, { ownerMode: false, accountCases: 0, retentionDays: 180, pnrEncryption: "enabled" });
@@ -353,6 +363,7 @@ const MIGRATIONS = [
   "0002_fogrescue_cases.sql",
   "0003_phase1_ownership_and_ai_usage.sql",
   "0004_phase2_accounts_encryption_retention.sql",
+  "0005_hashed_tokens_per_device_ai_limits_attempt_lockout.sql",
 ];
 
 function fixtureDb(dbPath: string, through: number, withLedger: boolean): void {
@@ -387,7 +398,7 @@ function caseColumns(dbPath: string): Set<string> {
   return new Set(cols);
 }
 
-test("migration 0004 applies to existing databases without losing cases", () => {
+test("migrations 0004/0005 apply to existing databases without losing cases", () => {
   // (a) Standalone DB already at Phase 1 (ledger through 0003): only
   // 0004 applies on startup.
   let dir = tempDir();
@@ -396,7 +407,7 @@ test("migration 0004 applies to existing databases without losing cases", () => 
   let database = createDatabase(dbPath);
   database.close();
   let cols = caseColumns(dbPath);
-  assert.ok(cols.has("owner_id") && cols.has("pnr_enc") && cols.has("access_token"));
+  assert.ok(cols.has("owner_id") && cols.has("pnr_enc") && cols.has("access_token") && cols.has("access_token_hash"));
   rmSync(dir, { recursive: true, force: true });
 
   // (b) Hosted-runtime DB with the full Phase 2 schema but no ledger:
@@ -404,7 +415,7 @@ test("migration 0004 applies to existing databases without losing cases", () => 
   // (replaying 0002 would fail recreating `cases`).
   dir = tempDir();
   dbPath = join(dir, "test.db");
-  fixtureDb(dbPath, 4, false);
+  fixtureDb(dbPath, 5, false);
   database = createDatabase(dbPath);
   database.close();
   cols = caseColumns(dbPath);
@@ -419,6 +430,43 @@ test("migration 0004 applies to existing databases without losing cases", () => 
   database = createDatabase(dbPath);
   database.close();
   cols = caseColumns(dbPath);
-  assert.ok(cols.has("access_token") && cols.has("owner_id") && cols.has("pnr_enc"));
+  assert.ok(cols.has("access_token") && cols.has("owner_id") && cols.has("pnr_enc") && cols.has("access_token_hash"));
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("round 3: wrong-token lockout and per-device AI limit", async () => {
+  const dir = tempDir();
+  const database = createDatabase(join(dir, "test.db"));
+  const context = createActionContext(database);
+  try {
+    const created = (await dispatchAction(Actions, context, "createCase", {
+      ...facts, evidenceText: "", pnr: "", passengerName: "", contactEmail: "",
+    })) as any;
+    for (let i = 0; i < 10; i++) {
+      await assert.rejects(
+        () => dispatchAction(Actions, context, "getCase", { id: created.id, accessToken: `wrong-${i}` }),
+        /no longer exists/,
+      );
+    }
+    // Even the correct token is now locked for the window.
+    await assert.rejects(
+      () => dispatchAction(Actions, context, "getCase", { id: created.id, accessToken: created.accessToken }),
+      /Too many wrong access-key attempts/,
+    );
+
+    // Per-device cap: 12 AI calls from one device, the 13th is refused,
+    // while a different device still works.
+    for (let i = 0; i < 12; i++) {
+      await dispatchAction(Actions, context, "extractEvidence", { text: sample, clientId: "device-a" });
+    }
+    await assert.rejects(
+      () => dispatchAction(Actions, context, "extractEvidence", { text: sample, clientId: "device-a" }),
+      /from this device/,
+    );
+    const other = (await dispatchAction(Actions, context, "extractEvidence", { text: sample, clientId: "device-b" })) as any;
+    assert.equal(other.airline, "IndiGo");
+  } finally {
+    database.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

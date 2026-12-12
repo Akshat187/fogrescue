@@ -6,7 +6,7 @@
 // can be asked to state the recorded cause in writing.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decide, missingEvidence, refundTimelineText, type Facts } from "../server/src/rules.js";
+import { claimLetter, decide, missingEvidence, refundTimelineText, rightsReport, statedReasonText, type Facts } from "../server/src/rules.js";
 // Minimal expect shim so the Phase 1 rules tests run under node --test.
 function expect(actual: any) {
   return {
@@ -15,6 +15,7 @@ function expect(actual: any) {
     toContain: (e: any) => assert.ok(String(actual).includes(e), `expected ${JSON.stringify(actual)} to contain ${JSON.stringify(e)}`),
     toMatch: (e: any) => assert.match(String(actual), e),
     toBeUndefined: () => assert.equal(actual, undefined),
+    toBeNull: () => assert.equal(actual, null),
     toBeDefined: () => assert.notEqual(actual, undefined),
     toBeGreaterThan: (e: number) => assert.ok(actual > e),
     toBeGreaterThanOrEqual: (e: number) => assert.ok(actual >= e),
@@ -26,6 +27,7 @@ function expect(actual: any) {
     },
   };
 }
+
 
 const base: Facts = {
   airline: "IndiGo",
@@ -174,5 +176,64 @@ describe("missing evidence", () => {
   test("complete facts flag nothing except case-specific gaps", () => {
     const missing = missingEvidence({ ...base, evidenceText: "sms text", pnr: "X7K2PQ" });
     expect(missing).toEqual([]);
+  });
+});
+
+describe("never assume fog + needs-a-human outcome (round 3)", () => {
+  const unknownCause: Facts = { ...base, reasonCategory: "unknown", reasonText: "" };
+  test("unknown cause: compensation is uncertain, never entitled, never fog-worded", () => {
+    const v = decide(unknownCause);
+    expect(v.extraordinary).toBe(false);
+    expect(v.headline.toLowerCase()).not.toContain("fog");
+    const comp = v.items.find((i) => i.title.includes("Cause not confirmed"));
+    expect(comp?.status).toBe("uncertain");
+    expect(comp?.detail).toContain("3.3.2");
+    expect(comp?.detail).toContain("3.3.4");
+    // The refund/alternate choice survives either way.
+    expect(item(unknownCause, "Full refund")?.status).toBe("entitled");
+  });
+  test("unknown cause flags a human review and shows the stated reason as not stated", () => {
+    const v = decide(unknownCause);
+    expect(v.humanReview).toContain("not confirmed");
+    expect(v.statedReason).toBe("Not stated by the airline");
+  });
+  test("stated reason prefers the airline's own words", () => {
+    expect(statedReasonText(base)).toBe("low visibility / fog");
+    expect(decide(base).statedReason).toBe("low visibility / fog");
+    expect(statedReasonText({ ...base, reasonText: "", reasonCategory: "technical" })).toContain("Technical");
+  });
+  test("delay with unknown cause: meals are uncertain, not entitled", () => {
+    const f: Facts = { ...base, disruptionType: "delayed", reasonCategory: "unknown", reasonText: "", delayHours: 3 };
+    expect(item(f, "Free meals")?.status).toBe("uncertain");
+  });
+  test("denied boarding and agent bookings always need a human look", () => {
+    const db: Facts = { ...base, disruptionType: "denied_boarding", reasonCategory: "overbooking" };
+    expect(decide(db).humanReview).toContain("Denied boarding");
+    expect(decide({ ...base, bookingChannel: "agent_portal" }).humanReview).toContain("agent or portal");
+    expect(decide(base).humanReview).toBeNull();
+  });
+  test("long-haul length flights flag a human look", () => {
+    expect(decide({ ...base, blockTimeHours: 7.5 }).humanReview).toContain("long-haul");
+  });
+});
+
+describe("disclaimer + shareable report (round 3)", () => {
+  test("every verdict carries the disclaimer", () => {
+    expect(decide(base).disclaimer).toContain("not a law firm");
+    expect(decide(base).disclaimer).toContain("official CAR text prevails");
+  });
+  test("claim letter ends with the FogRescue disclaimer footer", () => {
+    const letter = claimLetter(base, decide(base), { passengerName: "Asha Rao", pnr: "X7K2PQ", contactEmail: "", evidenceText: "" });
+    expect(letter).toContain("not a law firm");
+    expect(letter).toContain("rules checked");
+  });
+  test("shareable report has rights + clauses + disclaimer and can never contain a PNR", () => {
+    const report = rightsReport(base, decide(base));
+    expect(report).toContain("My DGCA passenger rights");
+    expect(report).toContain("low visibility / fog");
+    expect(report).toContain("para");
+    expect(report).toContain("not a law firm");
+    expect(report).not.toContain("X7K2PQ");
+    expect(report.toLowerCase()).not.toContain("pnr");
   });
 });

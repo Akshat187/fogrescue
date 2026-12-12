@@ -94,7 +94,7 @@ function applyMigrations(sqlite: DatabaseSync): void {
   // table but no standalone migration ledger. Pre-mark ONLY the migrations
   // whose schema is verifiably already present (0001/0002 always, since
   // replaying 0002 would try to recreate `cases`), then fall through so
-  // any later migration — Phase 1 0003, Phase 2 0004 — still applies.
+  // any later migration — Phase 1 0003, Phase 2 0004, round-3 0005 — still applies.
   // Pre-marked names must also enter `applied`, or the loop below would
   // replay them (the Phase 1 reconciliation bug).
   const hasCases = Boolean(
@@ -120,6 +120,13 @@ function applyMigrations(sqlite: DatabaseSync): void {
       tables.has("challenges")
     )
       alreadyPresent.add("0004_phase2_accounts_encryption_retention.sql");
+    const aiCallColumns = tables.has("ai_calls")
+      ? new Set(
+          (sqlite.prepare("PRAGMA table_info(ai_calls)").all() as Array<{ name: string }>).map((row) => row.name),
+        )
+      : new Set<string>();
+    if (columns.has("access_token_hash") && aiCallColumns.has("client_id") && tables.has("access_attempts"))
+      alreadyPresent.add("0005_hashed_tokens_per_device_ai_limits_attempt_lockout.sql");
     const insert = sqlite.prepare("INSERT OR IGNORE INTO _fogrescue_migrations (name, applied_at) VALUES (?, ?)");
     for (const file of files) {
       if (!alreadyPresent.has(file)) continue;

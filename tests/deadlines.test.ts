@@ -1,7 +1,6 @@
-// Deadline-engine tests (Phase 2). Run with: npm test
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { addWorkingDays, caseReminders, purgeDateFor, refundDueDate } from "../server/src/deadlines.js";
+import { addWorkingDays, caseReminders, istDateKey, istDaysBetween, purgeDateFor, refundDueDate } from "../server/src/deadlines.js";
 // Minimal expect shim so the artifact deadlines tests run under node --test.
 function expect(actual: any) {
   return {
@@ -10,6 +9,7 @@ function expect(actual: any) {
     toBeNull: () => assert.equal(actual, null),
   };
 }
+
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 
@@ -42,6 +42,40 @@ describe("purgeDateFor", () => {
   });
   test("open case never purges", () => {
     expect(purgeDateFor({ status: "waiting", updatedAt: d("2026-12-01") })).toBeNull();
+  });
+});
+
+describe("IST day math (host runs on UTC — results must not drift)", () => {
+  test("an instant at 19:30 UTC is already the next day in India", () => {
+    // 2026-12-01T19:30:00Z = 2026-12-02 01:00 IST.
+    expect(istDateKey(new Date("2026-12-01T19:30:00Z"))).toBe("2026-12-02");
+    expect(istDateKey(new Date("2026-12-01T10:00:00Z"))).toBe("2026-12-01");
+    expect(istDateKey(new Date("2026-12-01T18:29:00Z"))).toBe("2026-12-01");
+    expect(istDateKey(new Date("2026-12-01T18:30:00Z"))).toBe("2026-12-02");
+  });
+  test("day counts use IST dates, not UTC midnights", () => {
+    // Sent 2026-12-01 20:00 UTC = 2 Dec 01:30 IST; checked 2026-12-08 20:00
+    // UTC = 9 Dec IST. That is 7 IST days (follow-up due), even though a
+    // UTC-midnight floor calculation would say only 6 full days.
+    expect(istDaysBetween(new Date("2026-12-01T20:00:00Z"), new Date("2026-12-08T20:00:00Z"))).toBe(7);
+  });
+  test("follow-up nudge fires on the 7th IST day for a late-night claim", () => {
+    const r = caseReminders(
+      { status: "waiting", sentAt: new Date("2026-12-01T20:00:00Z"), bookingChannel: "airline_direct", paymentMethod: "credit_card", updatedAt: new Date("2026-12-01T20:00:00Z") },
+      new Date("2026-12-08T20:00:00Z"),
+    );
+    expect(r.some((x) => x.kind === "follow_up")).toBe(true);
+  });
+  test("refund due date is reported as its IST date", () => {
+    // Sent 2026-12-01 20:00 UTC; card refund +7d lands 2026-12-08 20:00 UTC
+    // = 9 Dec in India, so dueAt must read 2026-12-09, not 2026-12-08.
+    const r = caseReminders(
+      { status: "sent", sentAt: new Date("2026-12-01T20:00:00Z"), bookingChannel: "airline_direct", paymentMethod: "credit_card", updatedAt: new Date("2026-12-01T20:00:00Z") },
+      new Date("2026-12-03T00:00:00Z"),
+    );
+    expect(r[0]?.kind).toBe("refund_due");
+    expect(r[0]?.dueAt).toBe("2026-12-09");
+    expect(r[0]?.overdue).toBe(false);
   });
 });
 

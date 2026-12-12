@@ -6,15 +6,23 @@ Paste an airline cancellation or delay SMS and FogRescue extracts the flight
 details, checks the official DGCA passenger-rights rules (CAR Section 3,
 Series M, Part IV) clause by clause, and tells you exactly what you are
 entitled to — alternate flight or full refund, meals, hotel, and refund
-deadlines. Fog is an extraordinary circumstance, so there is no cash
-compensation for fog cancellations; FogRescue states that honestly instead
-of promising money that is not owed.
+deadlines. Fog is an extraordinary circumstance, so cash compensation is not payable
+when fog is the proven cause; FogRescue states that honestly instead of
+promising money that is not owed, never assumes fog when the airline has
+not said so, and flags cases that need a human look. It is live at
+<https://fogrescue-production.up.railway.app>.
 
 Features:
 
 - Evidence extraction from cancellation/delay messages
-- Clause-cited DGCA entitlement verdict with uncertainty shown
-- Saved cases with claim-letter drafts and refund-deadline tracking
+- Clause-cited DGCA entitlement verdict with uncertainty shown, the
+  airline's stated reason, a needs-a-human outcome where the table cannot
+  decide, and a disclaimer on every result, letter, pack, and report
+- Saved cases with claim-letter drafts, a 7-step progress tracker with
+  next action + next deadline date, and refund-deadline tracking
+  (all day math in IST, never server timezone)
+- WhatsApp share / copyable rights report built from flight facts only —
+  it structurally cannot contain your PNR, name, or contact details
 - Deadline reminders (CAR Part II refund due dates, follow-up and
   AirSewa escalation nudges) on the Cases page
 - Airline-reply gap check with follow-up drafts
@@ -22,8 +30,11 @@ Features:
 - DGCA rights guide and FAQ
 - PNR encrypted at rest (AES-256-GCM, key from the environment),
   masked in every view
-- AI abuse guards: hourly caps, a daily kill switch, and a one-time
+- AI abuse guards: per-device hourly cap (12/hr, deliberately not
+  IP-based), per-feature hourly caps, a daily kill switch, and a one-time
   human-check challenge gate under burst load
+- Case access keys stored only as SHA-256 hashes; 10 wrong attempts lock
+  a case's key access for an hour; keys travel in request bodies, never URLs
 - Finished cases auto-delete after 180 days (`npm run purge`)
 - Owner-only site health: case counts, AI usage vs caps, and
   privacy-safe event counts (kind + timestamp only)
@@ -94,7 +105,7 @@ fallbacks for message extraction and airline-reply analysis. Entitlements are
 always decided by the deterministic DGCA rules table, never by a model.
 
 The SQLite migrations in `drizzle/` are applied automatically on server
-startup (including Phase 2 migration `0004` on existing databases). Back
+startup (including migration `0005` on existing databases). Back
 up the database file before upgrading a deployment with saved cases.
 
 Run the retention sweeper daily in production (deletes resolved/closed
@@ -110,14 +121,15 @@ npm run purge
 
 There are **no user accounts** and no fake login: passengers are guests
 whose cases are locked to their browser by an unguessable per-case
-access token. The site operator can unlock **owner mode** with
+access token (only its SHA-256 hash is stored server-side; a lost guest
+key cannot be recovered or re-issued, by design). The site operator can unlock **owner mode** with
 `FOGRESCUE_ADMIN_TOKEN` (pasted on the Cases page, kept in
 `sessionStorage`) for the site-health view, the sweeper action, and
 cases bound to the `FOGRESCUE_OWNER_ID` identity; the admin token alone
 does not open guest cases. Real multi-user accounts are a documented
 auth slot (session verification in `server/src/index.ts` populating the
 action context) — see [DEPLOY.md](DEPLOY.md) for the full production
-runbook: Lightsail sizing, Caddy/Cloudflare, PNR-key handling,
-Turnstile swap point, backups, purge scheduling, and the launch
-checklist. Use persistent storage for `FOGRESCUE_DB_PATH`, and put the
+runbook: the live Railway deployment and its backup routine, the
+Lightsail scale-up option, PNR-key handling, Turnstile swap point,
+purge scheduling, and the launch checklist. Use persistent storage for `FOGRESCUE_DB_PATH`, and put the
 deployment behind HTTPS (and Turnstile) before sharing a public link.
