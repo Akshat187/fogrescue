@@ -119,16 +119,15 @@ npm run purge
 
 ## Access model and deployment
 
-There are **no user accounts** and no fake login: passengers are guests
-whose cases are locked to their browser by an unguessable per-case
-access token (only its SHA-256 hash is stored server-side; a lost guest
-key cannot be recovered or re-issued, by design). The site operator can unlock **owner mode** with
+Real accounts exist (see Accounts below): register/login to save cases.
+Guests may check rights without an account; legacy guest cases are locked
+to their browser by an unguessable per-case access token (only its
+SHA-256 hash is stored server-side; a lost guest key cannot be recovered
+or re-issued, by design). The site operator can unlock **owner mode** with
 `FOGRESCUE_ADMIN_TOKEN` (pasted on the Cases page, kept in
 `sessionStorage`) for the site-health view, the sweeper action, and
 cases bound to the `FOGRESCUE_OWNER_ID` identity; the admin token alone
-does not open guest cases. Real multi-user accounts are a documented
-auth slot (session verification in `server/src/index.ts` populating the
-action context) — see [DEPLOY.md](DEPLOY.md) for the full production
+does not open guest cases. See [DEPLOY.md](DEPLOY.md) for the full production
 runbook: the live Railway deployment and its backup routine, the
 Lightsail scale-up option, PNR-key handling, Turnstile swap point,
 purge scheduling, and the launch checklist. Use persistent storage for `FOGRESCUE_DB_PATH`, and put the

@@ -100,9 +100,12 @@ deployment environment. See `.env.example` for the full list.
 - Legacy rows with a plaintext `pnr` (pre-Phase-2) still read through
   the same helper; they are not migrated automatically.
 
-### Access model — no fake login
+### Access model — accounts + guest checker
 
-Standalone FogRescue has **no user accounts**. Passengers are guests:
+Standalone FogRescue has real user accounts (register/login, scrypt
+password hashes, HttpOnly session cookies; saving a case requires login
+and cases are owned by the user). Guests may check rights without an
+account; legacy guest cases:
 each case carries an unguessable access token kept in their browser,
 and every case action requires it. The single exception is the site
 operator: presenting `FOGRESCUE_ADMIN_TOKEN` (pasted on the Cases
@@ -114,12 +117,11 @@ created or first opened in owner mode). The admin token alone does
 **not** open guest cases; only owner-bound cases or cases whose access
 token is presented.
 
-**Auth slot for real accounts:** verify a session (magic-link email /
-OIDC) in `server/src/index.ts` and populate `ctx.ownerId` /
-`ctx.isAdmin` from it (`createActionContext` in `server/src/runtime.ts`
-is the funnel). Every ownership check already goes through that
-context, so no action logic changes. Do not ship a home-grown password
-database.
+**Accounts:** session verification lives in `server/src/index.ts` /
+`server/src/auth.ts`, populating the action context
+(`createActionContext` in `server/src/runtime.ts`). Passwords are
+scrypt-hashed; reset tokens are single-use and hashed at rest.
+Production reset-email delivery still needs a mail provider.
 
 ## What is already built in the app (do not rebuild)
 

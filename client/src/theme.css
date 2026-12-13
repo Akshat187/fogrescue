@@ -122,7 +122,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 /* Boarding-pass perforation */
 .boarding-pass{position:relative}
 .boarding-pass::before{content:"";position:absolute;left:14px;right:14px;top:0;height:2px;background-image:linear-gradient(90deg,rgb(11 18 32/.28) 55%,transparent 45%);background-size:12px 2px;background-repeat:repeat-x;opacity:.7}
-.boarding-pass::after{content:"✈  FOGRESCUE · BOARDING PASS FOR YOUR RIGHTS";position:absolute;top:-26px;right:6px;font:700 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.18em;color:rgb(255 255 255/.75)}
+.boarding-pass::after{content:"✈  FOGRESCUE · BOARDING PASS FOR YOUR RIGHTS";position:absolute;top:-26px;right:6px;font:700 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.18em;color:rgb(11 18 32/.65)}
 /* Mono flight-code feel for pills/labels */
 [class*="tracking-wide"][class*="uppercase"],[class*="tracking-widest"]{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 /* Inputs */
@@ -138,6 +138,10 @@ ol[aria-label="Claim progress steps"]{row-gap:1.25rem}
 [aria-label^="Skeptic mode"]{border:1px dashed rgb(242 168 29/.55)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-/* Premium light dashboard */
-:root{--bg:#f4f6fa;--surface:#ffffff;--surface-2:#eef2f8;--border:#dde5ef}
+/* Premium light dashboard — force light tokens in BOTH OS modes.
+   Bug fixed 13 Dec 2026: light bg override left dark-mode near-white
+   --text (#eef3f8) on light surfaces, making headings/logo/back
+   arrows/verdict invisible for dark-OS users. */
+:root{color-scheme:light;--bg:#f4f6fa;--surface:#ffffff;--surface-2:#eef2f8;--text:#0b1220;--dim:#43566e;--border:#cbd8e6;--accent:#9a6508;--accent-strong:#f2a81d;--on-accent:#1a1205;--ink:#0b1220;--good:#146c43;--good-bg:#e2f3e9;--bad:#a93226;--bad-bg:#fae7e4;--warn:#7d5606;--warn-bg:#fbf0d3}
+body{color:var(--text)}
 @media(max-width:640px){main{padding-bottom:5.5rem}}

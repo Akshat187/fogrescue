@@ -95,8 +95,8 @@ type CaseSummary = ApiResponse<typeof api, "listCases">["cases"][number];
 type View = "home" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "login" | "register" | "forgot" | "reset" | "account";
 type AuthUser={id:number;email:string;name:string};
 async function authCall(path:string,body?:unknown){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error??"Request failed.");return j;}
-function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
-function AuthPage({mode,go,onDone}:{mode:"login"|"register"|"forgot"|"reset";go:(v:View)=>void;onDone:()=>void}){const[name,setName]=useState("");const[email,setEmail]=useState("");const[pw,setPw]=useState("");const[token,setToken]=useState(()=>new URLSearchParams(location.search).get("token")??"");const[msg,setMsg]=useState("");const[err,setErr]=useState("");const[busy,setBusy]=useState(false);const title={login:"Welcome back",register:"Create your account",forgot:"Forgot password",reset:"Reset password"}[mode];const submit=async()=>{setBusy(true);setErr("");try{if(mode==="forgot"){const r=await authCall("/auth/forgot",{email});setMsg(r.message+(r.devResetToken?` Dev reset token: ${r.devResetToken}`:""));}else if(mode==="reset"){await authCall("/auth/reset",{token,password:pw});setMsg("Password updated. Please log in.");}else{await authCall(mode==="register"?"/auth/register":"/auth/login",{name,email,password:pw});onDone();}}catch(e){setErr(e instanceof Error?e.message:"Failed.");}finally{setBusy(false);}};return <main className="mx-auto max-w-md px-4 py-10"><div className="rounded-[28px] border border-[var(--border)] bg-white p-6 shadow-xl sm:p-8"><p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">FogRescue account</p><h1 className="font-display mt-2 text-3xl font-semibold">{title}</h1><p className="mt-2 text-sm text-[var(--dim)]">Checking rights is free for everyone. Log in to save and track your cases on any device.</p><div className="mt-6 grid gap-4">{mode==="register"?<Field label="Your name"><input aria-label="Your name" className={inputCls} value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></Field>:null}{mode!=="reset"?<Field label="Email"><input aria-label="Email" type="email" className={inputCls} value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email"/></Field>:<Field label="Reset token"><input aria-label="Reset token" className={inputCls} value={token} onChange={e=>setToken(e.target.value)}/></Field>}{mode!=="forgot"?<Field label="Password"><input aria-label="Password" type="password" className={inputCls} value={pw} onChange={e=>setPw(e.target.value)} autoComplete={mode==="register"?"new-password":"current-password"}/></Field>:null}{err?<p role="alert" className="rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{err}</p>:null}{msg?<p className="rounded-xl bg-[var(--good-bg)] px-3 py-2 text-sm font-semibold text-[var(--good)] break-all">{msg}</p>:null}<button type="button" disabled={busy} onClick={submit} className={btnPrimary}>{busy?"Please wait…":title}</button><div className="flex flex-wrap gap-4 text-sm font-semibold">{mode!=="login"?<button onClick={()=>go("login")} className="text-[var(--accent)]">Log in</button>:null}{mode!=="register"?<button onClick={()=>go("register")} className="text-[var(--accent)]">Create account</button>:null}{mode!=="forgot"?<button onClick={()=>go("forgot")} className="text-[var(--accent)]">Forgot password?</button>:null}</div></div></div></main>;}
+function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-[#0b1220] shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
+function AuthPage({mode,go,onDone}:{mode:"login"|"register"|"forgot"|"reset";go:(v:View)=>void;onDone:()=>void}){const[name,setName]=useState("");const[email,setEmail]=useState("");const[pw,setPw]=useState("");const[token,setToken]=useState(()=>new URLSearchParams(location.search).get("token")??"");const[msg,setMsg]=useState("");const[err,setErr]=useState("");const[busy,setBusy]=useState(false);const title={login:"Welcome back",register:"Create your account",forgot:"Forgot password",reset:"Reset password"}[mode];const submit=async()=>{setBusy(true);setErr("");try{if(mode==="forgot"){const r=await authCall("/auth/forgot",{email});setMsg(r.message+(r.devResetToken?` Dev reset token: ${r.devResetToken}`:""));}else if(mode==="reset"){await authCall("/auth/reset",{token,password:pw});setMsg("Password updated. Please log in.");}else{await authCall(mode==="register"?"/auth/register":"/auth/login",{name,email,password:pw});onDone();}}catch(e){setErr(e instanceof Error?e.message:"Failed.");}finally{setBusy(false);}};return <main className="mx-auto max-w-md px-4 py-10"><div className="rounded-[28px] border border-[var(--border)] bg-white p-6 shadow-xl sm:p-8"><p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">FogRescue account</p><h1 className="font-display mt-2 text-3xl font-semibold">{title}</h1><p className="mt-2 text-sm text-[var(--dim)]">Checking rights is free for everyone. Log in to save and track your cases on any device.</p><div className="mt-6 grid gap-4">{mode==="register"?<Field label="Your name"><input aria-label="Your name" className={inputCls} value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></Field>:null}{mode!=="reset"?<Field label="Email"><input aria-label="Email" type="email" className={inputCls} value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email"/></Field>:<Field label="Reset token"><input aria-label="Reset token" className={inputCls} value={token} onChange={e=>setToken(e.target.value)}/></Field>}{mode!=="forgot"?<Field label="Password"><input aria-label="Password" type="password" className={inputCls} value={pw} onChange={e=>setPw(e.target.value)} autoComplete={mode==="register"?"new-password":"current-password"}/></Field>:null}{err?<p role="alert" className="rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{err}</p>:null}{msg?<p className="rounded-xl bg-[var(--good-bg)] px-3 py-2 text-sm font-semibold text-[var(--good)] break-all">{msg}</p>:null}<button type="button" disabled={busy} onClick={submit} className={btnPrimary}>{busy?"Please wait…":mode==="login"?"Log in":mode==="register"?"Create account":mode==="forgot"?"Send reset link":"Reset password"}</button><div className="flex flex-wrap gap-4 text-sm font-semibold">{mode!=="login"?<button onClick={()=>go("login")} className="text-[var(--accent)]">Log in</button>:null}{mode!=="register"?<button onClick={()=>go("register")} className="text-[var(--accent)]">Create account</button>:null}{mode!=="forgot"?<button onClick={()=>go("forgot")} className="text-[var(--accent)]">Forgot password?</button>:null}</div></div></div></main>;}
 function AccountPage({user,go,onLogout}:{user:AuthUser|null;go:(v:View)=>void;onLogout:()=>void}){const cases=useQuery({queryKey:["cases"],queryFn:()=>api.listCases({accessTokens:Object.values(loadCaseTokens())})});const reminders=useQuery({queryKey:["reminders"],queryFn:()=>api.getReminders({accessTokens:Object.values(loadCaseTokens())})});if(!user)return <main className="mx-auto max-w-md px-4 py-16 text-center"><h1 className="font-display text-3xl font-semibold">Log in to see your dashboard</h1><button onClick={()=>go("login")} className={cx(btnPrimary,"mt-6")}>Log in</button></main>;const next=reminders.data?.reminders?.[0];return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6"><h1 className="font-display text-3xl font-semibold sm:text-4xl">Namaste, {user.name||user.email}</h1><p className="mt-1 text-[var(--dim)]">{user.email}</p><div className="mt-6 grid gap-4 sm:grid-cols-3"><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Next action</p><p className="mt-2 font-bold">{next?next.title:"No urgent deadline"}</p><p className="mt-1 text-sm text-[var(--dim)]">{next?next.message:"Start a rights check when a flight is disrupted."}</p></section><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">My cases</p><p className="font-display mt-2 text-4xl font-semibold">{cases.isLoading?"…":cases.data?.cases.length??0}</p><button onClick={()=>go("cases")} className="mt-2 font-semibold text-[var(--accent)]">Open cases →</button></section><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Account</p><button onClick={onLogout} className={cx(btnGhost,"mt-3")}><LogOut className="h-4 w-4"/> Log out</button></section></div>{cases.error?<p role="alert" className="mt-4 font-semibold text-[var(--bad)]">Could not load cases. Please refresh.</p>:null}</main>;}
 
 
@@ -503,13 +503,13 @@ function ShareReport({ facts }: { facts: Facts }) {
 }
 
 export function App() {
-  // Standalone has no user accounts: this only reports guest vs owner
-  // mode (admin token). See the account panel on the Cases page.
+  // Account state: logged-in user, guest, or owner mode (admin token).
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
   const ownerMode = !!account.data?.ownerMode;
   const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["check","cases","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
   const [view, setView] = useState<View>(() => pathView());
-  useEffect(()=>{const onPop=()=>setView(pathView());window.addEventListener("popstate",onPop);return ()=>window.removeEventListener("popstate",onPop);},[]);
+  const [navDepth, setNavDepth] = useState(0);
+  useEffect(()=>{const onPop=()=>{setView(pathView());setNavDepth(d=>Math.max(0,d-1));};window.addEventListener("popstate",onPop);return ()=>window.removeEventListener("popstate",onPop);},[]);
   const [facts, setFacts] = useState<Facts>(EMPTY_FACTS);
   const [evidence, setEvidence] = useState("");
   const [pnr, setPnr] = useState("");
@@ -537,12 +537,13 @@ export function App() {
   }, []);
 
   const go = (v: View) => {
+    setNavDepth(d=>d+1);
     setView(v);
     const path = v === "home" ? "/" : v === "case" ? "/cases" : `/${v}`;
     if (location.pathname !== path) window.history.pushState(null, "", path);
     window.scrollTo({ top: 0 });
   };
-  const back = () => { if (history.length > 1) history.back(); else go("home"); };
+  const back = () => { if (navDepth > 0) history.back(); else go("home"); };
   const openCase = (id: number) => {
     setSelectedCase(id);
     go("case");
@@ -599,6 +600,7 @@ export function App() {
           </a>
         </nav>
       </header>
+      {view !== "home" ? <BackBar label={view} onBack={back} /> : null}
 
       {view === "home" ? (
         <Home
@@ -630,7 +632,6 @@ export function App() {
           onSaved={openCase}
         />
       ) : null}
-      {view !== "home" ? <BackBar label={view} onBack={back} /> : null}
       {view === "login" || view === "register" || view === "forgot" || view === "reset" ? <AuthPage mode={view} go={go} onDone={() => { void account.refetch(); void casesQuery.refetch(); go("account"); }} /> : null}
       {view === "account" ? <AccountPage user={account.data?.user ?? null} go={go} onLogout={async () => { await authCall("/auth/logout", {}); await account.refetch(); go("home"); }} /> : null}
       {view === "cases" ? <CasesList onOpen={openCase} onCheck={() => go("check")} /> : null}
@@ -1434,7 +1435,7 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
         {!account.data?.ownerMode ? (
           <>
             <p className="w-full text-[var(--dim)]">
-              How access works here: this standalone FogRescue has no user accounts or passwords. Your cases stay locked to this
+              How access works here: log in to save cases to your account on any device. Guest cases stay locked to this
               browser with a private access key. The site owner can unlock owner mode with the deployment admin token to see site
               health and open cases bound to the owner identity — passengers never need it.
             </p>
@@ -2171,7 +2172,7 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
         ],
         [
           "How your cases are protected",
-          "This standalone FogRescue has no user accounts. Every saved case carries a long, unguessable private access key that stays in your browser; the server stores only a one-way hash of that key, so even a leaked copy of the database cannot open your cases. Case actions require the key — it is never part of a web address — and after 10 wrong key attempts a case locks its key access for an hour. Because the key lives in your browser, anyone using this same browser can open your cases — use the delete option on a shared device. The site owner, using the deployment admin token, can additionally open cases bound to the owner identity (their own cases); the admin token alone does not open guest cases.",
+          "FogRescue accounts: log in to save cases to your account. Every saved case also carries a long, unguessable private access key that stays in your browser; the server stores only a one-way hash of that key, so even a leaked copy of the database cannot open your cases. Case actions require the key — it is never part of a web address — and after 10 wrong key attempts a case locks its key access for an hour. Because the key lives in your browser, anyone using this same browser can open your cases — use the delete option on a shared device. The site owner, using the deployment admin token, can additionally open cases bound to the owner identity (their own cases); the admin token alone does not open guest cases.",
         ],
         [
           "If you lose your access key",
