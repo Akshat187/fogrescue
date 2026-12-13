@@ -108,6 +108,8 @@ export function exportMyData(sqlite: DatabaseSync, user: SessionUser) {
     profile: { id: profile.id, email: profile.email, name: profile.name, createdAt: iso(profile.created_at) },
     cases,
     notifications,
+    familyWatches: (() => { try { return (sqlite.prepare("SELECT airline,flight_number,origin,destination,flight_date,status,delay_hours,eta_text,share_expires_at,revoked_at,created_at,updated_at FROM family_watches WHERE owner_id=? ORDER BY id ASC").all(ownerId) as any[])
+      .map((w)=>({ airline:w.airline, flightNumber:w.flight_number, origin:w.origin, destination:w.destination, flightDate:w.flight_date, status:w.status, delayHours:w.delay_hours, etaText:scrubAll(String(w.eta_text??"")), expiresAt:iso(w.share_expires_at), revoked:w.revoked_at!=null, createdAt:iso(w.created_at), updatedAt:iso(w.updated_at) })); } catch { return []; } })(),
     preferences: (() => { const pr = sqlite.prepare("SELECT language,deadline_reminders,case_updates,weather_alerts,copilot_enabled,updated_at FROM user_preferences WHERE owner_id=?").get(ownerId) as any;
       return pr ? { language: pr.language, deadlineReminders: pr.deadline_reminders === 1, caseUpdates: pr.case_updates === 1,
         weatherAlerts: pr.weather_alerts === 1, copilotEnabled: pr.copilot_enabled === 1, updatedAt: iso(pr.updated_at) } : null; })(),
@@ -147,6 +149,7 @@ export function deleteMyAccount(
     }
     sqlite.prepare("DELETE FROM notifications WHERE owner_id=?").run(ownerId);
     sqlite.prepare("DELETE FROM user_preferences WHERE owner_id=?").run(ownerId);
+    try { sqlite.prepare("DELETE FROM family_watches WHERE owner_id=?").run(ownerId); } catch { /* pre-0013 db */ }
     sqlite.prepare("DELETE FROM cases WHERE owner_id=?").run(ownerId);
     sqlite.prepare("DELETE FROM sessions WHERE user_id=?").run(user.id);
     sqlite.prepare("DELETE FROM password_resets WHERE user_id=?").run(user.id);

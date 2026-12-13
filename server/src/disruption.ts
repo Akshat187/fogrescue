@@ -142,3 +142,34 @@ export function familyEtaMessage(input: FamilyEtaInput): { message: string; etaA
 export function whatsappShareUrl(message: string): string {
   return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }
+
+export type WatchStatus = "unknown" | "on_time" | "delayed" | "cancelled" | "denied_boarding";
+export type WhatToDo = { headline: string; stranded: "unknown"|"no"|"maybe"|"yes"; silent: boolean;
+  steps: { kind: "wait"|"rebook"|"hotel"|"refund"; title: string; detail: string; state: "now"|"ask"|"later"|"not_now" }[] };
+/** Deterministic what-to-do-now card. Status is passenger/airline-reported
+ * unless a provider supplied it; unknown stays unknown, never guessed. */
+export function whatToDoNow(input:{status:WatchStatus; delayHours?:number|null; origin?:string}): WhatToDo {
+  const d = input.delayHours ?? null;
+  if (input.status==="on_time") return { headline:"No disruption reported — no action needed.", stranded:"no", silent:true, steps:[
+    {kind:"wait",title:"Wait as planned",detail:"Keep checking the airline app; FogRescue stays silent unless a disruption is reported.",state:"not_now"},
+    {kind:"rebook",title:"Rebook",detail:"Not needed while the flight is reported on time.",state:"not_now"},
+    {kind:"hotel",title:"Hotel",detail:"Not needed.",state:"not_now"},
+    {kind:"refund",title:"Refund",detail:"Not applicable.",state:"not_now"}]};
+  if (input.status==="unknown") return { headline:"We cannot tell yet — no verified status.", stranded:"unknown", silent:true, steps:[
+    {kind:"wait",title:"Check the airline first",detail:"Open the airline app / airport board for the latest status. Fog or low visibility alone does not prove this flight is disrupted.",state:"now"},
+    {kind:"rebook",title:"Rebook window",detail:"Do not pay for a new ticket until the airline confirms delay/cancellation and your free alternate/refund rights.",state:"later"},
+    {kind:"hotel",title:"Hotel near airport",detail:"Only if the airline confirms an overnight disruption — ask the airline desk first and keep receipts.",state:"later"},
+    {kind:"refund",title:"Refund path",detail:"Available only if the flight is cancelled or qualifies under DGCA delay rules; check rights after confirmation.",state:"later"}]};
+  if (input.status==="cancelled" || input.status==="denied_boarding") return { headline: input.status==="cancelled" ? "Flight cancelled — act at the airline desk now." : "Denied boarding — act at the airline desk now.", stranded:"yes", silent:false, steps:[
+    {kind:"wait",title:"Do not just wait",detail:"Go to the airline desk / manage-booking now and get the alternate or refund choice in writing (SMS/email).",state:"now"},
+    {kind:"rebook",title:"Rebook window: now",detail:"Ask for the next sensible alternate flight free of charge, or a full refund — your choice under DGCA rules for cancellations.",state:"now"},
+    {kind:"hotel",title:"Hotel + meals: ask now",detail:"If the next flight is tomorrow/overnight, ask the airline for hotel, transfers and meals; keep every receipt if refused.",state:"ask"},
+    {kind:"refund",title:"Refund path",detail:"If you choose refund instead of alternate, note the deadline (card 7 days, cash immediate, agent/portal 14 working days) and save proof.",state:"now"}]};
+  // delayed
+  const long = d!=null && d>=6, mid = d!=null && d>=2;
+  return { headline: long ? "Long delay (6+ hours) — alternate or refund choice may apply." : mid ? "Delayed — wait, but claim meals and watch the rebook window." : "Delayed — wait for the airline's revised time.", stranded: long?"maybe":"maybe", silent:false, steps:[
+    {kind:"wait",title:"Wait near the gate / desk",detail:"Stay where announcements reach you; re-check the revised departure every 30 minutes. Share this family link instead of repeated calls.",state:"now"},
+    {kind:"rebook",title: long?"Rebook window: ask now":"Rebook window: watch",detail: long?"Domestic delay over 6 hours: airline must offer an alternate within 6 hours or full refund (DGCA 3.4.2) — ask at the desk.":"Free alternate/refund generally starts at 6+ hours domestic delay; before that, check manage-booking options without paying extra.",state: long?"now":"later"},
+    {kind:"hotel",title:"Hotel: ask if overnight",detail:"Hotel+transfers apply on very long/overnight delays (DGCA 3.4.3); in fog the duty can be softened, so ask firmly and keep receipts.",state:"ask"},
+    {kind:"refund",title:"Refund path",detail: long?"You may choose full refund instead of waiting — confirm in writing before leaving the airport.":"Refund is not automatic for a short delay; it opens if delay reaches 6+ hours or flight cancels.",state: long?"now":"later"}]};
+}

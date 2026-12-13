@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { AlertTriangle, CloudFog, Copy, ExternalLink, MessageCircle, Plane, Scale, Share2 } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { AlertTriangle, CloudFog, Copy, ExternalLink, HeartHandshake, MessageCircle, Plane, Scale, Share2, Users } from "lucide-react";
 import { api, type ApiResponse } from "./api";
 
 type Result = ApiResponse<typeof api, "winterDisruption">;
@@ -21,6 +21,17 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
   const [formError, setFormError] = useState("");
+  const [watchStatus, setWatchStatus] = useState<"unknown"|"on_time"|"delayed"|"cancelled">("unknown");
+  const [shareLink, setShareLink] = useState("");
+  const watches = useQuery({ queryKey: ["familyWatches"], queryFn: () => api.listFamilyWatches({}) });
+  const saveWatch = useMutation({
+    mutationFn: () => api.createFamilyWatch({ airline, flightNumber, origin: origin || "DEL", destination, flightDate, departureTime: "", status: watchStatus, delayHours: delayHours === "" ? null : Number(delayHours), etaText, reasonCategory }),
+    onSuccess: (r) => { setShareLink(`${location.origin}${r.sharePath}`); void watches.refetch(); },
+  });
+  const updateWatch = useMutation({
+    mutationFn: (a: { id: number; status?: "unknown"|"on_time"|"delayed"|"cancelled"; revoke?: boolean; remove?: boolean }) => api.updateFamilyWatch({ id: a.id, status: a.status, revoke: a.revoke ?? false, remove: a.remove ?? false }),
+    onSuccess: () => void watches.refetch(),
+  });
   const run = useMutation({
     mutationFn: () => api.winterDisruption({
       airline, flightNumber, origin, destination, flightDate, departureTime: "",
@@ -158,7 +169,81 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
             </section>
           </div>
         ) : null}
+
+        <section aria-label="Family watcher" className="tower-card mt-5 p-5 sm:p-6">
+          <h2 className="flex items-center gap-2 text-lg font-extrabold text-white"><Users className="h-5 w-5 text-amber-300" aria-hidden /> Fog travel day — family watcher</h2>
+          <p className="mt-1 max-w-3xl text-sm text-slate-300">Save this flight — Delhi both ways (from DEL or to DEL), any airport works and share one family link. Family sees the same reported status and a short “what to do now” card — no PNR, no name, no repeated calls. Silent unless a disruption is reported. Log in to save; the link expires in 7 days and you can revoke it.</p>
+          <div className="mt-4 flex flex-wrap items-end gap-3">
+            <label className={label}>Status right now
+              <select aria-label="Watch status" className={input} value={watchStatus} onChange={(e)=>setWatchStatus(e.target.value as typeof watchStatus)}>
+                <option value="unknown">Not confirmed yet</option><option value="on_time">On time</option><option value="delayed">Delayed</option><option value="cancelled">Cancelled</option>
+              </select></label>
+            <button type="button" disabled={saveWatch.isPending} onClick={()=>{
+                if (!airline.trim() || !flightNumber.trim() || !flightDate) { setFormError("Enter airline, flight number and date above first, then save for family."); return; }
+                setFormError(""); saveWatch.mutate();
+              }} className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-amber-400 px-5 py-3 font-extrabold text-[#1a1205] disabled:opacity-50">
+              <HeartHandshake className="h-4 w-4" aria-hidden /> {saveWatch.isPending ? "Saving…" : "Save flight + get family link"}
+            </button>
+          </div>
+          {saveWatch.error ? <p role="alert" className="mt-3 font-semibold text-red-300">Could not save — log in first, then try again. Nothing was shared.</p> : null}
+          {shareLink ? (
+            <div className="mt-4 rounded-2xl bg-white/5 p-4" aria-live="polite">
+              <p className="text-sm font-bold text-white">Family link (no PNR inside — anyone with this link can see flight status only):</p>
+              <p className="flight-data mt-1 break-all text-sm text-amber-200">{shareLink}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <a aria-label="Send family link on WhatsApp" href={`https://wa.me/?text=${encodeURIComponent(`Flight update link (no PNR): ${shareLink}`)}`} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-emerald-500 px-4 py-2.5 font-extrabold text-white"><MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp family</a>
+                <button type="button" onClick={async()=>{await navigator.clipboard.writeText(shareLink); setCopied(true);}} className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-slate-600 px-4 py-2.5 font-bold text-white"><Copy className="h-4 w-4" aria-hidden /> {copied ? "Copied" : "Copy link"}</button>
+              </div>
+            </div>
+          ) : null}
+          {watches.data?.watches.length ? (
+            <ul className="mt-4 grid gap-2">
+              {watches.data.watches.map((w)=>(
+                <li key={w.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-white/5 p-3 text-sm text-slate-200">
+                  <span className="flight-data font-bold text-white">{w.flightNumber}</span> {w.origin}→{w.destination || "?"} · {w.flightDate} · {w.status.replace("_"," ")}{w.revoked ? " · link revoked" : ""}
+                  {!w.revoked ? <>
+                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,status:"delayed"})} className="rounded-full border border-slate-600 px-3 py-1.5 font-bold text-white">Mark delayed</button>
+                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,status:"cancelled"})} className="rounded-full border border-slate-600 px-3 py-1.5 font-bold text-white">Mark cancelled</button>
+                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,revoke:true})} className="rounded-full border border-red-400/60 px-3 py-1.5 font-bold text-red-200">Revoke link</button>
+                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,remove:true})} className="rounded-full border border-red-400/60 px-3 py-1.5 font-bold text-red-200">Remove</button>
+                  </> : null}
+                </li>))}
+            </ul>
+          ) : <p className="mt-3 text-sm text-slate-400">No saved family watches yet (or you are not logged in).</p>}
+        </section>
       </section>
     </main>
+  );
+}
+
+export function FamilyPage() {
+  const token = (() => { const m = /[#&]t=([A-Za-z0-9]+)/.exec(location.hash); return m ? m[1]! : ""; })();
+  const q = useQuery({ queryKey: ["familyWatch", token], queryFn: () => api.getFamilyWatch({ shareToken: token }), enabled: token.length >= 20, refetchInterval: 60000 });
+  const r = q.data;
+  return (
+    <main className="tower-bg min-h-screen"><section className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+      <p className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-extrabold tracking-widest text-amber-300 uppercase"><Users className="h-4 w-4" aria-hidden /> Family flight watch</p>
+      {!token ? <p role="alert" className="mt-6 font-semibold text-red-200">This link is missing its private key. Ask the traveller to send the full family link again.</p>
+      : q.isPending ? <p className="mt-6 text-slate-300">Loading the latest reported status…</p>
+      : !r?.found || !r.watch || !r.whatToDo ? <p role="alert" className="mt-6 font-semibold text-red-200">{r?.liveStatusNote ?? "Link not found."}</p>
+      : (<>
+        <h1 className="font-display mt-4 text-4xl font-semibold text-white">Are we stranded? <span className="text-amber-300">{r.whatToDo.headline}</span></h1>
+        <section aria-label="Flight status" className="tower-card boarding-pass-dark mt-6 p-5 sm:p-6">
+          <p className="flight-data text-3xl font-extrabold text-white">{r.watch.flightNumber}</p>
+          <p className="mt-1 text-lg font-bold text-white">{r.watch.airline} · <span className="flight-data">{r.watch.origin} → {r.watch.destination || "?"}</span> · <span className="flight-data">{r.watch.flightDate}{r.watch.departureTime ? ` ${r.watch.departureTime}` : ""}</span></p>
+          <p className="mt-3 text-slate-200"><strong className="text-white">Status:</strong> {r.watch.statusLabel}{r.watch.delayHours != null ? ` · delay ${r.watch.delayHours}h` : ""}{r.watch.etaText ? ` · new arrival told: ${r.watch.etaText}` : " · new arrival not confirmed yet"}</p>
+          <p className="mt-1 text-sm text-slate-400">Last updated {new Date(r.watch.updatedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST · source: traveller/airline reported · link expires {new Date(r.watch.expiresAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</p>
+          {r.weather ? <p className="mt-3 rounded-2xl bg-white/5 p-3 text-sm text-slate-200"><strong className="text-white">{r.weather.city} ({r.weather.airport})</strong> {r.weather.fogRiskLabel} (not an official warning){r.weather.visibilityM!=null?<> · <span className="flight-data">visibility {r.weather.visibilityM} m</span></>:""} · {r.weather.condition} · {r.weather.source} · {r.weather.freshness}. Weather is context only.</p> : null}
+          <p className="mt-3 text-xs text-slate-400">{r.liveStatusNote} No PNR or personal details are on this page.</p>
+        </section>
+        <section aria-label="What to do now" className="tower-card mt-5 p-5 sm:p-6">
+          <h2 className="text-lg font-extrabold text-white">What to do now</h2>
+          <ul className="mt-3 grid gap-3">{r.whatToDo.steps.map((st)=>(
+            <li key={st.kind} className="rounded-2xl bg-white/5 p-4"><p className="font-extrabold text-white">{st.title} <span className="text-xs font-bold text-amber-300 uppercase">{st.state.replace("_"," ")}</span></p><p className="mt-1 text-sm text-slate-300">{st.detail}</p></li>))}
+          </ul>
+          <p className="mt-3 text-sm text-slate-400">This page refreshes every minute. FogRescue stays silent otherwise — no need to call every 10 minutes; check here first.</p>
+        </section>
+      </>)}
+    </section></main>
   );
 }
