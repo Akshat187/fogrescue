@@ -97,9 +97,19 @@ export const WEATHER_DISCLAIMER =
 
 type FetchFn = typeof fetch;
 async function fetchJson(url: string, fetchFn: FetchFn, headers?: Record<string, string>, timeoutMs = WEATHER_FETCH_TIMEOUT_MS): Promise<any> {
-  const res = await fetchFn(url, { headers: { accept: "application/json", ...headers }, signal: AbortSignal.timeout(timeoutMs) });
-  if (!res.ok) throw new Error(`provider HTTP ${res.status}`);
-  return res.json();
+  // Ref'd timer + AbortController, not AbortSignal.timeout(): its timer is
+  // unref'd, so a hanging provider can let the event loop empty before the
+  // abort fires (observed in CI: the timeout test and every later test in
+  // the file failed when nothing else kept the process alive).
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error(`provider timeout after ${timeoutMs}ms`)), timeoutMs);
+  try {
+    const res = await fetchFn(url, { headers: { accept: "application/json", ...headers }, signal: controller.signal });
+    if (!res.ok) throw new Error(`provider HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
