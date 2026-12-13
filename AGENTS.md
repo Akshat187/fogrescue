@@ -93,3 +93,23 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   OPERATIONS_RUNBOOK, CHANGELOG, UI_DESIGN_SYSTEM,
   WINTER_DISRUPTION_ASSISTANT). Axe found+fixed nav
   label-content-name-mismatch (aria-label removed from navBtn).
+
+- Weather Round 1 (13 Dec 2026): Fog watch manual + 10-min auto-refresh
+  (pauses hidden/offline, refetchOnWindowFocus/Reconnect), last successful
+  update + last attempt IST, failed refresh retains last successful data
+  labelled stale (server cache: provider-scoped keys, in-flight dedupe,
+  forceRefresh throttled 1/min/airport, 6s provider timeout). Bands =
+  "FogRescue fog-risk indicator (not an official IMD/DGCA/airport
+  warning)" in UI+API (indicatorLabel/methodology/fogRiskLabel,
+  docs/WEATHER.md). IST dates everywhere (client/src/ist.ts mirrors
+  deadlines istDateKey; weather/flight defaults, case eventDate,
+  community month, nodal staleness) + midnight tests. IMD investigated:
+  api.imd.gov.in key-gated (401), nodal-officer terms, no public licence,
+  current_wx has NO visibility -> fail-closed ImdProvider behind
+  FOGRESCUE_IMD_API_KEY+FOGRESCUE_IMD_STATION_IDS (partial=off), chain
+  METAR->IMD->Open-Meteo, parser throws on unrecognisable fields, verify
+  mapping live on onboarding. Map: schematic India outline (not official
+  boundary) + legend + keyboard dots (client/src/weather.ts). Tests:
+  tests/weather.test.ts + Playwright weather spec. Browser CI job in
+  local .github/workflows/ci.yml ONLY (workflows push 403 — exclude from
+  snapshot, owner pastes/grants).

@@ -69,3 +69,90 @@ test("axe: no critical/serious WCAG violations on key pages", async ({ page }) =
     ).toEqual([]);
   }
 });
+
+test("weather: indicator label, legend, filter, keyboard map dot, manual refresh, axe", async ({ page }) => {
+  // Deterministic stubbed weather actions (test-only data, never shipped):
+  // the real providers are covered by unit tests; this spec verifies UI.
+  let batchCalls = 0;
+  let lastForceRefresh: boolean | null = null;
+  const entry = (iata: string, city: string, lat: number, lon: number, fogRisk: string, visibilityM: number | null) => ({
+    airport: { iata, icao: "VI" + iata, city, name: city + " Airport", lat, lon },
+    status: visibilityM == null ? "unavailable" : "ok",
+    kind: visibilityM == null ? null : "observed",
+    source: visibilityM == null ? null : "AviationWeather METAR (observed at airport)",
+    observedAt: visibilityM == null ? null : new Date().toISOString(),
+    fetchedAt: new Date().toISOString(),
+    freshness: visibilityM == null ? "unknown" : "fresh",
+    ageMinutes: visibilityM == null ? null : 5,
+    visibilityM, temperatureC: 9, windKmh: 4,
+    condition: visibilityM == null ? "Weather unavailable right now — no conditions are shown rather than guessing." : "Fog / mist / haze reported in METAR",
+    fogRisk, fogRiskLabel: `FogRescue fog-risk indicator: ${fogRisk}`,
+    servedFromCache: false, refreshNote: null,
+    error: visibilityM == null ? `Weather is temporarily unavailable for ${city} (${iata}).` : null,
+  });
+  await page.route("**/actions", async (route) => {
+    const body = JSON.parse(route.request().postData() ?? "{}");
+    if (body.action === "airportWeatherBatch") {
+      batchCalls++;
+      lastForceRefresh = body.args?.forceRefresh ?? null;
+      const entries = [
+        entry("DEL", "Delhi", 28.5562, 77.1, "severe", 300),
+        entry("BOM", "Mumbai", 19.0896, 72.8656, "low", 8000),
+        entry("SXR", "Srinagar", 33.9871, 74.7742, "unknown", null),
+      ];
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ result: {
+        generatedAt: new Date().toISOString(),
+        label: "Weather risk only — this is not delay or cancellation data.",
+        indicatorLabel: "FogRescue fog-risk indicator (not an official IMD, DGCA or airport warning)",
+        methodology: "Derived by FogRescue from reported/forecast visibility only: severe below 550 m.",
+        providers: { active: ["aviationweather-metar", "open-meteo"], imdConfigured: false, imdNote: "IMD not configured; using METAR/Open-Meteo." },
+        disclaimer: "Weather is context only.",
+        summary: { severe: 1, high: 0, moderate: 0, low: 1, unknown: 1 },
+        failures: 1, entries,
+      } }) });
+    }
+    if (body.action === "airportWeather") {
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ result: {
+        airport: { iata: "DEL", icao: "VIDP", city: "Delhi", name: "Indira Gandhi Intl" },
+        kind: "observed", source: "AviationWeather METAR (observed at airport)",
+        observedAt: new Date().toISOString(), fetchedAt: new Date().toISOString(),
+        freshness: "fresh", ageMinutes: 5, visibilityM: 300, temperatureC: 9,
+        dewpointC: 9, humidityPct: null, windKmh: 4, condition: "Fog / mist / haze reported in METAR",
+        fogRisk: "severe", fogRiskLabel: "FogRescue fog-risk indicator: severe",
+        indicatorLabel: "FogRescue fog-risk indicator (not an official IMD, DGCA or airport warning)",
+        methodology: "Derived by FogRescue from visibility only.",
+        rawMetar: "VIDP 00000KT 0300 FG", disclaimer: "Weather is context only.",
+        servedFromCache: false, refreshNote: null,
+        airports: [{ iata: "DEL", city: "Delhi" }, { iata: "BOM", city: "Mumbai" }],
+      } }) });
+    }
+    return route.continue();
+  });
+  await page.goto("/weather");
+  await expect(page.getByRole("heading", { name: /Fog watch/ })).toBeVisible();
+  await expect(page.locator("main")).toContainText("not an official IMD, DGCA or airport warning");
+  await expect(page.locator("main")).toContainText("Last successful update");
+  await expect(page.locator("main")).toContainText("Auto-refreshes every 10 minutes while this tab is visible");
+  await expect(page.getByLabel("FogRescue fog-risk indicator legend")).toContainText("below 550 m");
+  await expect(page.locator("main")).toContainText("Showing 3 of 3 airports");
+  // Filter to severe band.
+  await page.getByRole("button", { name: /^Severe \(1\)$/ }).click();
+  await expect(page.locator("main")).toContainText("Showing 1 of 3 airports in the severe band");
+  await page.getByRole("button", { name: "All airports" }).click();
+  // Keyboard: focus the Delhi map dot and activate with Enter.
+  const dot = page.getByRole("button", { name: /Delhi DEL, FogRescue fog-risk indicator: severe/ });
+  await dot.focus();
+  await expect(dot).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: /Delhi \(DEL/ })).toBeVisible();
+  // Manual refresh sends forceRefresh.
+  const before = batchCalls;
+  await page.getByRole("button", { name: "Refresh now" }).click();
+  await expect.poll(() => batchCalls).toBeGreaterThan(before);
+  expect(lastForceRefresh).toBe(true);
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+});

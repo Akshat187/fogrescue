@@ -4,6 +4,8 @@
 // passenger to use the grievance page on the airline's website instead
 // (DGCA CAR Part IV para 3.10.4 requires airlines to publish these).
 
+import { istDateKey } from "./deadlines.js";
+
 export type AirlineContacts = {
   airline: string;
   customerCare: string | null;
@@ -82,5 +84,7 @@ export function contactsNextVerifyDue(c: AirlineContacts): string {
   return d.toISOString().slice(0, 10);
 }
 export function contactsStale(c: AirlineContacts, now: Date = new Date()): boolean {
-  return now.toISOString().slice(0, 10) > contactsNextVerifyDue(c);
+  // IST calendar date: a UTC slice would flip a day late between
+  // 00:00-05:30 IST (production host runs UTC).
+  return istDateKey(now) > contactsNextVerifyDue(c);
 }

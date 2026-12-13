@@ -281,8 +281,14 @@ file.
 
 - **CI (Phase 1, FR-006):** `.github/workflows/ci.yml` runs on every push
   and pull request: Node 22, `npm ci`, `npm run typecheck`, `npm test`,
-  `npm run build`. First green run is pending the push that adds it —
-  check the Actions tab after pushing; do not claim CI green before that.
+  `npm run build` (owner added the workflow to GitHub in 5d7a956; pushes
+  trigger it). A **browser job** (Playwright Chromium + axe, including the
+  weather spec) is defined in the local `ci.yml` but is **local-only**:
+  snapshot pushes touching `.github/workflows/` are blocked with 403
+  because the GitHub App lacks the workflows permission. Owner action:
+  paste the browser job into the workflow on GitHub (or grant the App
+  workflows permission), then confirm the Actions run is green — do not
+  claim browser CI green before that.
 - **Schema drift guard (Phase 1, FR-007):** `users`/`sessions`/
   `password_resets` are now declared in `server/src/schema.ts` matching
   `drizzle/0008_users_sessions.sql` exactly (including
@@ -297,3 +303,17 @@ PNR-free family ETA message the passenger sends themselves (WhatsApp /
 share / copy), origin weather as context only, deterministic DGCA verdict.
 No new env vars; live flight status still needs the optional FlightAware
 key and fails closed without it.
+
+## Fog watch weather (`/weather`, Weather Round 1)
+
+No env vars are required: METAR (AviationWeather) + Open-Meteo fallback
+serve by default, cached 10 minutes server-side; the page auto-refreshes
+every 10 minutes while visible (pauses hidden/offline), manual refresh is
+throttled to 1/min/airport, and failed refreshes retain last successful
+data labelled stale. Bands are the **FogRescue fog-risk indicator (not an
+official IMD, DGCA or airport warning)** — methodology in
+`docs/WEATHER.md`. Optional IMD: after IMD onboarding/terms agreement set
+both `FOGRESCUE_IMD_API_KEY` and `FOGRESCUE_IMD_STATION_IDS` (JSON
+IATA -> station id); partial/invalid config fails closed with IMD off.
+Do not set IMD vars with a key/mapping obtained outside IMD's terms, and
+verify the response field mapping live before trusting IMD values.

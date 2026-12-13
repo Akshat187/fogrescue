@@ -4,7 +4,7 @@ import { analyseReplyFallback, extractEvidenceFallback } from "./fallbacks.js";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
 import * as schema from "./schema.js";
 import { airSewaPack, claimLetter, decide, evidenceReadiness, missingEvidence, rightsReport, RULES_VERSION, type Facts, type Verdict } from "./rules.js";
-import { caseReminders, purgeDateFor, retentionDays } from "./deadlines.js";
+import { caseReminders, istDateKey, purgeDateFor, retentionDays } from "./deadlines.js";
 import { maskPii, scrubPnr } from "./pii.js";
 import { AIRLINE_CONTACTS, contactsForAirline, contactsNextVerifyDue, contactsStale, mailtoLink } from "./nodal.js";
 import { buildIcs, caseCalendarEvents } from "./calendar.js";
@@ -726,7 +726,7 @@ export const Actions = {
         kind: "created",
         title: "Case created",
         detail: verdict.headline,
-        eventDate: new Date().toISOString().slice(0, 10),
+        eventDate: istDateKey(new Date()),
       });
       const oid = ownerId(ctx);
       if (oid && (await getPreferencesFor(ctx)).caseUpdates) await db.insert(schema.notifications).values({ ownerId: oid, caseId: row.id, kind: "case_created", title: "Case saved", message: `${title} — your claim letter and deadlines are ready in My cases.`, dedupeKey: `case_created:${row.id}`, createdAt: Date.now() }).onConflictDoNothing();
@@ -905,7 +905,7 @@ export const Actions = {
         kind: "status",
         title: labels[args.status] ?? args.status,
         detail: scrubPnr(args.note, readPnr(row)),
-        eventDate: args.date || new Date().toISOString().slice(0, 10),
+        eventDate: args.date || istDateKey(new Date()),
       });
       if (args.status === "sent") await logEvent(ctx, "claim_marked_sent");
       ctx.invalidateQueries();
@@ -931,7 +931,7 @@ export const Actions = {
         kind: "note",
         title: scrubPnr(args.title, readPnr(ownedNote)),
         detail: scrubPnr(args.detail, readPnr(ownedNote)),
-        eventDate: args.date || new Date().toISOString().slice(0, 10),
+        eventDate: args.date || istDateKey(new Date()),
       });
       await db.update(schema.cases).set({ updatedAt: new Date() }).where(eq(schema.cases.id, args.id));
       ctx.invalidateQueries();
@@ -1006,7 +1006,7 @@ export const Actions = {
         detail: [result.explanation, result.gaps.length ? `Still missing: ${result.gaps.join("; ")}` : ""]
           .filter(Boolean)
           .join("\n"),
-        eventDate: new Date().toISOString().slice(0, 10),
+        eventDate: istDateKey(new Date()),
       });
       await db
         .update(schema.cases)
@@ -1378,8 +1378,8 @@ export const Actions = {
   }),
 
   airportWeather: defineAction({
-    description: "Observed METAR (fallback Open-Meteo forecast) fog/visibility intelligence for a supported Indian airport, with source, observed time and freshness. Context only: never proves a flight's disruption cause.",
-    request: z.object({ airport: z.string().trim().min(3).max(4) }),
+    description: "Observed METAR (IMD only when env-configured, else Open-Meteo forecast fallback) fog/visibility intelligence for a supported Indian airport, with source, observed time, freshness and the FogRescue fog-risk indicator (not an official warning). forceRefresh bypasses the 10-minute cache at most once a minute; a failed refresh retains the last successful report. Context only: never proves a flight's disruption cause.",
+    request: z.object({ airport: z.string().trim().min(3).max(4), forceRefresh: z.boolean().default(false) }),
     response: z.object({
       airport: z.object({ iata: z.string(), icao: z.string(), city: z.string(), name: z.string() }),
       kind: z.enum(["observed", "forecast"]), source: z.string(),
@@ -1387,11 +1387,14 @@ export const Actions = {
       freshness: z.enum(["fresh", "recent", "stale", "unknown"]), ageMinutes: z.number().nullable(),
       visibilityM: z.number().nullable(), temperatureC: z.number().nullable(), dewpointC: z.number().nullable(),
       humidityPct: z.number().nullable(), windKmh: z.number().nullable(), condition: z.string(),
-      fogRisk: z.enum(["severe", "high", "moderate", "low", "unknown"]), rawMetar: z.string().nullable(), disclaimer: z.string(),
+      fogRisk: z.enum(["severe", "high", "moderate", "low", "unknown"]), fogRiskLabel: z.string(),
+      indicatorLabel: z.string(), methodology: z.string(),
+      rawMetar: z.string().nullable(), disclaimer: z.string(),
+      servedFromCache: z.boolean(), refreshNote: z.string().nullable(),
       airports: z.array(z.object({ iata: z.string(), city: z.string() })),
     }),
     async handler(ctx, args) {
-      const r = ctx.weatherProviders ? await getAirportWeather(args.airport, ctx.weatherProviders) : await getAirportWeather(args.airport);
+      const r = await getAirportWeather(args.airport, ctx.weatherProviders, Date.now(), { forceRefresh: args.forceRefresh });
       await logEvent(ctx, "airport_weather");
       const { lat, lon, ...airport } = r.airport;
       return { ...r, airport, airports: AIRPORTS.map((a) => ({ iata: a.iata, city: a.city })) };
@@ -1399,10 +1402,12 @@ export const Actions = {
   }),
 
   airportWeatherBatch: defineAction({
-    description: "Weather-risk batch for all supported Indian airports (Fog watch map/list), sorted severe fog risk first, with per-airport source/freshness and honest unavailable entries on partial provider failure. This is weather risk only — not delay/cancellation data — and never proves a flight's disruption cause.",
-    request: z.object({}),
+    description: "Weather-risk batch for all supported Indian airports (Fog watch map/list), sorted by FogRescue fog-risk indicator (not an official warning) severe first, with per-airport source/freshness, provider/IMD status, and honest unavailable or retained-stale entries on provider failure. forceRefresh bypasses the 10-minute cache at most once a minute per airport. Weather risk only — not delay/cancellation data — and never proves a flight's disruption cause.",
+    request: z.object({ forceRefresh: z.boolean().default(false) }),
     response: z.object({
-      generatedAt: z.string(), label: z.string(), disclaimer: z.string(),
+      generatedAt: z.string(), label: z.string(), indicatorLabel: z.string(), methodology: z.string(),
+      providers: z.object({ active: z.array(z.string()), imdConfigured: z.boolean(), imdNote: z.string() }),
+      disclaimer: z.string(),
       summary: z.object({ severe: z.number(), high: z.number(), moderate: z.number(), low: z.number(), unknown: z.number() }),
       failures: z.number(),
       entries: z.array(z.object({
@@ -1413,12 +1418,13 @@ export const Actions = {
         freshness: z.enum(["fresh", "recent", "stale", "unknown"]), ageMinutes: z.number().nullable(),
         visibilityM: z.number().nullable(), temperatureC: z.number().nullable(), windKmh: z.number().nullable(),
         condition: z.string(),
-        fogRisk: z.enum(["severe", "high", "moderate", "low", "unknown"]),
+        fogRisk: z.enum(["severe", "high", "moderate", "low", "unknown"]), fogRiskLabel: z.string(),
+        servedFromCache: z.boolean(), refreshNote: z.string().nullable(),
         error: z.string().nullable(),
       })),
     }),
-    async handler(ctx) {
-      const batch = ctx.weatherProviders ? await getAllAirportWeather(ctx.weatherProviders) : await getAllAirportWeather();
+    async handler(ctx, args) {
+      const batch = await getAllAirportWeather(ctx.weatherProviders, Date.now(), { forceRefresh: args.forceRefresh });
       await logEvent(ctx, "airport_weather_batch");
       return batch;
     },
@@ -1445,7 +1451,7 @@ export const Actions = {
     request: z.object({ ...factsShape, familyName: z.string().trim().max(60).default(""), etaText: z.string().trim().max(80).default("") }),
     response: z.object({
       flight: z.object({ configured: z.boolean(), status: z.string(), message: z.string(), estimatedArrival: z.string().nullable(), estimatedDeparture: z.string().nullable(), delayMinutes: z.number().nullable(), fetchedAt: z.string() }),
-      weather: z.object({ airport: z.string(), city: z.string(), fogRisk: z.string(), visibilityM: z.number().nullable(), condition: z.string(), source: z.string(), freshness: z.string(), disclaimer: z.string() }).nullable(),
+      weather: z.object({ airport: z.string(), city: z.string(), fogRisk: z.string(), fogRiskLabel: z.string(), visibilityM: z.number().nullable(), condition: z.string(), source: z.string(), freshness: z.string(), disclaimer: z.string() }).nullable(),
       verdict: verdictSchema,
       rebooking: z.object({ disclaimer: z.string(), options: z.array(z.object({ airline: z.string(), label: z.string(), url: z.string(), kind: z.string(), seatAvailability: z.string(), priceInr: z.null(), note: z.string() })) }),
       family: z.object({ message: z.string(), etaAvailable: z.boolean(), whatsappUrl: z.string() }),
@@ -1453,7 +1459,7 @@ export const Actions = {
     async handler(ctx, args) {
       await logEvent(ctx, "winter_disruption");
       const facts: Facts = args;
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(args.flightDate) ? args.flightDate : new Date().toISOString().slice(0, 10);
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(args.flightDate) ? args.flightDate : istDateKey(new Date());
       const flight = args.flightNumber.trim().length >= 3
         ? await getFlightStatus(args.flightNumber.trim(), date)
         : { configured: false, status: "unknown", message: "Enter your flight number to check live status. Nothing is guessed.", estimatedArrival: null, estimatedDeparture: null, delayMinutes: null, fetchedAt: new Date().toISOString() };
@@ -1461,8 +1467,8 @@ export const Actions = {
       const originCode = args.origin.trim().toUpperCase().slice(0, 4);
       if (/^[A-Z]{3,4}$/.test(originCode) && AIRPORTS.some((a) => a.iata === originCode || a.icao === originCode)) {
         try {
-          const w = ctx.weatherProviders ? await getAirportWeather(originCode, ctx.weatherProviders) : await getAirportWeather(originCode);
-          weather = { airport: w.airport.iata, city: w.airport.city, fogRisk: w.fogRisk, visibilityM: w.visibilityM, condition: w.condition, source: w.source, freshness: w.freshness, disclaimer: w.disclaimer };
+          const w = await getAirportWeather(originCode, ctx.weatherProviders);
+          weather = { airport: w.airport.iata, city: w.airport.city, fogRisk: w.fogRisk, fogRiskLabel: w.fogRiskLabel, visibilityM: w.visibilityM, condition: w.condition, source: w.source, freshness: w.freshness, disclaimer: w.disclaimer };
         } catch { weather = null; }
       }
       const verdict = decide(facts);
@@ -1683,7 +1689,7 @@ export const Actions = {
         caseId: args.id, kind: "document",
         title: `Evidence attached: ${categoryLabel(validated.category)}`,
         detail: `${validated.safeFileName} (${validated.mimeType}, ${validated.sizeBytes} bytes). File itself is not stored — keep your original.`,
-        eventDate: new Date().toISOString().slice(0, 10),
+        eventDate: istDateKey(new Date()),
       });
       await logEvent(ctx, "document_added");
       ctx.invalidateQueries();
@@ -1778,7 +1784,7 @@ export const Actions = {
       return buildCommunityAnalytics(rows.map((r) => ({
         airline: r.airline, origin: r.origin, disruptionType: r.disruptionType,
         reasonCategory: r.reasonCategory, status: r.status,
-        month: r.createdAt.toISOString().slice(0, 7),
+        month: istDateKey(r.createdAt).slice(0, 7),
       })));
     },
   }),

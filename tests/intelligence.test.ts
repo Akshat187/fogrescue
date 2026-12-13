@@ -32,8 +32,9 @@ test("provider fallback + cache + honest failure", async () => {
   const r = await getAirportWeather("DEL", [bad as any, good as any]);
   assert.equal(r.airport.iata, "DEL");
   const before = calls;
-  await getAirportWeather("DEL", [bad as any]);
-  assert.equal(calls, before, "cached within 10 min");
+  const cached = await getAirportWeather("DEL", [bad as any, good as any]);
+  assert.equal(calls, before, "cached within 10 min (same provider chain)");
+  assert.equal(cached.servedFromCache, true);
   clearWeatherCache();
   await assert.rejects(() => getAirportWeather("BOM", [bad as any]), /temporarily unavailable/);
 });

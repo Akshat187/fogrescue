@@ -40,6 +40,8 @@ import { api, setAdminToken, type ApiResponse } from "./api";
 import { ocrScreenshot, validateScreenshotFile } from "./ocr";
 import heroImg from "./assets/fog-runway-hero.svg";
 import { DelayedPage } from "./Delayed";
+import { formatIstDateTime, formatIstTime, istToday, IST_TIME_ZONE } from "./ist";
+import { filterWeatherEntries, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, projectIndia, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
 import { DashboardPage, DocumentsPanel, TurnstileWidget } from "./Dashboard";
 
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
@@ -183,67 +185,109 @@ function NotificationsPanel(){
     <ul className="mt-3 grid gap-2">{items.slice(0,8).map(n=><li key={n.id} className={`rounded-2xl border border-[var(--border)] px-3 py-2 text-sm ${n.read?"opacity-70":"bg-[var(--surface-2)]"}`}><p className="font-bold">{n.title}</p><p className="text-[var(--dim)]">{n.message}</p><p className="text-xs text-[var(--dim)]">{new Date(n.createdAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</p></li>)}</ul>}
   </section>;
 }
-const RISK_COLORS: Record<string,string> = {severe:"#b91c1c",high:"#c2410c",moderate:"#b45309",low:"#15803d",unknown:"#6b7280"};
 function WeatherPage({onCheck}:{onCheck:()=>void}){
   const [code,setCode]=useState("DEL");
   const [flight,setFlight]=useState("");
-  const [date,setDate]=useState(()=>new Date().toISOString().slice(0,10));
-  const [riskFilter,setRiskFilter]=useState<string>("all");
-  const q=useQuery({queryKey:["weather",code],queryFn:()=>api.airportWeather({airport:code}),retry:1});
-  const batch=useQuery({queryKey:["weather-batch"],queryFn:()=>api.airportWeatherBatch({}),retry:1,staleTime:600_000});
+  const [date,setDate]=useState(()=>istToday());
+  const [riskFilter,setRiskFilter]=useState<WeatherRiskFilter>("all");
+  const forceRef=useRef(false);
+  const [lastAttemptAt,setLastAttemptAt]=useState<number|null>(null);
+  const [paused,setPaused]=useState(()=>typeof document!=="undefined"&&(document.visibilityState!=="visible"||!navigator.onLine));
+  useEffect(()=>{
+    const update=()=>setPaused(document.visibilityState!=="visible"||!navigator.onLine);
+    document.addEventListener("visibilitychange",update);
+    window.addEventListener("online",update);
+    window.addEventListener("offline",update);
+    return ()=>{document.removeEventListener("visibilitychange",update);window.removeEventListener("online",update);window.removeEventListener("offline",update);};
+  },[]);
+  const refetchInterval=()=>weatherRefetchInterval({visibilityState:document.visibilityState,online:navigator.onLine});
+  const q=useQuery({queryKey:["weather",code],queryFn:()=>api.airportWeather({airport:code,forceRefresh:forceRef.current}),retry:1,staleTime:WEATHER_REFRESH_MS,refetchInterval,refetchIntervalInBackground:false,refetchOnWindowFocus:true,refetchOnReconnect:true});
+  const batch=useQuery({queryKey:["weather-batch"],queryFn:()=>api.airportWeatherBatch({forceRefresh:forceRef.current}),retry:1,staleTime:WEATHER_REFRESH_MS,refetchInterval,refetchIntervalInBackground:false,refetchOnWindowFocus:true,refetchOnReconnect:true});
   const fs=useMutation({mutationFn:()=>api.flightStatus({flightNumber:flight.trim(),date})});
+  const refreshing=batch.isFetching||q.isFetching;
+  const manualRefresh=async()=>{
+    forceRef.current=true;
+    setLastAttemptAt(Date.now());
+    try{await Promise.allSettled([batch.refetch(),q.refetch()]);}
+    finally{forceRef.current=false;}
+  };
   const w=q.data;
   const entries=batch.data?.entries??[];
-  const shown=riskFilter==="all"?entries:entries.filter(e=>e.fogRisk===riskFilter);
+  const shown=filterWeatherEntries(entries,riskFilter);
   const riskCls=w?.fogRisk==="severe"||w?.fogRisk==="high"?"text-[var(--bad)]":w?.fogRisk==="moderate"?"text-[var(--warn,#b45309)]":"text-[var(--good)]";
-  // Schematic India map: dots projected from airport lat/lon, no map tiles/CDN.
-  const proj=(lat:number,lon:number)=>({x:(lon-68)*10,y:(37.5-lat)*10});
+  const lastSuccessAt=batch.data?Date.parse(batch.data.generatedAt):batch.dataUpdatedAt||null;
+  const lastAttempt=Math.max(lastAttemptAt??0,batch.dataUpdatedAt||0,batch.errorUpdatedAt||0)||null;
+  const batchStale=Boolean(batch.data&&(batch.error||entries.some(e=>e.refreshNote)));
   return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
     <h1 className="font-display text-3xl font-semibold sm:text-4xl">Fog watch — airport weather</h1>
-    <p className="mt-2 max-w-3xl text-[var(--dim)]">Observed airport weather (METAR) with Open-Meteo forecast fallback. This is context only — it never proves why your flight was delayed or cancelled, and never decides your DGCA rights.</p>
+    <p className="mt-2 max-w-3xl text-[var(--dim)]">Observed airport weather (METAR) with Open-Meteo forecast fallback. The bands below are the <strong>{FOG_RISK_INDICATOR_LABEL}</strong>. This is context only — it never proves why your flight was delayed or cancelled, and never decides your DGCA rights.</p>
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <button type="button" onClick={manualRefresh} disabled={refreshing} className={btnGhost}>{refreshing?"Refreshing…":"Refresh now"}</button>
+      <p className="text-sm text-[var(--dim)]" aria-live="polite">
+        {lastSuccessAt?<>Last successful update {formatIstTime(lastSuccessAt)}</>:"No successful update yet"}
+        {lastAttempt?<> · Last attempt {formatIstTime(lastAttempt)}</>:null}
+        {paused?" · Auto-refresh paused (tab hidden or offline) — it resumes when you return":" · Auto-refreshes every 10 minutes while this tab is visible"}
+      </p>
+    </div>
+    {batch.data&&batch.error?<p role="alert" className="mt-3 rounded-2xl bg-[var(--bad-bg)] px-4 py-3 text-sm font-semibold text-[var(--bad)]">Refresh failed{batch.errorUpdatedAt?` at ${formatIstTime(batch.errorUpdatedAt)}`:""} — showing the last successful data{lastSuccessAt?` from ${formatIstTime(lastSuccessAt)}`:""} below. Nothing is guessed.</p>:null}
     <section className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6" aria-label="India airport weather-risk map and list">
       <h2 className="font-display text-2xl font-semibold">Airport weather risk across India</h2>
       <p className="mt-1 text-sm font-semibold">{batch.data?.label??"Weather risk only — this is not delay or cancellation data."}</p>
-      {batch.isLoading?<p className="mt-3 font-semibold">Loading all airports…</p>:batch.error?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Airport weather list unavailable right now. Nothing is guessed — pick an airport below to try a single check.</p>:batch.data?<>
-      <p className="mt-1 text-sm text-[var(--dim)]">Sorted worst fog risk first · Updated {new Date(batch.data.generatedAt).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})} IST · {batch.data.summary.severe} severe, {batch.data.summary.high} high, {batch.data.summary.moderate} moderate, {batch.data.summary.low} low{batch.data.failures>0?`, ${batch.data.failures} unavailable (shown honestly, not guessed)`:""}</p>
+      <p className="mt-1 text-sm font-semibold">{batch.data?.indicatorLabel??FOG_RISK_INDICATOR_LABEL}</p>
+      {batch.isLoading?<p className="mt-3 font-semibold">Loading all airports…</p>:!batch.data?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Airport weather list unavailable right now. Nothing is guessed — pick an airport below to try a single check, or press Refresh now.</p>:<>
+      <p className="mt-1 text-sm text-[var(--dim)]">Sorted worst indicator first · Updated {formatIstTime(batch.data.generatedAt)}{batchStale?" · STALE — some airports are showing retained data (see notes)":""} · {batch.data.summary.severe} severe, {batch.data.summary.high} high, {batch.data.summary.moderate} moderate, {batch.data.summary.low} low{batch.data.failures>0?`, ${batch.data.failures} unavailable (shown honestly, not guessed)`:""}</p>
+      <p className="mt-1 text-xs text-[var(--dim)]">Providers: {batch.data.providers.active.join(" → ")}. {batch.data.providers.imdNote}</p>
       <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,320px)_1fr]">
         <figure>
-          <svg viewBox="0 0 295 310" className="w-full max-w-[320px] rounded-2xl bg-[var(--surface-2)]" role="img" aria-label="Schematic map of India with airport dots coloured by fog risk. Not to scale; use the list for exact values.">
-            {entries.map(e=>{const pt=proj(e.airport.lat,e.airport.lon);return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, fog risk ${e.fogRisk}`} onClick={()=>setCode(e.airport.iata)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="cursor-pointer">
-              <circle cx={pt.x} cy={pt.y} r={code===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke="#ffffff" strokeWidth="1.6"><title>{e.airport.city} ({e.airport.iata}) — fog risk {e.fogRisk}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
+          <svg viewBox="0 0 295 310" className="w-full max-w-[320px] rounded-2xl bg-[var(--surface-2)]" role="group" aria-label="Schematic map of India with airport dots coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each dot is a button.">
+            <path d={indiaOutlinePath()} fill="#e8eef7" stroke="#94a3b8" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true"/>
+            {entries.map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer">
+              <circle cx={pt.x} cy={pt.y} r={code===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#0b1220":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
               <text x={pt.x+8} y={pt.y+3} fontSize="8.5" fontWeight="700" fill="#0b1220">{e.airport.iata}</text>
             </g>;})}
           </svg>
-          <figcaption className="mt-2 text-xs text-[var(--dim)]">Schematic dot map from airport coordinates (no external map tiles), not to scale. Tap a dot or a list row for details. Colours: red severe, orange high, amber moderate, green low, grey unavailable.</figcaption>
+          <figcaption className="mt-2 text-xs text-[var(--dim)]">Schematic outline of India (hand-drawn for orientation, not an official boundary, not to scale; no external map tiles). Dots are projected from airport coordinates and labelled by code. Tap a dot, tab to it and press Enter, or use the list for exact values.</figcaption>
+          <ul className="mt-3 grid gap-1 text-xs" aria-label="FogRescue fog-risk indicator legend">
+            {RISK_LEGEND.map(r=><li key={r.band} className="flex items-center gap-2"><span aria-hidden="true" className="inline-block h-3 w-3 shrink-0 rounded-full border border-white shadow" style={{background:RISK_COLORS[r.band]}}/><span><strong>{r.label}</strong> — {r.threshold}</span></li>)}
+          </ul>
         </figure>
         <div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter airports by fog risk">
-            {(["all","severe","high","moderate","low","unknown"] as const).map(r=>
-            <button key={r} type="button" aria-pressed={riskFilter===r} onClick={()=>setRiskFilter(r)} className={`rounded-full border px-3 py-1.5 text-sm font-bold capitalize ${riskFilter===r?"bg-[var(--accent-strong)] text-[var(--on-accent)] border-transparent":"bg-white border-[var(--border)] text-[var(--text)]"}`}>{r==="all"?"All airports":r==="unknown"?"Unavailable":r}{r!=="all"?` (${batch.data.summary[r]})`:""}</button>)}
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter airports by FogRescue fog-risk indicator">
+            {([["all","All airports"],["severe","Severe"],["high","High"],["moderate","Moderate"],["low","Low"],["unknown","Unavailable"]] as [WeatherRiskFilter,string][]).map(([r,label])=>
+            <button key={r} type="button" aria-pressed={riskFilter===r} onClick={()=>setRiskFilter(r)} className={`rounded-full border px-3 py-1.5 text-sm font-bold ${riskFilter===r?"bg-[var(--accent-strong)] text-[var(--on-accent)] border-transparent":"bg-white border-[var(--border)] text-[var(--text)]"}`}>{label}{r!=="all"?` (${batch.data.summary[r]})`:""}</button>)}
           </div>
+          <p className="mt-2 text-xs text-[var(--dim)]" aria-live="polite">Showing {shown.length} of {entries.length} airports{riskFilter!=="all"?` in the ${riskFilter} band`:""}.</p>
           <ul className="mt-3 grid max-h-[420px] gap-2 overflow-y-auto pr-1">
-            {shown.length===0?<li className="text-sm text-[var(--dim)]">No airports in this risk band right now.</li>:shown.map(e=>
+            {shown.length===0?<li className="text-sm text-[var(--dim)]">No airports in this indicator band right now.</li>:shown.map(e=>
             <li key={e.airport.iata}><button type="button" onClick={()=>setCode(e.airport.iata)} aria-pressed={code===e.airport.iata} className={`w-full rounded-2xl border px-3.5 py-2.5 text-left ${code===e.airport.iata?"border-[var(--accent)] bg-[var(--surface-2)]":"border-[var(--border)] bg-white"}`}>
               <span className="flex flex-wrap items-baseline gap-x-2"><strong>{e.airport.city} ({e.airport.iata})</strong>
-              <span className="text-xs font-extrabold uppercase tracking-wide" style={{color:RISK_COLORS[e.fogRisk]}}>{e.status==="unavailable"?"Unavailable":`Fog risk: ${e.fogRisk}`}</span>
+              <span className="text-xs font-extrabold uppercase tracking-wide" style={{color:RISK_COLORS[e.fogRisk]}}>{e.status==="unavailable"?"Unavailable":e.fogRiskLabel}</span>
               <span className="text-sm text-[var(--dim)]">{e.visibilityM==null?"Visibility not reported":e.visibilityM>=10000?"Visibility 10 km+":`Visibility ${e.visibilityM} m`}</span></span>
               <span className="mt-0.5 block text-sm text-[var(--dim)]">{e.condition}</span>
-              <span className="mt-0.5 block text-xs text-[var(--dim)]">{e.source?`${e.source} · ${e.kind==="observed"?"Observed":"Forecast"} ${e.observedAt?new Date(e.observedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST":"time unknown"} · Freshness: ${e.freshness}${e.ageMinutes!=null?` (${e.ageMinutes} min old)`:""}`:e.error}</span>
+              <span className="mt-0.5 block text-xs text-[var(--dim)]">{e.source?`${e.source} · ${e.kind==="observed"?"Observed":"Forecast"} ${e.observedAt?formatIstDateTime(e.observedAt):"time unknown"} · Freshness: ${e.freshness}${e.ageMinutes!=null?` (${e.ageMinutes} min old)`:''}`:e.error}</span>
+              {e.refreshNote?<span className="mt-0.5 block text-xs font-semibold text-[var(--warn,#b45309)]">Stale/retained: {e.refreshNote}</span>:null}
             </button></li>)}
           </ul>
         </div>
       </div>
+      <details className="mt-4 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm">
+        <summary className="cursor-pointer font-bold">How the FogRescue fog-risk indicator works (methodology)</summary>
+        <p className="mt-2">{batch.data.methodology}</p>
+        <p className="mt-2">Sources in order: AviationWeather METAR (observed at the airport), IMD current weather only if the operator has completed IMD onboarding and configured it (its product reports no visibility, so the indicator is unknown on IMD-only data), then Open-Meteo model forecast. Data refreshes every 10 minutes while this tab is visible, pauses when hidden/offline, and a failed refresh keeps the last successful data labelled stale instead of blanking it.</p>
+      </details>
       <p className="mt-3 text-sm font-semibold">{batch.data.disclaimer}</p>
-      </>:null}
+      </>}
     </section>
     <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Choose airport">
       {(w?.airports??[{iata:"DEL",city:"Delhi"},{iata:"BOM",city:"Mumbai"},{iata:"BLR",city:"Bengaluru"},{iata:"HYD",city:"Hyderabad"},{iata:"CCU",city:"Kolkata"},{iata:"LKO",city:"Lucknow"},{iata:"PAT",city:"Patna"},{iata:"IXC",city:"Chandigarh"}]).map(a=>
       <button key={a.iata} type="button" aria-pressed={code===a.iata} onClick={()=>setCode(a.iata)} className={`rounded-full border px-3.5 py-2 text-sm font-bold ${code===a.iata?"bg-[var(--accent-strong)] text-[var(--on-accent)] border-transparent":"bg-white border-[var(--border)] text-[var(--text)]"}`}>{a.city} {a.iata}</button>)}
     </div>
     <section className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6" aria-live="polite">
-      {q.isLoading?<p className="font-semibold">Loading airport weather…</p>:q.error?<p role="alert" className="font-semibold text-[var(--bad)]">{q.error instanceof Error?q.error.message:"Weather unavailable right now. Nothing is guessed."}</p>:w?<>
+      {q.isLoading?<p className="font-semibold">Loading airport weather…</p>:!w?<p role="alert" className="font-semibold text-[var(--bad)]">{q.error instanceof Error?q.error.message:"Weather unavailable right now. Nothing is guessed."}</p>:<>
+        {q.error?<p role="alert" className="mb-3 rounded-2xl bg-[var(--bad-bg)] px-4 py-3 text-sm font-semibold text-[var(--bad)]">Refresh failed{q.errorUpdatedAt?` at ${formatIstTime(q.errorUpdatedAt)}`:""} — showing the last successful data for {w.airport.city} below.</p>:null}
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1"><h2 className="font-display text-2xl font-semibold">{w.airport.city} ({w.airport.iata} · {w.airport.icao})</h2>
-        <span className={`font-extrabold uppercase tracking-wide ${riskCls}`}>Fog risk: {w.fogRisk}</span></div>
+        <span className={`font-extrabold uppercase tracking-wide ${riskCls}`}>{w.fogRiskLabel}</span></div>
+        <p className="mt-1 text-xs font-semibold text-[var(--dim)]">{w.indicatorLabel}</p>
         <p className="mt-2 text-lg font-semibold">{w.condition}</p>
         <dl className="mt-4 grid gap-3 sm:grid-cols-4 text-sm">
           <div><dt className="text-[var(--dim)] font-bold">Visibility</dt><dd className="text-xl font-extrabold">{w.visibilityM==null?"Not reported":w.visibilityM>=10000?"10 km+":`${w.visibilityM} m`}</dd></div>
@@ -251,17 +295,18 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
           <div><dt className="text-[var(--dim)] font-bold">Wind</dt><dd className="text-xl font-extrabold">{w.windKmh==null?"—":`${w.windKmh} km/h`}</dd></div>
           <div><dt className="text-[var(--dim)] font-bold">Humidity</dt><dd className="text-xl font-extrabold">{w.humidityPct==null?"—":`${w.humidityPct}%`}</dd></div>
         </dl>
-        <p className="mt-4 text-sm text-[var(--dim)]">Source: {w.source} · {w.kind==="observed"?"Observed":"Forecast"} {w.observedAt?new Date(w.observedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST":"time unknown"} · Freshness: <strong>{w.freshness}</strong>{w.ageMinutes!=null?` (${w.ageMinutes} min old)`:""} · Fetched {new Date(w.fetchedAt).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p>
+        <p className="mt-4 text-sm text-[var(--dim)]">Source: {w.source} · {w.kind==="observed"?"Observed":"Forecast"} {w.observedAt?formatIstDateTime(w.observedAt):"time unknown"} · Freshness: <strong>{w.freshness}</strong>{w.ageMinutes!=null?` (${w.ageMinutes} min old)`:''} · Fetched {formatIstTime(w.fetchedAt)}{w.servedFromCache?" · served from 10-minute cache":""}</p>
+        {w.refreshNote?<p className="mt-2 rounded-xl bg-[var(--surface-2)] px-3 py-2 text-sm font-semibold text-[var(--warn,#b45309)]">Stale/retained: {w.refreshNote}</p>:null}
         {w.rawMetar?<p className="mt-2 break-all rounded-xl bg-[var(--surface-2)] px-3 py-2 font-mono text-xs">{w.rawMetar}</p>:null}
         <p className="mt-3 text-sm font-semibold">{w.disclaimer}</p>
-      </>:null}
+      </>}
     </section>
     <section className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6">
       <h2 className="font-display text-2xl font-semibold">Flight status</h2>
       <p className="mt-1 text-sm text-[var(--dim)]">Live status needs a flight-data provider key on the server. Without it FogRescue says so plainly — it never invents a status.</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <label className="grid gap-1 text-sm font-bold">Flight number<input aria-label="Flight number" className={inputCls} value={flight} onChange={e=>setFlight(e.target.value)} placeholder="6E2134"/></label>
-        <label className="grid gap-1 text-sm font-bold">Date<input aria-label="Flight date" type="date" className={inputCls} value={date} onChange={e=>setDate(e.target.value)}/></label>
+        <label className="grid gap-1 text-sm font-bold">Date (IST)<input aria-label="Flight date" type="date" className={inputCls} value={date} onChange={e=>setDate(e.target.value)}/></label>
         <button type="button" disabled={!flight.trim()||fs.isPending} onClick={()=>fs.mutate()} className={`${btnPrimary} self-end`}>{fs.isPending?"Checking…":"Check flight"}</button>
       </div>
       {fs.error?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Could not check that flight. Please try again.</p>:null}
@@ -1769,7 +1814,7 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
                 >
                   {r.kind === "refund_due" ? "Refund due" : r.kind === "follow_up" ? "Follow up" : r.kind === "escalate" ? "Escalate" : "Auto-delete"}
                   {" · "}
-                  {new Date(`${r.dueAt}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                  {new Date(`${r.dueAt}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: IST_TIME_ZONE })}
                 </span>
                 <p className="min-w-0 flex-1 text-sm leading-relaxed text-[var(--dim)]">
                   <button type="button" onClick={() => onOpen(r.caseId)} className="font-bold text-[var(--text)] underline-offset-2 hover:underline">
@@ -1877,7 +1922,7 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
                 <p className="mt-2 text-xs font-bold tracking-wide text-[var(--dim)] uppercase">{progressText(c.status)}</p>
                 {c.purgeAt ? (
                   <p className="mt-2 text-xs font-semibold text-[var(--dim)]">
-                    Auto-deletes {new Date(c.purgeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} (retention period for finished cases)
+                    Auto-deletes {new Date(c.purgeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE })} (retention period for finished cases)
                   </p>
                 ) : null}
                 <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)]">
@@ -1895,19 +1940,19 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
 function refundDeadline(c: CaseDetail): string | null {
   if (!c.sentAt) return null;
   const sent = new Date(c.sentAt);
-  const fmt = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const fmt = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE });
   if (c.facts.bookingChannel === "agent_portal") {
     const d = new Date(sent);
     let added = 0;
     while (added < 14) {
-      d.setDate(d.getDate() + 1);
-      if (d.getDay() !== 0 && d.getDay() !== 6) added++;
+      d.setTime(d.getTime() + 86_400_000);
+      const wd = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: IST_TIME_ZONE }).format(d);
+      if (wd !== "Sat" && wd !== "Sun") added++;
     }
     return `Refund should be completed by about ${fmt(d)} (14 working days from when you sent the claim, CAR Part II).`;
   }
   if (c.facts.paymentMethod === "credit_card") {
-    const d = new Date(sent);
-    d.setDate(d.getDate() + 7);
+    const d = new Date(sent.getTime() + 7 * 86_400_000);
     return `Card refund due within 7 days of cancellation — by about ${fmt(d)} if counted from your claim date (CAR Part II).`;
   }
   return null;
@@ -2102,7 +2147,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
       {c.purgeAt ? (
         <p className="mt-4 flex items-start gap-2 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm font-semibold text-[var(--dim)]">
           <Trash2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> This finished case will be automatically deleted on{" "}
-          {new Date(c.purgeAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })} under the
+          {new Date(c.purgeAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: IST_TIME_ZONE })} under the
           retention policy. Download your AirSewa pack or copy the letter if you want to keep them.
         </p>
       ) : null}
@@ -2169,7 +2214,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>
                 Next date:{" "}
-                {new Date(`${nextDeadline.dueAt}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}{" "}
+                {new Date(`${nextDeadline.dueAt}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE })}{" "}
                 — {nextDeadline.message}
               </span>
             </p>

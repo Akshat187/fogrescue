@@ -1,0 +1,71 @@
+// Pure Fog watch helpers (unit-tested in tests/weather.test.ts): refresh
+// cadence, risk filtering, legend, and the schematic India outline.
+// The fog-risk bands are a FogRescue indicator derived from visibility
+// only — not an official IMD, DGCA or airport warning (docs/WEATHER.md).
+
+/** Auto-refresh cadence; matches the server's 10-minute weather cache. */
+export const WEATHER_REFRESH_MS = 600_000;
+
+/**
+ * Auto-refresh only while the page is actually being looked at: pause when
+ * the tab is hidden or the device is offline. Returning false from
+ * react-query's refetchInterval disables the timer; refetchOnWindowFocus /
+ * refetchOnReconnect then catch up when the passenger comes back.
+ */
+export function weatherRefetchInterval(state: { visibilityState: string; online: boolean }): number | false {
+  return state.visibilityState === "visible" && state.online ? WEATHER_REFRESH_MS : false;
+}
+
+export type FogRiskBand = "severe" | "high" | "moderate" | "low" | "unknown";
+export type WeatherRiskFilter = FogRiskBand | "all";
+
+export function filterWeatherEntries<T extends { fogRisk: string }>(entries: T[], filter: WeatherRiskFilter): T[] {
+  return filter === "all" ? [...entries] : entries.filter((e) => e.fogRisk === filter);
+}
+
+export const RISK_COLORS: Record<FogRiskBand, string> = {
+  severe: "#b91c1c",
+  high: "#c2410c",
+  moderate: "#b45309",
+  low: "#15803d",
+  unknown: "#6b7280",
+};
+
+/** Legend rows: band, visibility threshold, plain meaning. */
+export const RISK_LEGEND: { band: FogRiskBand; label: string; threshold: string }[] = [
+  { band: "severe", label: "Severe", threshold: "visibility below 550 m" },
+  { band: "high", label: "High", threshold: "visibility 550-999 m" },
+  { band: "moderate", label: "Moderate", threshold: "visibility 1,000-2,999 m" },
+  { band: "low", label: "Low", threshold: "visibility 3,000 m or more" },
+  { band: "unknown", label: "Unavailable / unknown", threshold: "visibility not reported — nothing guessed" },
+];
+
+export const FOG_RISK_INDICATOR_LABEL =
+  "FogRescue fog-risk indicator (not an official IMD, DGCA or airport warning)";
+
+// Schematic map projection: simple lon/lat scaling into a 295x310 viewBox.
+// No map tiles, no CDN. The outline below is a hand-drawn schematic for
+// orientation only — NOT an official or survey boundary depiction.
+export function projectIndia(lat: number, lon: number): { x: number; y: number } {
+  return { x: (lon - 68) * 10, y: (37.5 - lat) * 10 };
+}
+
+/** Rough India outline as [lon, lat] points, clockwise from Kashmir. */
+export const INDIA_OUTLINE_LONLAT: [number, number][] = [
+  [74.0, 34.6], [75.8, 35.6], [78.0, 35.0], [78.9, 33.8], [79.4, 32.4],
+  [80.3, 30.8], [82.0, 29.6], [84.5, 28.3], [87.0, 27.9], [88.1, 27.9],
+  [89.6, 26.9], [92.0, 27.9], [95.0, 29.3], [97.4, 28.2], [96.2, 27.2],
+  [94.8, 25.6], [94.6, 24.0], [92.9, 23.9], [92.3, 22.0], [91.0, 22.2],
+  [89.1, 21.7], [87.1, 21.6], [86.4, 20.1], [84.9, 18.3], [82.3, 16.5],
+  [80.3, 13.5], [79.9, 10.3], [77.6, 8.1], [76.2, 9.9], [75.8, 11.3],
+  [74.8, 13.3], [73.5, 15.9], [72.9, 18.9], [72.7, 20.7], [70.2, 20.7],
+  [69.0, 22.2], [68.2, 23.7], [69.6, 24.6], [70.1, 26.8], [69.6, 28.3],
+  [71.1, 29.4], [72.6, 30.2], [74.4, 31.6], [73.9, 33.0],
+];
+
+export function indiaOutlinePath(): string {
+  return INDIA_OUTLINE_LONLAT.map(([lon, lat], i) => {
+    const { x, y } = projectIndia(lat, lon);
+    return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ") + " Z";
+}

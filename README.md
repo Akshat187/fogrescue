@@ -151,10 +151,19 @@ nosniff, referrer/permissions policy) are set on all responses.
 ## Fog watch, flight status, notifications (13 Dec 2026)
 `/weather` shows observed airport METAR (AviationWeather, free/no key)
 with Open-Meteo forecast fallback for 20 Indian airports: visibility,
-temperature, wind, fog-risk band, source, observed time and freshness
+temperature, wind, the **FogRescue fog-risk indicator (not an official
+IMD, DGCA or airport warning** — visibility bands documented in
+`docs/WEATHER.md`), source, observed time and freshness
 (fresh/recent/stale). Weather is context only — it never proves why a
 flight was disrupted and never decides DGCA rights. Responses cache
-10 minutes. Flight status uses a provider abstraction
+10 minutes; the page auto-refreshes every 10 minutes while visible
+(paused hidden/offline), offers manual refresh (server-throttled to
+1/min/airport), shows last successful update + last attempt in IST, and
+retains last successful data labelled stale when a refresh fails. IMD is
+an opt-in fail-closed provider (`FOGRESCUE_IMD_API_KEY` +
+`FOGRESCUE_IMD_STATION_IDS` after IMD onboarding/terms; partial config =
+IMD off, METAR/Open-Meteo keep serving) — investigation in
+`docs/WEATHER.md`. Flight status uses a provider abstraction
 (`server/src/intelligence.ts`): set `FOGRESCUE_FLIGHT_PROVIDER=flightaware`
 + `FOGRESCUE_FLIGHT_API_KEY` (paid AeroAPI key, owner decision) to enable;
 without both it fails closed with `configured:false` and no invented

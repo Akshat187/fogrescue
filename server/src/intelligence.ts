@@ -3,8 +3,12 @@
 // prove why a particular flight was delayed or cancelled, and never decide
 // DGCA entitlement (rules.ts does that from confirmed facts).
 // Free, no-key sources: AviationWeather METAR (observed) + Open-Meteo
-// (forecast/current model). Flight tracking needs a paid provider key and
-// fails closed without one — no fabricated status, ever.
+// (forecast/current model). IMD (api.imd.gov.in) is an opt-in provider that
+// fails closed until the owner completes IMD onboarding (API key + station
+// mapping + terms — see docs/WEATHER.md); it never fabricates data and its
+// current-weather product reports no visibility, so it cannot drive the
+// fog-risk indicator on its own. Flight tracking needs a paid provider key
+// and fails closed without one — no fabricated status, ever.
 
 export type Airport = { iata: string; icao: string; city: string; name: string; lat: number; lon: number };
 export const AIRPORTS: Airport[] = [
@@ -51,6 +55,17 @@ export function fogRisk(visibilityM: number | null): FogRisk {
   return "low";
 }
 
+export const WEATHER_CACHE_MS = 600_000; // 10 minutes, matches UI auto-refresh
+export const WEATHER_MANUAL_REFRESH_MIN_MS = 60_000; // provider protection
+export const WEATHER_FETCH_TIMEOUT_MS = 6_000;
+export const FOG_RISK_INDICATOR_LABEL =
+  "FogRescue fog-risk indicator (not an official IMD, DGCA or airport warning)";
+export const FOG_RISK_METHODOLOGY =
+  "Derived by FogRescue from reported/forecast visibility only: severe below 550 m, high 550-999 m, moderate 1,000-2,999 m, low 3,000 m or more, unknown when visibility is not reported. It is not an official IMD, DGCA or airport warning, not a delay/cancellation prediction, and never proves why a flight was disrupted. See docs/WEATHER.md.";
+export function fogRiskLabel(risk: FogRisk): string {
+  return `FogRescue fog-risk indicator: ${risk}`;
+}
+
 export type WeatherReport = {
   airport: Airport;
   kind: "observed" | "forecast";
@@ -66,15 +81,23 @@ export type WeatherReport = {
   windKmh: number | null;
   condition: string;
   fogRisk: FogRisk;
+  fogRiskLabel: string;
+  indicatorLabel: string;
+  methodology: string;
   rawMetar: string | null;
   disclaimer: string;
+  /** True when this report came from the server cache (fresh or retained
+   * after a failed refresh) rather than a just-completed provider call. */
+  servedFromCache: boolean;
+  /** Why cached/stale data is being shown, or null on a fresh fetch. */
+  refreshNote: string | null;
 };
 export const WEATHER_DISCLAIMER =
   "Weather is context only. Conditions at an airport do not prove why your flight was delayed or cancelled, and do not decide your DGCA rights — the airline must state and prove the cause.";
 
 type FetchFn = typeof fetch;
-async function fetchJson(url: string, fetchFn: FetchFn, headers?: Record<string, string>): Promise<any> {
-  const res = await fetchFn(url, { headers: { accept: "application/json", ...headers }, signal: AbortSignal.timeout(6000) });
+async function fetchJson(url: string, fetchFn: FetchFn, headers?: Record<string, string>, timeoutMs = WEATHER_FETCH_TIMEOUT_MS): Promise<any> {
+  const res = await fetchFn(url, { headers: { accept: "application/json", ...headers }, signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new Error(`provider HTTP ${res.status}`);
   return res.json();
 }
@@ -95,7 +118,9 @@ export function parseMetar(airport: Airport, row: any, fetchedAt = new Date().to
     temperatureC: num(row?.temp), dewpointC: num(row?.dewp), humidityPct: null,
     windKmh: num(row?.wspd) == null ? null : Math.round(num(row.wspd)! * 1.852),
     condition: foggy ? "Fog / mist / haze reported in METAR" : visM != null && visM < 3000 ? "Reduced visibility reported" : "No fog reported in latest METAR",
-    fogRisk: fogRisk(visM), rawMetar: raw, disclaimer: WEATHER_DISCLAIMER,
+    fogRisk: fogRisk(visM), fogRiskLabel: fogRiskLabel(fogRisk(visM)),
+    indicatorLabel: FOG_RISK_INDICATOR_LABEL, methodology: FOG_RISK_METHODOLOGY,
+    rawMetar: raw, disclaimer: WEATHER_DISCLAIMER, servedFromCache: false, refreshNote: null,
   };
 }
 export function parseOpenMeteo(airport: Airport, json: any, fetchedAt = new Date().toISOString()): WeatherReport {
@@ -114,16 +139,18 @@ export function parseOpenMeteo(airport: Airport, json: any, fetchedAt = new Date
     temperatureC: num(cur.temperature_2m), dewpointC: null, humidityPct: num(cur.relative_humidity_2m),
     windKmh: num(cur.wind_speed_10m),
     condition: visM != null && visM < 1000 ? "Forecast low visibility — fog possible" : "Forecast visibility not in fog range",
-    fogRisk: fogRisk(visM), rawMetar: null, disclaimer: WEATHER_DISCLAIMER,
+    fogRisk: fogRisk(visM), fogRiskLabel: fogRiskLabel(fogRisk(visM)),
+    indicatorLabel: FOG_RISK_INDICATOR_LABEL, methodology: FOG_RISK_METHODOLOGY,
+    rawMetar: null, disclaimer: WEATHER_DISCLAIMER, servedFromCache: false, refreshNote: null,
   };
 }
 
 export interface WeatherProvider { name: string; getWeather(airport: Airport): Promise<WeatherReport>; }
 export class MetarProvider implements WeatherProvider {
   name = "aviationweather-metar";
-  constructor(private fetchFn: FetchFn = fetch) {}
+  constructor(private fetchFn: FetchFn = fetch, private timeoutMs = WEATHER_FETCH_TIMEOUT_MS) {}
   async getWeather(airport: Airport): Promise<WeatherReport> {
-    const json = await fetchJson(`https://aviationweather.gov/api/data/metar?ids=${airport.icao}&format=json&hours=3`, this.fetchFn);
+    const json = await fetchJson(`https://aviationweather.gov/api/data/metar?ids=${airport.icao}&format=json&hours=3`, this.fetchFn, undefined, this.timeoutMs);
     const row = Array.isArray(json) ? json[0] : null;
     if (!row) throw new Error("no METAR available");
     return parseMetar(airport, row);
@@ -131,28 +158,191 @@ export class MetarProvider implements WeatherProvider {
 }
 export class OpenMeteoProvider implements WeatherProvider {
   name = "open-meteo";
-  constructor(private fetchFn: FetchFn = fetch) {}
+  constructor(private fetchFn: FetchFn = fetch, private timeoutMs = WEATHER_FETCH_TIMEOUT_MS) {}
   async getWeather(airport: Airport): Promise<WeatherReport> {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${airport.lat}&longitude=${airport.lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m&hourly=visibility&forecast_days=1&timezone=UTC`;
-    return parseOpenMeteo(airport, await fetchJson(url, this.fetchFn));
+    return parseOpenMeteo(airport, await fetchJson(url, this.fetchFn, undefined, this.timeoutMs));
   }
 }
 
+// ---- IMD (India Meteorological Department): opt-in, fail-closed ----------
+// Investigation 13 Dec 2026 (docs/WEATHER.md): IMD runs an API portal at
+// api.imd.gov.in (reference: /public/api_reference.html) with endpoints such
+// as /api/v1/current_wx and /api/v1/cityforecast. Calls without an API key
+// return 401; organisational use is arranged with IMD's nodal officer under
+// IMD's terms, no public licence/rate card is published, and IP whitelisting
+// has been reported. Historical data is chargeable via dsp.imdpune.gov.in.
+// FogRescue therefore ships NO IMD key, NO station mapping and NO scraped
+// IMD data. The provider below only activates when the owner sets ALL of
+// FOGRESCUE_IMD_API_KEY + FOGRESCUE_IMD_STATION_IDS (JSON IATA -> IMD station
+// id) after onboarding; partial/invalid config fails closed and METAR +
+// Open-Meteo keep serving. current_wx documents temperature, humidity, wind
+// and a present-weather code but NO visibility, so an IMD report honestly
+// carries visibilityM=null and fog-risk indicator "unknown" (unless a future
+// response carries an explicit visibility-in-metres field). It sits after
+// METAR in the chain so airport-observed visibility wins when available.
+// The exact JSON key spellings could not be verified without a key, so the
+// parser accepts the documented label variants and throws (falling through
+// to Open-Meteo) when nothing recognisable is present — verify the mapping
+// against a live response during onboarding before trusting it.
+export type ImdConfig = { apiKey: string; stationIds: Record<string, string>; apiKeyHeader: string; baseUrl: string };
+export function imdConfigFromEnv(env: NodeJS.ProcessEnv = process.env): { config: ImdConfig | null; configured: boolean; note: string } {
+  const apiKey = env.FOGRESCUE_IMD_API_KEY?.trim() ?? "";
+  const rawStations = env.FOGRESCUE_IMD_STATION_IDS?.trim() ?? "";
+  const apiKeyHeader = (env.FOGRESCUE_IMD_API_KEY_HEADER?.trim() || "x-api-key").toLowerCase();
+  const baseUrl = (env.FOGRESCUE_IMD_BASE_URL?.trim() || "https://api.imd.gov.in/api/v1").replace(/\/+$/, "");
+  if (!apiKey && !rawStations) return { config: null, configured: false, note: "IMD not configured (needs an IMD API key + station mapping after IMD onboarding and terms agreement); using METAR/Open-Meteo." };
+  if (!apiKey || !rawStations) return { config: null, configured: false, note: "IMD config incomplete: set both FOGRESCUE_IMD_API_KEY and FOGRESCUE_IMD_STATION_IDS, or neither. IMD disabled (fail-closed); using METAR/Open-Meteo." };
+  let stationIds: Record<string, string>;
+  try {
+    const parsed: unknown = JSON.parse(rawStations);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
+    stationIds = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v !== "string" && typeof v !== "number") throw new Error("bad station id");
+      stationIds[k.trim().toUpperCase()] = String(v);
+    }
+    if (Object.keys(stationIds).length === 0) throw new Error("empty");
+  } catch {
+    return { config: null, configured: false, note: "FOGRESCUE_IMD_STATION_IDS is not a JSON object like {\"DEL\":\"42182\"}. IMD disabled (fail-closed); using METAR/Open-Meteo." };
+  }
+  if (!baseUrl.startsWith("https://")) return { config: null, configured: false, note: "FOGRESCUE_IMD_BASE_URL must be https. IMD disabled (fail-closed); using METAR/Open-Meteo." };
+  if (!/^[a-z0-9-]+$/.test(apiKeyHeader)) return { config: null, configured: false, note: "FOGRESCUE_IMD_API_KEY_HEADER is not a valid header name. IMD disabled (fail-closed); using METAR/Open-Meteo." };
+  return { config: { apiKey, stationIds, apiKeyHeader, baseUrl }, configured: true, note: "IMD configured via env (key + station mapping). Verify field mapping and licence terms against the live IMD response; visibility is not part of current_wx, so the fog-risk indicator stays unknown on IMD-only reports." };
+}
+
+const IMD_WEATHER_CODES: Record<number, string> = {
+  4: "Visibility reduced by smoke (IMD weather code 04)",
+  5: "Haze (IMD weather code 05)",
+  10: "Mist (IMD weather code 10)",
+  11: "Patches of shallow fog (IMD weather code 11)",
+  12: "Shallow fog (IMD weather code 12)",
+  28: "Fog (IMD weather code 28)",
+};
+function pickNum(row: any, keys: string[]): number | null {
+  for (const k of keys) {
+    const v = row?.[k];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+  }
+  return null;
+}
+function pickStr(row: any, keys: string[]): string | null {
+  for (const k of keys) { const v = row?.[k]; if (typeof v === "string" && v.trim()) return v.trim(); if (typeof v === "number") return String(v); }
+  return null;
+}
+export function parseImdCurrentWx(airport: Airport, json: any, stationId: string, fetchedAt = new Date().toISOString()): WeatherReport {
+  const rows: any[] = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : Array.isArray(json?.result) ? json.result : [json];
+  const row = rows.find((r) => pickStr(r, ["Station Id", "StationId", "station_id", "stationId", "id"]) === stationId) ?? rows[0];
+  if (!row || typeof row !== "object") throw new Error("IMD response had no station row");
+  const temperatureC = pickNum(row, ["Temperature", "temperature", "temp", "Temp", "temperature_c"]);
+  const humidityPct = pickNum(row, ["Humidity", "humidity", "relative_humidity", "RH"]);
+  // Wind unit is not verified for current_wx; only an explicit km/h field is
+  // trusted. Guessing knots vs km/h would fabricate a number.
+  const windKmh = pickNum(row, ["wind_speed_kmh", "WindSpeedKmh", "windSpeedKmh"]);
+  const code = pickNum(row, ["Weather Code", "weather_code", "weatherCode", "wx_code"]);
+  const visM = pickNum(row, ["visibility_m", "Visibility_m", "visibilityM"]);
+  if (temperatureC == null && humidityPct == null && code == null && visM == null) {
+    throw new Error("IMD response had no recognisable fields (field mapping unverified — see docs/WEATHER.md)");
+  }
+  const dateStr = pickStr(row, ["Date of Observation", "date_of_observation", "observation_date", "Date", "date"]);
+  const timeStr = pickStr(row, ["Time of Observation", "time_of_observation", "observation_time", "Time", "time"]);
+  let observedAt: string | null = null;
+  if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const t = timeStr && /^\d{1,2}:\d{2}/.test(timeStr) ? timeStr.slice(0, 5).padStart(5, "0") : "00:00";
+    const parsed = Date.parse(`${dateStr}T${t}:00Z`); // IMD documents observation time in UTC
+    if (Number.isFinite(parsed)) observedAt = new Date(parsed).toISOString();
+  }
+  const f = freshnessLabel(observedAt, Date.parse(fetchedAt));
+  const codeText = code == null ? null : IMD_WEATHER_CODES[code] ?? `IMD present-weather code ${code}`;
+  const risk = fogRisk(visM);
+  return {
+    airport, kind: "observed",
+    source: `IMD current weather (api.imd.gov.in, station ${stationId}${visM == null ? "; visibility not reported by this product" : ""})`,
+    observedAt, fetchedAt, ...f, visibilityM: visM, temperatureC, dewpointC: null, humidityPct, windKmh,
+    condition: `${codeText ?? "IMD current weather reported"}${visM == null ? " — visibility not reported, so the FogRescue fog-risk indicator is unknown" : ""}`,
+    fogRisk: risk, fogRiskLabel: fogRiskLabel(risk),
+    indicatorLabel: FOG_RISK_INDICATOR_LABEL, methodology: FOG_RISK_METHODOLOGY,
+    rawMetar: null, disclaimer: WEATHER_DISCLAIMER, servedFromCache: false, refreshNote: null,
+  };
+}
+export class ImdProvider implements WeatherProvider {
+  name = "imd-current-wx";
+  constructor(private config: ImdConfig, private fetchFn: FetchFn = fetch, private timeoutMs = WEATHER_FETCH_TIMEOUT_MS) {}
+  async getWeather(airport: Airport): Promise<WeatherReport> {
+    const stationId = this.config.stationIds[airport.iata];
+    if (!stationId) throw new Error(`IMD station not mapped for ${airport.iata} (FOGRESCUE_IMD_STATION_IDS)`);
+    const json = await fetchJson(`${this.config.baseUrl}/current_wx?id=${encodeURIComponent(stationId)}`, this.fetchFn, { [this.config.apiKeyHeader]: this.config.apiKey }, this.timeoutMs);
+    return parseImdCurrentWx(airport, json, stationId);
+  }
+}
+
+/** Default provider chain: METAR (airport-observed visibility) first, IMD
+ * only when fully configured via env, Open-Meteo forecast last. */
+export function defaultWeatherProviders(env: NodeJS.ProcessEnv = process.env, fetchFn: FetchFn = fetch): WeatherProvider[] {
+  const imd = imdConfigFromEnv(env);
+  return [new MetarProvider(fetchFn), ...(imd.config ? [new ImdProvider(imd.config, fetchFn)] : []), new OpenMeteoProvider(fetchFn)];
+}
+export function weatherProviderStatus(env: NodeJS.ProcessEnv = process.env): { active: string[]; imdConfigured: boolean; imdNote: string } {
+  const imd = imdConfigFromEnv(env);
+  return { active: defaultWeatherProviders(env).map((p) => p.name), imdConfigured: imd.configured, imdNote: imd.note };
+}
+
 // 10-minute cache: respect free providers, avoid hammering on fog mornings.
+// Round 1 refresh semantics:
+// - Normal reads serve the cache for WEATHER_CACHE_MS (matches the UI's
+//   10-minute auto-refresh, which pauses while the tab is hidden/offline).
+// - Manual refresh (forceRefresh) bypasses the cache, but at most once per
+//   minute per airport; sooner requests get the cached report + a note.
+// - A failed refresh RETAINS the last successful report (servedFromCache +
+//   refreshNote, freshness recomputed) instead of blanking the page. Only a
+//   cold cache with every provider down throws — nothing is guessed.
+// - Concurrent requests for the same airport+provider chain share one
+//   in-flight fetch (no stampede on a fog morning).
 const cache = new Map<string, { at: number; report: WeatherReport }>();
-export async function getAirportWeather(code: string, providers: WeatherProvider[] = [new MetarProvider(), new OpenMeteoProvider()], now = Date.now()): Promise<WeatherReport> {
+const inflight = new Map<string, Promise<WeatherReport>>();
+function cachedCopy(hit: { at: number; report: WeatherReport }, now: number, note: string | null): WeatherReport {
+  const f = freshnessLabel(hit.report.observedAt, now);
+  return { ...hit.report, ...f, servedFromCache: true, refreshNote: note };
+}
+export async function getAirportWeather(
+  code: string,
+  providers?: WeatherProvider[],
+  now = Date.now(),
+  opts: { forceRefresh?: boolean } = {},
+): Promise<WeatherReport> {
   const airport = findAirport(code);
   if (!airport) throw new Error(`Unknown airport code "${code}". Use a supported Indian airport code like DEL, BOM, BLR, HYD.`);
-  const hit = cache.get(airport.iata);
-  if (hit && now - hit.at < 600_000) return hit.report;
-  let lastErr: unknown = null;
-  for (const p of providers) {
-    try { const report = await p.getWeather(airport); cache.set(airport.iata, { at: now, report }); return report; }
-    catch (e) { lastErr = e; }
+  const chain = providers ?? defaultWeatherProviders();
+  const key = `${airport.iata}|${chain.map((p) => p.name).join(",")}`;
+  const hit = cache.get(key);
+  if (hit && now - hit.at < WEATHER_CACHE_MS) {
+    if (!opts.forceRefresh) return cachedCopy(hit, now, null);
+    if (now - hit.at < WEATHER_MANUAL_REFRESH_MIN_MS) {
+      return cachedCopy(hit, now, `Manual refresh is limited to once a minute per airport to protect the free providers; showing data fetched ${hit.report.fetchedAt}.`);
+    }
   }
-  throw new Error(`Weather is temporarily unavailable for ${airport.city} (${airport.iata}). No conditions are shown rather than guessing. (${lastErr instanceof Error ? lastErr.message : "provider error"})`);
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const attempt = (async (): Promise<WeatherReport> => {
+    let lastErr: unknown = null;
+    for (const p of chain) {
+      try {
+        const report = await p.getWeather(airport);
+        const fresh = { ...report, servedFromCache: false, refreshNote: null };
+        cache.set(key, { at: now, report: fresh });
+        return fresh;
+      } catch (e) { lastErr = e; }
+    }
+    if (hit) {
+      return cachedCopy(hit, now, `Refresh failed (${lastErr instanceof Error ? lastErr.message : "provider error"}); showing the last successful data fetched ${hit.report.fetchedAt}.`);
+    }
+    throw new Error(`Weather is temporarily unavailable for ${airport.city} (${airport.iata}). No conditions are shown rather than guessing. (${lastErr instanceof Error ? lastErr.message : "provider error"})`);
+  })();
+  inflight.set(key, attempt);
+  try { return await attempt; } finally { inflight.delete(key); }
 }
-export function clearWeatherCache() { cache.clear(); }
+export function clearWeatherCache() { cache.clear(); inflight.clear(); }
 
 // ---- Flight tracking: provider abstraction, fail-closed -------------------
 export type FlightStatus = {
@@ -233,11 +423,17 @@ export type AirportWeatherEntry = {
   windKmh: number | null;
   condition: string;
   fogRisk: FogRisk;
+  fogRiskLabel: string;
+  servedFromCache: boolean;
+  refreshNote: string | null;
   error: string | null;
 };
 export type AirportWeatherBatch = {
   generatedAt: string;
   label: string;
+  indicatorLabel: string;
+  methodology: string;
+  providers: { active: string[]; imdConfigured: boolean; imdNote: string };
   disclaimer: string;
   summary: Record<FogRisk, number>;
   failures: number;
@@ -250,11 +446,17 @@ export function sortWeatherEntries(entries: AirportWeatherEntry[]): AirportWeath
     (a.visibilityM ?? Number.MAX_SAFE_INTEGER) - (b.visibilityM ?? Number.MAX_SAFE_INTEGER) ||
     a.airport.city.localeCompare(b.airport.city));
 }
+export type WeatherRiskFilter = FogRisk | "all";
+export function filterWeatherEntries(entries: AirportWeatherEntry[], filter: WeatherRiskFilter): AirportWeatherEntry[] {
+  return filter === "all" ? [...entries] : entries.filter((e) => e.fogRisk === filter);
+}
 export async function getAllAirportWeather(
-  providers: WeatherProvider[] = [new MetarProvider(), new OpenMeteoProvider()],
+  providers?: WeatherProvider[],
   now = Date.now(),
+  opts: { forceRefresh?: boolean } = {},
 ): Promise<AirportWeatherBatch> {
-  const settled = await Promise.allSettled(AIRPORTS.map((a) => getAirportWeather(a.iata, providers, now)));
+  const chain = providers ?? defaultWeatherProviders();
+  const settled = await Promise.allSettled(AIRPORTS.map((a) => getAirportWeather(a.iata, chain, now, opts)));
   const entries: AirportWeatherEntry[] = settled.map((result, i) => {
     const airport = AIRPORTS[i]!;
     if (result.status === "fulfilled") {
@@ -264,7 +466,8 @@ export async function getAllAirportWeather(
         observedAt: r.observedAt, fetchedAt: r.fetchedAt, freshness: r.freshness,
         ageMinutes: r.ageMinutes, visibilityM: r.visibilityM,
         temperatureC: r.temperatureC, windKmh: r.windKmh, condition: r.condition,
-        fogRisk: r.fogRisk, error: null,
+        fogRisk: r.fogRisk, fogRiskLabel: r.fogRiskLabel,
+        servedFromCache: r.servedFromCache, refreshNote: r.refreshNote, error: null,
       };
     }
     return {
@@ -272,15 +475,22 @@ export async function getAllAirportWeather(
       fetchedAt: new Date(now).toISOString(), freshness: "unknown", ageMinutes: null,
       visibilityM: null, temperatureC: null, windKmh: null,
       condition: "Weather unavailable right now — no conditions are shown rather than guessing.",
-      fogRisk: "unknown",
+      fogRisk: "unknown", fogRiskLabel: fogRiskLabel("unknown"),
+      servedFromCache: false, refreshNote: null,
       error: `Weather is temporarily unavailable for ${airport.city} (${airport.iata}).`,
     };
   });
   const summary: Record<FogRisk, number> = { severe: 0, high: 0, moderate: 0, low: 0, unknown: 0 };
   for (const e of entries) summary[e.fogRisk]++;
+  const imdActive = chain.some((p) => p.name === "imd-current-wx");
   return {
     generatedAt: new Date(now).toISOString(),
     label: DISRUPTION_LABEL,
+    indicatorLabel: FOG_RISK_INDICATOR_LABEL,
+    methodology: FOG_RISK_METHODOLOGY,
+    providers: providers
+      ? { active: chain.map((p) => p.name), imdConfigured: imdActive, imdNote: imdActive ? "IMD provider active in this chain." : "IMD not in this provider chain; using METAR/Open-Meteo." }
+      : weatherProviderStatus(),
     disclaimer: WEATHER_DISCLAIMER,
     summary,
     failures: entries.filter((e) => e.status === "unavailable").length,

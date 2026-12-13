@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { IST_TIME_ZONE } from "./ist";
 
 // ---- Turnstile -------------------------------------------------------------
 declare global {
@@ -244,7 +245,7 @@ export function DocumentsPanel({ caseId, accessToken }: { caseId: number; access
               <h3 className="mt-5 text-sm font-extrabold">Evidence timeline</h3>
               <ol className="mt-2 space-y-1.5 text-sm text-[var(--dim)]">
                 {q.data.timeline.map((t, i) => (
-                  <li key={`${t.at}-${i}`}><time dateTime={t.at}>{new Date(t.at).toLocaleDateString("en-IN")}</time> · {t.label}</li>
+                  <li key={`${t.at}-${i}`}><time dateTime={t.at}>{new Date(t.at).toLocaleDateString("en-IN", { timeZone: IST_TIME_ZONE })}</time> · {t.label}</li>
                 ))}
               </ol>
             </>
@@ -309,7 +310,7 @@ export function DashboardPage({
                 {q.data.urgent.map((u, i) => (
                   <li key={`${u.caseId}-${u.kind}-${i}`} className="flex flex-wrap items-center gap-2 text-sm">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-extrabold ${u.overdue ? "bg-[var(--bad-bg)] text-[var(--bad)]" : "bg-[var(--warn-bg)] text-[var(--warn)]"}`}>
-                      {u.overdue ? "Overdue" : "Due"} {new Date(u.dueAt).toLocaleDateString("en-IN")}
+                      {u.overdue ? "Overdue" : "Due"} {new Date(u.dueAt).toLocaleDateString("en-IN", { timeZone: IST_TIME_ZONE })}
                     </span>
                     <span><strong>{u.title}</strong> — {u.message}</span>
                     <button type="button" onClick={() => onOpenCase(u.caseId)} className="ml-auto rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-bold">Open case</button>

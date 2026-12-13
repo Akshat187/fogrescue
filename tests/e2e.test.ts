@@ -200,6 +200,10 @@ test("e2e: weather batch sorted severe-first, partial failure honest, cached, no
     assert.equal(r.failures, 1);
     assert.equal(r.summary.severe, 1);
     assert.match(r.label, /Weather risk only — this is not delay or cancellation data/);
+    assert.match(r.indicatorLabel, /FogRescue fog-risk indicator \(not an official IMD, DGCA or airport warning\)/);
+    assert.match(r.methodology, /below 550 m/);
+    assert.equal(r.entries[0].fogRiskLabel, "FogRescue fog-risk indicator: severe");
+    assert.equal(r.providers.imdConfigured, false);
     assert.match(r.disclaimer, /do not prove/);
     assert.equal(typeof r.entries[0].airport.lat, "number", "lat/lon present for the dot map");
     assert.equal(r.entries[0].delayMinutes, undefined, "no invented delay data");
@@ -216,9 +220,13 @@ test("static mobile/contrast guards for new UI (not a browser test)", () => {
   const app = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf8");
   const html = readFileSync(new URL("../client/index.html", import.meta.url), "utf8");
   assert.match(html, /name="viewport"[^>]*width=device-width/, "mobile viewport meta present");
-  assert.match(app, /Schematic dot map/, "schematic SVG airport map present");
+  assert.match(app, /Schematic outline of India/, "schematic India outline map present");
+  assert.match(app, /not an official boundary/, "outline labelled not an official boundary");
+  assert.match(app, /FogRescue fog-risk indicator legend/, "indicator legend present");
+  assert.match(app, /Refresh now/, "manual refresh present");
+  assert.match(app, /Last successful update/, "last-success display present");
   assert.doesNotMatch(app, /tile\.openstreetmap|maps\.googleapis|basemaps\.cartocdn/, "no external map tiles/CDN");
-  assert.match(app, /Filter airports by fog risk/, "risk filter present");
+  assert.match(app, /Filter airports by FogRescue fog-risk indicator/, "risk filter present");
   assert.match(app, /Export my data \(JSON\)/, "export UI present");
   assert.match(app, /Type DELETE to confirm/, "typed-delete confirmation present");
   assert.match(app, /Site health is owner-only/, "admin denied message present");

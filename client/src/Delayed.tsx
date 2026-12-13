@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, CloudFog, Copy, ExternalLink, MessageCircle, Plane, Scale, Share2 } from "lucide-react";
 import { api, type ApiResponse } from "./api";
+import { istToday } from "./ist";
 
 type Result = ApiResponse<typeof api, "winterDisruption">;
 const input = "w-full rounded-xl border border-slate-600 bg-[#0d1b2e] px-3.5 py-2.5 text-base text-white placeholder:text-slate-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/30";
@@ -10,7 +11,7 @@ const label = "grid gap-1.5 text-sm font-bold text-slate-200";
 export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWeather: () => void }) {
   const [airline, setAirline] = useState("IndiGo");
   const [flightNumber, setFlightNumber] = useState("");
-  const [flightDate, setFlightDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [flightDate, setFlightDate] = useState(() => istToday());
   const [origin, setOrigin] = useState("DEL");
   const [destination, setDestination] = useState("");
   const [disruptionType, setDisruptionType] = useState<"delayed" | "cancelled" | "denied_boarding">("delayed");
@@ -90,7 +91,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
             {r ? (
               <div className="mt-5 grid gap-3 text-sm" aria-live="polite">
                 <p className="rounded-2xl bg-white/5 p-3 text-slate-200"><strong className="text-white">Flight status:</strong> {r.flight.configured ? r.flight.status : "Live tracking not switched on"} — {r.flight.message}</p>
-                {r.weather ? <p className="rounded-2xl bg-white/5 p-3 text-slate-200"><strong className="text-white">{r.weather.city} ({r.weather.airport}) fog risk: {r.weather.fogRisk}</strong>{r.weather.visibilityM != null ? ` · visibility ${r.weather.visibilityM} m` : ""} · {r.weather.condition} · {r.weather.source} · {r.weather.freshness}. Weather is context only — it does not prove why your flight was disrupted.</p>
+                {r.weather ? <p className="rounded-2xl bg-white/5 p-3 text-slate-200"><strong className="text-white">{r.weather.city} ({r.weather.airport}) {r.weather.fogRiskLabel} (not an official warning)</strong>{r.weather.visibilityM != null ? ` · visibility ${r.weather.visibilityM} m` : ""} · {r.weather.condition} · {r.weather.source} · {r.weather.freshness}. Weather is context only — it does not prove why your flight was disrupted.</p>
                 : <p className="rounded-2xl bg-white/5 p-3 text-slate-200">Airport weather unavailable for that origin code — nothing guessed. <button type="button" onClick={onWeather} className="font-bold text-amber-300 underline">Open Fog watch</button></p>}
               </div>
             ) : <p className="mt-5 text-sm text-slate-400">Fill your flight and tap “Show my options”. Live status appears only if a provider is configured; otherwise FogRescue says so plainly.</p>}
