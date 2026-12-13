@@ -381,3 +381,21 @@ footer a,footer button{min-height:48px}
 .cockpit-tile span:not(.cockpit-tile-label){display:block;margin-top:.3rem;color:#cbd5e1;font-size:.875rem}
 .case-timeline-panel{box-shadow:var(--shadow-card)}
 .premium-empty{border:1px dashed rgb(85 197 232/.45);border-radius:18px;padding:1rem;background:rgb(255 255 255/.04)}
+/* Gemini round: tarmac pass, SMS triage/PII x-ray, ladder, gate agent, locker */
+.tarmac-pass{position:relative}
+.tarmac-stub{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;margin-top:1rem;border-top:2px dashed #cbd5e1;padding-top:.8rem;font-size:.68rem;font-weight:900;letter-spacing:.14em;color:#475569}
+.sms-triage{border:1px solid #bae6fd;border-radius:18px;background:#f0f9ff;padding:.9rem 1rem}
+.triage-chip{display:inline-flex;align-items:center;border-radius:999px;background:#082f49;color:#fff;padding:.35rem .8rem;font-size:.8rem;font-weight:800}
+.entitlement-ladder{counter-reset:rung}
+.entitlement-ladder .entitlement-card{position:relative}
+.ladder-rung{margin-left:auto;display:flex;height:2rem;width:2rem;flex-shrink:0;align-items:center;justify-content:center;border-radius:999px;background:var(--navy);color:#f4b95f;font-family:ui-monospace,monospace;font-weight:900}
+.gate-agent-card{border-radius:24px;background:linear-gradient(150deg,#050d1d,#0e3a4d);padding:1.25rem;box-shadow:0 24px 48px -24px rgb(5 13 29/.9)}
+.evidence-locker{border-top:6px solid var(--cyan)}
+/* Claude round */
+.verdict-receipt{display:flex;flex-wrap:wrap;gap:.6rem}
+.verdict-receipt span{border:1px dashed rgb(244 185 95/.6);border-radius:14px;background:rgb(255 255 255/.07);padding:.55rem .9rem;color:#e2e8f0;font-size:.9rem}
+.verdict-receipt strong{color:#f4b95f;font-size:1.15rem}
+.sticky-deadline-bar{position:sticky;bottom:calc(5.5rem + env(safe-area-inset-bottom));z-index:30;display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center;margin-top:1rem;border-radius:18px;background:#050d1d;color:#fff;padding:.8rem 1rem;box-shadow:0 18px 36px -18px rgb(5 13 29/.85)}
+.sticky-deadline-action{color:#cbd5e1;font-size:.875rem}
+@media(min-width:1024px){.sticky-deadline-bar{bottom:1rem}}
+.stale-hatched{background-image:repeating-linear-gradient(45deg,rgb(180 83 9/.10) 0 8px,transparent 8px 16px)!important}

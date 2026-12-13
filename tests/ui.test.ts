@@ -199,3 +199,39 @@ test("ui v4: cockpit, rule trace, evidence checklist no fake %, rail + mobile co
   assert.match(css, /\.cockpit-instruments\{/);
   assert.match(css, /color-scheme:light;--bg:#f4f6fa/);
 });
+
+test("gemini round: tarmac pass, sms triage, pii xray, ladder, gate agent, evidence locker", () => {
+  const app = read("../client/src/App.tsx");
+  const dash = read("../client/src/Dashboard.tsx");
+  const css = read("../client/src/theme.css");
+  assert.match(app, /tarmac-pass/);
+  assert.match(app, /FOGRESCUE · TARMAC PASS/);
+  assert.match(app, /function smsTriage/);
+  assert.match(app, /SMS triage/);
+  assert.match(app, /PII x-ray/);
+  assert.match(app, /masked before any AI reading/);
+  assert.match(app, /Entitlement ladder/);
+  assert.match(app, /Show gate agent/);
+  assert.match(app, /No PNR on this card/);
+  assert.match(dash, /Evidence locker/);
+  assert.doesNotMatch(dash, /evidence\.score\}\/100/);
+  assert.match(css, /\.gate-agent-card\{/);
+  assert.match(css, /\.sms-triage\{/);
+});
+
+test("claude round: paste first, verdict receipt, said vs inferred, sticky deadline, fog list stale hatched", () => {
+  const app = read("../client/src/App.tsx");
+  const css = read("../client/src/theme.css");
+  assert.match(app, /Step 1 · Paste first/);
+  assert.match(app, /aria-label="Verdict receipt"/);
+  assert.match(app, /owed to you/);
+  assert.match(app, /needs proof \/ human/);
+  assert.match(app, /Airline said vs inferred/);
+  assert.match(app, /Inferred from your confirmed facts/);
+  assert.match(app, /sticky-deadline-bar/);
+  assert.match(app, /Fog list first/);
+  assert.match(app, /stale-hatched/);
+  assert.match(app, /trust-strip/);
+  assert.match(css, /\.stale-hatched\{/);
+  assert.match(css, /\.verdict-receipt\{/);
+});

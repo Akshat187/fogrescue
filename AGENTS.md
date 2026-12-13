@@ -187,3 +187,13 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   next action) + timeline panel, desktop left rail (lg+, header
   hidden) + mobile companion bottom nav with active state. UI only;
   DGCA/server untouched. Tests tests/ui.test.ts v4 + Playwright v4.
+- Gemini round (13 Dec 2026, Neon — Nano model does not exist in
+  either Gemini account picker; never claim Nano was used): tarmac
+  boarding-pass stub, local SMS triage + PII x-ray (masked, decides
+  nothing), entitlement ladder (strongest first), Show gate agent
+  card (no PNR), evidence locker (present/missing counts, no /100).
+- Claude round (13 Dec 2026): paste-first hero label, verdict
+  receipt (owed/not owed/needs proof counts from real items),
+  airline-said vs inferred panel, sticky deadline bottom bar on
+  case page, fog list first on mobile with stale rows hatched,
+  trust strip retained.
