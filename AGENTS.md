@@ -31,3 +31,13 @@ It must remain buildable from a fresh clone with public npm dependencies only.
 - Hindi result/letter is deterministic (`hindiVerdict`/`claimLetterHindi` in rules.ts), never LLM-translated. Screenshot OCR is client-side Tesseract.js (eng+hin, lazy import in `client/src/ocr.ts`); the image never leaves the device, only engine/language data load from jsDelivr (CSP-scoped in index.ts). Downgrade facts (`downgraded`, `ticketCostInr`, migration 0009) feed CAR para 3.5.1.
 
 - Weather/flight: `server/src/intelligence.ts` provider abstraction. METAR observed + Open-Meteo forecast fallback, free/no key, 10-min cache, freshness labels; weather NEVER proves disruption cause. Flight status fail-closed without `FOGRESCUE_FLIGHT_PROVIDER=flightaware`+`FOGRESCUE_FLIGHT_API_KEY`; never fabricate status. Notifications in-app only (migration 0010, dedupe_key idempotent, owner-isolated).
+
+- Observability/privacy: `/healthz` = `{ok:true}` only, `/readyz` = DB probe,
+  `/metrics` = admin-header-only counts/config-booleans (server/src/observability.ts,
+  audit-logged counts-only, never secrets/PII). Weather batch
+  (`airportWeatherBatch`, intelligence.ts `getAllAirportWeather`) is
+  weather-risk-only, sorted severe-first, partial failures honest, schematic
+  SVG dot map (no tiles/CDN); providers injectable via server opts for tests,
+  never stubbed in production. Export/delete account in server/src/privacy.ts
+  (signed-in only, PNR masked+scrubbed in export, password+typed DELETE,
+  cascade, backup-retention caveat). HTTP E2E in tests/e2e.test.ts.

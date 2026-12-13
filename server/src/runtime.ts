@@ -26,6 +26,9 @@ export interface ActionContext {
   ownerId: string | null;
   user: { id: number; email: string; name: string } | null;
   db<TSchema extends Record<string, unknown> = Record<string, never>>(): SqliteRemoteDatabase<TSchema>;
+  /** Injectable weather providers (tests stub these; production leaves unset
+   * so the real METAR/Open-Meteo providers run — no fake weather in prod). */
+  weatherProviders?: import("./intelligence.js").WeatherProvider[];
   inference: {
     complete<T>(prompt: string, options: InferenceOptions<T>): Promise<T>;
   };
@@ -288,11 +291,16 @@ export function resolveAdminAuth(presented: string | string[] | undefined): Admi
   return { isAdmin: true, ownerId: ownerIdentity() };
 }
 
-export function createActionContext(database: StandaloneDatabase, auth: AdminAuth = GUEST_AUTH): ActionContext {
+export function createActionContext(
+  database: StandaloneDatabase,
+  auth: AdminAuth = GUEST_AUTH,
+  opts: { weatherProviders?: ActionContext["weatherProviders"] } = {},
+): ActionContext {
   return {
     isAdmin: auth.isAdmin,
     ownerId: auth.user ? `user:${auth.user.id}` : auth.ownerId,
     user: auth.user ?? null,
+    weatherProviders: opts.weatherProviders,
     db: database.db,
     inference: { complete: inferenceComplete },
     // The standalone client owns React Query invalidation after mutations.

@@ -209,3 +209,81 @@ export async function getFlightStatus(flightNumber: string, date: string, env: N
   };
   return new FlightAwareProvider(cfg.apiKey, fetchFn).getFlight(flightNumber, date);
 }
+
+// ---- All-airport weather-risk batch (Fog watch map/list) -------------------
+// "Disruption" here means WEATHER RISK ONLY. There is no delay/cancellation
+// feed behind this batch, so no entry claims a flight is delayed or
+// cancelled; the label says so on every response. Partial provider failures
+// stay visible as unavailable entries (sorted last) instead of being dropped
+// or filled with guessed conditions. The 10-minute per-airport cache in
+// getAirportWeather is shared with the single-airport view.
+export const DISRUPTION_LABEL =
+  "Weather risk only — this is not delay or cancellation data. FogRescue has no live disruption feed for these airports, so nothing here says a flight is delayed or cancelled.";
+export type AirportWeatherEntry = {
+  airport: Airport;
+  status: "ok" | "unavailable";
+  kind: "observed" | "forecast" | null;
+  source: string | null;
+  observedAt: string | null;
+  fetchedAt: string;
+  freshness: Freshness;
+  ageMinutes: number | null;
+  visibilityM: number | null;
+  temperatureC: number | null;
+  windKmh: number | null;
+  condition: string;
+  fogRisk: FogRisk;
+  error: string | null;
+};
+export type AirportWeatherBatch = {
+  generatedAt: string;
+  label: string;
+  disclaimer: string;
+  summary: Record<FogRisk, number>;
+  failures: number;
+  entries: AirportWeatherEntry[];
+};
+const RISK_ORDER: Record<FogRisk, number> = { severe: 0, high: 1, moderate: 2, low: 3, unknown: 4 };
+export function sortWeatherEntries(entries: AirportWeatherEntry[]): AirportWeatherEntry[] {
+  return [...entries].sort((a, b) =>
+    RISK_ORDER[a.fogRisk] - RISK_ORDER[b.fogRisk] ||
+    (a.visibilityM ?? Number.MAX_SAFE_INTEGER) - (b.visibilityM ?? Number.MAX_SAFE_INTEGER) ||
+    a.airport.city.localeCompare(b.airport.city));
+}
+export async function getAllAirportWeather(
+  providers: WeatherProvider[] = [new MetarProvider(), new OpenMeteoProvider()],
+  now = Date.now(),
+): Promise<AirportWeatherBatch> {
+  const settled = await Promise.allSettled(AIRPORTS.map((a) => getAirportWeather(a.iata, providers, now)));
+  const entries: AirportWeatherEntry[] = settled.map((result, i) => {
+    const airport = AIRPORTS[i]!;
+    if (result.status === "fulfilled") {
+      const r = result.value;
+      return {
+        airport: r.airport, status: "ok", kind: r.kind, source: r.source,
+        observedAt: r.observedAt, fetchedAt: r.fetchedAt, freshness: r.freshness,
+        ageMinutes: r.ageMinutes, visibilityM: r.visibilityM,
+        temperatureC: r.temperatureC, windKmh: r.windKmh, condition: r.condition,
+        fogRisk: r.fogRisk, error: null,
+      };
+    }
+    return {
+      airport, status: "unavailable", kind: null, source: null, observedAt: null,
+      fetchedAt: new Date(now).toISOString(), freshness: "unknown", ageMinutes: null,
+      visibilityM: null, temperatureC: null, windKmh: null,
+      condition: "Weather unavailable right now — no conditions are shown rather than guessing.",
+      fogRisk: "unknown",
+      error: `Weather is temporarily unavailable for ${airport.city} (${airport.iata}).`,
+    };
+  });
+  const summary: Record<FogRisk, number> = { severe: 0, high: 0, moderate: 0, low: 0, unknown: 0 };
+  for (const e of entries) summary[e.fogRisk]++;
+  return {
+    generatedAt: new Date(now).toISOString(),
+    label: DISRUPTION_LABEL,
+    disclaimer: WEATHER_DISCLAIMER,
+    summary,
+    failures: entries.filter((e) => e.status === "unavailable").length,
+    entries: sortWeatherEntries(entries),
+  };
+}

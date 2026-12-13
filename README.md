@@ -161,3 +161,24 @@ without both it fails closed with `configured:false` and no invented
 status. Notifications are in-app only (dashboard panel, migration 0010):
 case-saved + deadline reminders, deduped, per-user isolated; nothing is
 emailed, messaged, or pushed.
+
+## Observability, airport map, privacy self-service (13 Dec 2026)
+`/healthz` returns only `{ok:true}`; `/readyz` adds a database readiness
+probe (`{ok:true,ready:true}`). `/metrics` is owner-only (admin-token
+header, fail-closed): counts (cases/users/notifications/events), AI usage
+vs caps, scheduler/backup/mail/flight config **booleans** (never values),
+uptime and rules version — no secrets or personal data; each admin access
+is audit-logged as a counts-only event. The owner site-health panel shows
+the same summary. Fog watch now lists all 20 airports sorted worst fog
+risk first with a schematic SVG dot map (projected from lat/lon, no map
+tiles/CDN), risk filters, source/freshness labels and honest unavailable
+entries on partial provider failure — labelled weather-risk-only, never
+delay/cancellation data, and weather never proves a disruption cause.
+Signed-in users can export their data as JSON (`GET /account/export`,
+PNRs masked even inside letters/evidence) and delete their account
+(`POST /account/delete`, password + typed `DELETE`; cascades cases,
+notifications, sessions and resets, clears the cookie). Deletion caveat,
+stated in the UI and export: encrypted backups taken before deletion may
+retain a copy until they rotate/expire. HTTP end-to-end tests live in
+`tests/e2e.test.ts` (real server + fetch, stubbed weather provider; not a
+browser/Playwright suite).

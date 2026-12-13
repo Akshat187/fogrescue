@@ -1,0 +1,150 @@
+// Privacy self-service for signed-in users: export my data + delete my
+// account. Scope is strictly the caller's own account (owner_id =
+// `user:<id>`); other users' rows are never read or touched, and guests are
+// denied by the HTTP layer before reaching here.
+//
+// Export PNR policy: masked, even in the owner's own export. A downloaded
+// JSON file tends to get forwarded/stored, so the full PNR never lands in
+// it; occurrences inside the claim letter / evidence / verdict text are
+// scrubbed to the masked form too. The passenger already holds their PNR
+// from the airline.
+//
+// Backup caveat (stated in the export and the UI): deletion removes the
+// live database rows immediately. Encrypted off-site backups taken before
+// deletion may still contain the data until those backups rotate/expire
+// under the operator's backup retention; if an old backup is ever restored,
+// the deletion must be re-applied.
+import type { DatabaseSync } from "node:sqlite";
+import { decryptPnr, maskPnr } from "./actions.js";
+import { verifyUserPassword, type SessionUser } from "./auth.js";
+
+export const BACKUP_RETENTION_CAVEAT =
+  "Deleting your account removes your data from the live FogRescue database immediately. Encrypted backups taken before deletion may still contain a copy until those backups rotate or expire under the operator's backup retention; FogRescue cannot reach into an already-taken backup to erase one account. If an old backup is ever restored, your deletion would need to be applied again.";
+
+function plainPnr(row: any): string {
+  if (row.pnr_enc) {
+    try {
+      return decryptPnr(row.pnr_enc);
+    } catch {
+      return "";
+    }
+  }
+  return row.pnr ?? "";
+}
+function scrub(text: string, pnr: string): string {
+  if (!pnr || pnr.length < 4) return text;
+  return text.split(pnr).join(maskPnr(pnr));
+}
+const iso = (ms: number | null | undefined) => (ms == null ? null : new Date(ms).toISOString());
+
+export function exportMyData(sqlite: DatabaseSync, user: SessionUser) {
+  const ownerId = `user:${user.id}`;
+  const profile = sqlite.prepare("SELECT id,email,name,created_at FROM users WHERE id=?").get(user.id) as any;
+  if (!profile) throw new Error("Account not found.");
+  const caseRows = sqlite
+    .prepare("SELECT * FROM cases WHERE owner_id=? ORDER BY created_at ASC")
+    .all(ownerId) as any[];
+  const cases = caseRows.map((r) => {
+    const pnr = plainPnr(r);
+    const events = sqlite
+      .prepare("SELECT kind,title,detail,event_date,created_at FROM case_events WHERE case_id=? ORDER BY id ASC")
+      .all(r.id) as any[];
+    let verdict: unknown = null;
+    try {
+      verdict = JSON.parse(scrub(String(r.verdict_json ?? "{}"), pnr));
+    } catch {
+      verdict = null;
+    }
+    return {
+      id: r.id,
+      title: r.title,
+      status: r.status,
+      facts: {
+        airline: r.airline, flightNumber: r.flight_number, origin: r.origin, destination: r.destination,
+        flightDate: r.flight_date, departureTime: r.departure_time, disruptionType: r.disruption_type,
+        reasonCategory: r.reason_category, reasonText: r.reason_text, noticeTiming: r.notice_timing,
+        blockTimeHours: r.block_time_hours, delayHours: r.delay_hours,
+        checkedIn: r.checked_in == null ? null : r.checked_in === 1,
+        contactProvided: r.contact_provided == null ? null : r.contact_provided === 1,
+        bookingChannel: r.booking_channel, paymentMethod: r.payment_method, fareInr: r.fare_inr,
+        downgraded: r.downgraded == null ? null : r.downgraded === 1, ticketCostInr: r.ticket_cost_inr,
+      },
+      pnrMasked: maskPnr(pnr),
+      passengerName: r.passenger_name,
+      contactEmail: r.contact_email,
+      evidenceText: scrub(String(r.evidence_text ?? ""), pnr),
+      claimLetter: scrub(String(r.claim_letter ?? ""), pnr),
+      verdict,
+      sentAt: iso(r.sent_at),
+      createdAt: iso(r.created_at),
+      updatedAt: iso(r.updated_at),
+      events: events.map((e) => ({
+        kind: e.kind, title: e.title, detail: scrub(String(e.detail ?? ""), pnr),
+        eventDate: e.event_date, createdAt: iso(e.created_at),
+      })),
+    };
+  });
+  const notifications = (
+    sqlite
+      .prepare("SELECT id,case_id,kind,title,message,read_at,created_at FROM notifications WHERE owner_id=? ORDER BY id ASC")
+      .all(ownerId) as any[]
+  ).map((n) => ({
+    id: n.id, caseId: n.case_id, kind: n.kind, title: n.title, message: n.message,
+    readAt: iso(n.read_at), createdAt: iso(n.created_at),
+  }));
+  try {
+    sqlite.prepare("INSERT INTO app_events(kind, created_at) VALUES('data_export', ?)").run(Date.now());
+  } catch { /* counts-only audit, best effort */ }
+  return {
+    exportedAt: new Date().toISOString(),
+    format: "fogrescue-my-data/v1",
+    profile: { id: profile.id, email: profile.email, name: profile.name, createdAt: iso(profile.created_at) },
+    cases,
+    notifications,
+    // Issue reports are stored without any account link (kind + airline +
+    // PII-masked detail only), so they cannot be attributed to a user and
+    // are honestly reported as not exportable rather than guessed at.
+    issueReports: [] as unknown[],
+    notes: [
+      "PNRs are masked in this export (including inside letters/evidence) so the file is safe to store or forward; you already hold the full PNR from your airline.",
+      "Only cases saved to your account are included. Guest cases locked to a browser access key are not linked to your account and are not included.",
+      "Issue reports are not linked to accounts, so none can be attributed to you in this export.",
+      BACKUP_RETENTION_CAVEAT,
+    ],
+  };
+}
+
+export function deleteMyAccount(
+  sqlite: DatabaseSync,
+  user: SessionUser,
+  body: { password?: unknown; confirm?: unknown },
+): { deletedCases: number } {
+  if (String(body?.confirm ?? "") !== "DELETE")
+    throw new Error('Type DELETE exactly to confirm account deletion.');
+  if (!verifyUserPassword(sqlite, user.id, String(body?.password ?? "")))
+    throw new Error("Password is incorrect. Your account has not been deleted.");
+  const ownerId = `user:${user.id}`;
+  const caseIds = (
+    sqlite.prepare("SELECT id FROM cases WHERE owner_id=?").all(ownerId) as Array<{ id: number }>
+  ).map((r) => r.id);
+  sqlite.exec("BEGIN");
+  try {
+    for (const caseId of caseIds) {
+      sqlite.prepare("DELETE FROM case_events WHERE case_id=?").run(caseId);
+      sqlite.prepare("DELETE FROM access_attempts WHERE case_id=?").run(caseId);
+      sqlite.prepare("DELETE FROM notifications WHERE case_id=?").run(caseId);
+    }
+    sqlite.prepare("DELETE FROM notifications WHERE owner_id=?").run(ownerId);
+    sqlite.prepare("DELETE FROM cases WHERE owner_id=?").run(ownerId);
+    sqlite.prepare("DELETE FROM sessions WHERE user_id=?").run(user.id);
+    sqlite.prepare("DELETE FROM password_resets WHERE user_id=?").run(user.id);
+    sqlite.prepare("DELETE FROM users WHERE id=?").run(user.id);
+    // Counts-only audit event; deliberately no user id/email.
+    sqlite.prepare("INSERT INTO app_events(kind, created_at) VALUES('account_deleted', ?)").run(Date.now());
+    sqlite.exec("COMMIT");
+  } catch (error) {
+    sqlite.exec("ROLLBACK");
+    throw error;
+  }
+  return { deletedCases: caseIds.length };
+}

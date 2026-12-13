@@ -3,7 +3,10 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ZodError } from "zod";
-import { Actions, pnrKeyStatus } from "./actions.js";
+import { Actions, aiLimits, pnrKeyStatus } from "./actions.js";
+import { collectMetrics, logAdminAccess } from "./observability.js";
+import { BACKUP_RETENTION_CAVEAT, deleteMyAccount, exportMyData } from "./privacy.js";
+import type { WeatherProvider } from "./intelligence.js";
 import { clearCookie, createSession, destroySession, loginUser, registerUser, requestReset, resetPassword, sessionCookie, userFromCookie } from "./auth.js";
 import { runBackup } from "./backup.js";
 import { startScheduler, type SchedulerStatus } from "./scheduler.js";
@@ -86,7 +89,11 @@ function serveStatic(response: ServerResponse, pathname: string): void {
   response.end(readFileSync(file));
 }
 
-export function createFogRescueServer(database: StandaloneDatabase = createDatabase(), _schedulerStatus?: () => SchedulerStatus) {
+export function createFogRescueServer(
+  database: StandaloneDatabase = createDatabase(),
+  schedulerStatus?: () => SchedulerStatus,
+  opts: { weatherProviders?: WeatherProvider[] } = {},
+) {
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", "http://localhost");
@@ -96,6 +103,32 @@ export function createFogRescueServer(database: StandaloneDatabase = createDatab
         try { database.health(); sendJson(response, 200, { ok: true }); } catch {
           sendJson(response, 503, { ok: false, db: "error" });
         }
+        return;
+      }
+      if (url.pathname === "/readyz") {
+        // Readiness probe: DB must answer. Minimal body, no counts/PII.
+        try { database.health(); sendJson(response, 200, { ok: true, ready: true }); } catch {
+          sendJson(response, 503, { ok: false, ready: false });
+        }
+        return;
+      }
+      if (url.pathname === "/metrics") {
+        // Owner-only observability: admin-token header only, fail-closed
+        // (no token configured = denied for everyone). Counts + config
+        // booleans only — no secrets, no PII (see observability.ts).
+        if (request.method !== "GET") { sendJson(response, 405, { error: "Use GET." }); return; }
+        const admin = resolveAdminAuth(request.headers["x-fogrescue-admin-token"]);
+        if (!admin.isAdmin) {
+          sendJson(response, 403, { error: "Metrics are for the site owner only (admin token required)." });
+          return;
+        }
+        const metrics = collectMetrics(database.sqlite, {
+          schedulerStatus: schedulerStatus ? schedulerStatus() : null,
+          aiCaps: aiLimits(),
+          pnrEncryption: pnrKeyStatus(),
+        });
+        sendJson(response, 200, metrics);
+        logAdminAccess(database.sqlite, "admin_metrics_access");
         return;
       }
       const secure = request.headers["x-forwarded-proto"] === "https";
@@ -121,6 +154,27 @@ export function createFogRescueServer(database: StandaloneDatabase = createDatab
         } catch (e) { sendJson(response, 400, { error: e instanceof Error ? e.message : "Auth failed." }); }
         return;
       }
+      if (url.pathname === "/account/export" || url.pathname === "/account/delete") {
+        // Privacy self-service, signed-in users only; guests are denied.
+        const user = userFromCookie(database.sqlite, request.headers.cookie);
+        if (!user) { sendJson(response, 401, { error: "Please log in to export or delete your account data." }); return; }
+        if (url.pathname === "/account/export") {
+          if (request.method !== "GET") { sendJson(response, 405, { error: "Use GET." }); return; }
+          sendJson(response, 200, exportMyData(database.sqlite, user), {
+            "content-disposition": 'attachment; filename="fogrescue-my-data.json"',
+          });
+          return;
+        }
+        if (request.method !== "POST") { sendJson(response, 405, { error: "Use POST." }); return; }
+        const body = (await readJsonBody(request)) as { password?: unknown; confirm?: unknown };
+        try {
+          const result = deleteMyAccount(database.sqlite, user, body);
+          sendJson(response, 200, { ok: true, ...result, note: BACKUP_RETENTION_CAVEAT }, { "set-cookie": clearCookie(secure) });
+        } catch (e) {
+          sendJson(response, 400, { error: e instanceof Error ? e.message : "Account deletion failed." });
+        }
+        return;
+      }
       if (url.pathname === "/actions") {
         if (request.method !== "POST") {
           sendJson(response, 405, { error: "Use POST for actions." });
@@ -134,7 +188,7 @@ export function createFogRescueServer(database: StandaloneDatabase = createDatab
         // Owner mode is per-request: only a correct admin-token header
         // unlocks it; everyone else is a guest with per-case tokens.
         const admin = resolveAdminAuth(request.headers["x-fogrescue-admin-token"]);
-        const context = createActionContext(database, { ...admin, user: userFromCookie(database.sqlite, request.headers.cookie) });
+        const context = createActionContext(database, { ...admin, user: userFromCookie(database.sqlite, request.headers.cookie) }, { weatherProviders: opts.weatherProviders });
         const result = await dispatchAction(Actions, context, body.action, body.args ?? {});
         sendJson(response, 200, { result });
         return;

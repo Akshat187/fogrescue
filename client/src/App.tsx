@@ -99,7 +99,64 @@ type AuthUser={id:number;email:string;name:string};
 async function authCall(path:string,body?:unknown){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error??"Request failed.");return j;}
 function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-[#0b1220] shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
 function AuthPage({mode,go,onDone}:{mode:"login"|"register"|"forgot"|"reset";go:(v:View)=>void;onDone:()=>void}){const[name,setName]=useState("");const[email,setEmail]=useState("");const[pw,setPw]=useState("");const[token,setToken]=useState(()=>new URLSearchParams(location.search).get("token")??"");const[msg,setMsg]=useState("");const[err,setErr]=useState("");const[busy,setBusy]=useState(false);const title={login:"Welcome back",register:"Create your account",forgot:"Forgot password",reset:"Reset password"}[mode];const submit=async()=>{setBusy(true);setErr("");try{if(mode==="forgot"){const r=await authCall("/auth/forgot",{email});setMsg(r.message+(r.devResetToken?` Dev reset token: ${r.devResetToken}`:""));}else if(mode==="reset"){await authCall("/auth/reset",{token,password:pw});setMsg("Password updated. Please log in.");}else{await authCall(mode==="register"?"/auth/register":"/auth/login",{name,email,password:pw});onDone();}}catch(e){setErr(e instanceof Error?e.message:"Failed.");}finally{setBusy(false);}};return <main className="mx-auto max-w-md px-4 py-10"><div className="rounded-[28px] border border-[var(--border)] bg-white p-6 shadow-xl sm:p-8"><p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">FogRescue account</p><h1 className="font-display mt-2 text-3xl font-semibold">{title}</h1><p className="mt-2 text-sm text-[var(--dim)]">Checking rights is free for everyone. Log in to save and track your cases on any device.</p><div className="mt-6 grid gap-4">{mode==="register"?<Field label="Your name"><input aria-label="Your name" className={inputCls} value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></Field>:null}{mode!=="reset"?<Field label="Email"><input aria-label="Email" type="email" className={inputCls} value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email"/></Field>:<Field label="Reset token"><input aria-label="Reset token" className={inputCls} value={token} onChange={e=>setToken(e.target.value)}/></Field>}{mode!=="forgot"?<Field label="Password"><input aria-label="Password" type="password" className={inputCls} value={pw} onChange={e=>setPw(e.target.value)} autoComplete={mode==="register"?"new-password":"current-password"}/></Field>:null}{err?<p role="alert" className="rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{err}</p>:null}{msg?<p className="rounded-xl bg-[var(--good-bg)] px-3 py-2 text-sm font-semibold text-[var(--good)] break-all">{msg}</p>:null}<button type="button" disabled={busy} onClick={submit} className={btnPrimary}>{busy?"Please wait…":mode==="login"?"Log in":mode==="register"?"Create account":mode==="forgot"?"Send reset link":"Reset password"}</button><div className="flex flex-wrap gap-4 text-sm font-semibold">{mode!=="login"?<button onClick={()=>go("login")} className="text-[var(--accent)]">Log in</button>:null}{mode!=="register"?<button onClick={()=>go("register")} className="text-[var(--accent)]">Create account</button>:null}{mode!=="forgot"?<button onClick={()=>go("forgot")} className="text-[var(--accent)]">Forgot password?</button>:null}</div></div></div></main>;}
-function AccountPage({user,go,onLogout}:{user:AuthUser|null;go:(v:View)=>void;onLogout:()=>void}){const cases=useQuery({queryKey:["cases"],queryFn:()=>api.listCases({accessTokens:Object.values(loadCaseTokens())})});const reminders=useQuery({queryKey:["reminders"],queryFn:()=>api.getReminders({accessTokens:Object.values(loadCaseTokens())})});if(!user)return <main className="mx-auto max-w-md px-4 py-16 text-center"><h1 className="font-display text-3xl font-semibold">Log in to see your dashboard</h1><button onClick={()=>go("login")} className={cx(btnPrimary,"mt-6")}>Log in</button></main>;const next=reminders.data?.reminders?.[0];return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6"><h1 className="font-display text-3xl font-semibold sm:text-4xl">Namaste, {user.name||user.email}</h1><p className="mt-1 text-[var(--dim)]">{user.email}</p><div className="mt-6 grid gap-4 sm:grid-cols-3"><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Next action</p><p className="mt-2 font-bold">{next?next.title:"No urgent deadline"}</p><p className="mt-1 text-sm text-[var(--dim)]">{next?next.message:"Start a rights check when a flight is disrupted."}</p></section><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">My cases</p><p className="font-display mt-2 text-4xl font-semibold">{cases.isLoading?"…":cases.data?.cases.length??0}</p><button onClick={()=>go("cases")} className="mt-2 font-semibold text-[var(--accent)]">Open cases →</button></section><NotificationsPanel/><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Account</p><button onClick={onLogout} className={cx(btnGhost,"mt-3")}><LogOut className="h-4 w-4"/> Log out</button></section></div>{cases.error?<p role="alert" className="mt-4 font-semibold text-[var(--bad)]">Could not load cases. Please refresh.</p>:null}</main>;}
+function AccountPage({user,go,onLogout,onDeleted}:{user:AuthUser|null;go:(v:View)=>void;onLogout:()=>void;onDeleted:()=>void}){
+  const cases=useQuery({queryKey:["cases"],queryFn:()=>api.listCases({accessTokens:Object.values(loadCaseTokens())})});
+  const reminders=useQuery({queryKey:["reminders"],queryFn:()=>api.getReminders({accessTokens:Object.values(loadCaseTokens())})});
+  const [privacyMsg,setPrivacyMsg]=useState("");
+  const [privacyErr,setPrivacyErr]=useState("");
+  const [exporting,setExporting]=useState(false);
+  const [deleteOpen,setDeleteOpen]=useState(false);
+  const [deletePw,setDeletePw]=useState("");
+  const [deleteConfirm,setDeleteConfirm]=useState("");
+  const [deleting,setDeleting]=useState(false);
+  if(!user)return <main className="mx-auto max-w-md px-4 py-16 text-center"><h1 className="font-display text-3xl font-semibold">Log in to see your dashboard</h1><p className="mt-2 text-[var(--dim)]">Exporting your data and deleting your account need a signed-in account — guests cannot use them.</p><button onClick={()=>go("login")} className={cx(btnPrimary,"mt-6")}>Log in</button></main>;
+  const next=reminders.data?.reminders?.[0];
+  const exportData=async()=>{setExporting(true);setPrivacyErr("");setPrivacyMsg("");try{
+    const r=await fetch("/account/export");if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error??"Export failed.");}
+    const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");
+    a.href=url;a.download="fogrescue-my-data.json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+    setPrivacyMsg("Your data export has downloaded as fogrescue-my-data.json (PNRs masked).");
+  }catch(e){setPrivacyErr(e instanceof Error?e.message:"Export failed.");}finally{setExporting(false);}};
+  const deleteAccount=async()=>{setDeleting(true);setPrivacyErr("");try{
+    await authCall("/account/delete",{password:deletePw,confirm:deleteConfirm});
+    setDeleteOpen(false);onDeleted();
+  }catch(e){setPrivacyErr(e instanceof Error?e.message:"Account deletion failed.");}finally{setDeleting(false);}};
+  return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6"><h1 className="font-display text-3xl font-semibold sm:text-4xl">Namaste, {user.name||user.email}</h1><p className="mt-1 text-[var(--dim)]">{user.email}</p>
+  <div className="mt-6 grid gap-4 sm:grid-cols-3">
+    <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Next action</p><p className="mt-2 font-bold">{next?next.title:"No urgent deadline"}</p><p className="mt-1 text-sm text-[var(--dim)]">{next?next.message:"Start a rights check when a flight is disrupted."}</p></section>
+    <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">My cases</p><p className="font-display mt-2 text-4xl font-semibold">{cases.isLoading?"…":cases.data?.cases.length??0}</p><button onClick={()=>go("cases")} className="mt-2 font-semibold text-[var(--accent)]">Open cases →</button></section>
+    <NotificationsPanel/>
+    <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Account</p><button onClick={onLogout} className={cx(btnGhost,"mt-3")}><LogOut className="h-4 w-4"/> Log out</button></section>
+    <section className="rounded-3xl border border-[var(--border)] bg-white p-5 sm:col-span-2" aria-label="Privacy: export or delete my data">
+      <p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Your data &amp; privacy</p>
+      <p className="mt-2 text-sm text-[var(--dim)]">Download everything FogRescue holds for your account (profile, cases with PNRs masked, notifications) as JSON, or permanently delete your account and its cases.</p>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <button type="button" disabled={exporting} onClick={exportData} className={btnGhost}><Download className="h-4 w-4"/> {exporting?"Preparing…":"Export my data (JSON)"}</button>
+        <button type="button" onClick={()=>{setDeleteOpen(true);setPrivacyErr("");}} className="inline-flex items-center gap-2 rounded-full border border-[var(--bad)] bg-white px-4 py-2 font-bold text-[var(--bad)]"><Trash2 className="h-4 w-4"/> Delete my account</button>
+      </div>
+      <p className="mt-3 text-xs text-[var(--dim)]">Honest caveat: deletion removes your data from the live database immediately, but encrypted backups taken before deletion may still contain a copy until those backups rotate or expire — FogRescue cannot reach into an already-taken backup to erase one account.</p>
+      {privacyMsg?<p className="mt-3 rounded-xl bg-[var(--good-bg)] px-3 py-2 text-sm font-semibold text-[var(--good)]">{privacyMsg}</p>:null}
+      {privacyErr&&!deleteOpen?<p role="alert" className="mt-3 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{privacyErr}</p>:null}
+    </section>
+  </div>
+  {cases.error?<p role="alert" className="mt-4 font-semibold text-[var(--bad)]">Could not load cases. Please refresh.</p>:null}
+  {deleteOpen?<div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
+    <div className="w-full max-w-md rounded-[28px] bg-white p-6 shadow-xl">
+      <h2 id="delete-account-title" className="font-display text-2xl font-semibold text-[var(--bad)]">Delete your account?</h2>
+      <p className="mt-2 text-sm text-[var(--dim)]">This permanently deletes your account, all cases saved to it (including PNRs, evidence and claim letters), notifications and sessions. It cannot be undone. Encrypted backups taken earlier may retain a copy until they rotate or expire.</p>
+      <div className="mt-4 grid gap-3">
+        <Field label="Your password"><input aria-label="Password to confirm deletion" type="password" className={inputCls} value={deletePw} onChange={e=>setDeletePw(e.target.value)} autoComplete="current-password"/></Field>
+        <Field label="Type DELETE to confirm"><input aria-label="Type DELETE to confirm" className={inputCls} value={deleteConfirm} onChange={e=>setDeleteConfirm(e.target.value)} autoComplete="off" placeholder="DELETE"/></Field>
+      </div>
+      {privacyErr?<p role="alert" className="mt-3 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{privacyErr}</p>:null}
+      <div className="mt-5 flex flex-wrap gap-3">
+        <button type="button" disabled={deleting||deleteConfirm!=="DELETE"||deletePw.length===0} onClick={deleteAccount} className="rounded-full bg-[var(--bad)] px-5 py-2.5 font-bold text-white disabled:opacity-50">{deleting?"Deleting…":"Yes, delete my account"}</button>
+        <button type="button" disabled={deleting} onClick={()=>setDeleteOpen(false)} className={btnGhost}>Cancel</button>
+      </div>
+    </div>
+  </div>:null}
+  </main>;
+}
 
 
 function NotificationsPanel(){
@@ -114,17 +171,59 @@ function NotificationsPanel(){
     <ul className="mt-3 grid gap-2">{items.slice(0,8).map(n=><li key={n.id} className={`rounded-2xl border border-[var(--border)] px-3 py-2 text-sm ${n.read?"opacity-70":"bg-[var(--surface-2)]"}`}><p className="font-bold">{n.title}</p><p className="text-[var(--dim)]">{n.message}</p><p className="text-xs text-[var(--dim)]">{new Date(n.createdAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</p></li>)}</ul>}
   </section>;
 }
+const RISK_COLORS: Record<string,string> = {severe:"#b91c1c",high:"#c2410c",moderate:"#b45309",low:"#15803d",unknown:"#6b7280"};
 function WeatherPage({onCheck}:{onCheck:()=>void}){
   const [code,setCode]=useState("DEL");
   const [flight,setFlight]=useState("");
   const [date,setDate]=useState(()=>new Date().toISOString().slice(0,10));
+  const [riskFilter,setRiskFilter]=useState<string>("all");
   const q=useQuery({queryKey:["weather",code],queryFn:()=>api.airportWeather({airport:code}),retry:1});
+  const batch=useQuery({queryKey:["weather-batch"],queryFn:()=>api.airportWeatherBatch({}),retry:1,staleTime:600_000});
   const fs=useMutation({mutationFn:()=>api.flightStatus({flightNumber:flight.trim(),date})});
   const w=q.data;
+  const entries=batch.data?.entries??[];
+  const shown=riskFilter==="all"?entries:entries.filter(e=>e.fogRisk===riskFilter);
   const riskCls=w?.fogRisk==="severe"||w?.fogRisk==="high"?"text-[var(--bad)]":w?.fogRisk==="moderate"?"text-[var(--warn,#b45309)]":"text-[var(--good)]";
+  // Schematic India map: dots projected from airport lat/lon, no map tiles/CDN.
+  const proj=(lat:number,lon:number)=>({x:(lon-68)*10,y:(37.5-lat)*10});
   return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
     <h1 className="font-display text-3xl font-semibold sm:text-4xl">Fog watch — airport weather</h1>
     <p className="mt-2 max-w-3xl text-[var(--dim)]">Observed airport weather (METAR) with Open-Meteo forecast fallback. This is context only — it never proves why your flight was delayed or cancelled, and never decides your DGCA rights.</p>
+    <section className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6" aria-label="India airport weather-risk map and list">
+      <h2 className="font-display text-2xl font-semibold">Airport weather risk across India</h2>
+      <p className="mt-1 text-sm font-semibold">{batch.data?.label??"Weather risk only — this is not delay or cancellation data."}</p>
+      {batch.isLoading?<p className="mt-3 font-semibold">Loading all airports…</p>:batch.error?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Airport weather list unavailable right now. Nothing is guessed — pick an airport below to try a single check.</p>:batch.data?<>
+      <p className="mt-1 text-sm text-[var(--dim)]">Sorted worst fog risk first · Updated {new Date(batch.data.generatedAt).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})} IST · {batch.data.summary.severe} severe, {batch.data.summary.high} high, {batch.data.summary.moderate} moderate, {batch.data.summary.low} low{batch.data.failures>0?`, ${batch.data.failures} unavailable (shown honestly, not guessed)`:""}</p>
+      <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,320px)_1fr]">
+        <figure>
+          <svg viewBox="0 0 295 310" className="w-full max-w-[320px] rounded-2xl bg-[var(--surface-2)]" role="img" aria-label="Schematic map of India with airport dots coloured by fog risk. Not to scale; use the list for exact values.">
+            {entries.map(e=>{const pt=proj(e.airport.lat,e.airport.lon);return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, fog risk ${e.fogRisk}`} onClick={()=>setCode(e.airport.iata)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="cursor-pointer">
+              <circle cx={pt.x} cy={pt.y} r={code===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke="#ffffff" strokeWidth="1.6"><title>{e.airport.city} ({e.airport.iata}) — fog risk {e.fogRisk}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
+              <text x={pt.x+8} y={pt.y+3} fontSize="8.5" fontWeight="700" fill="#0b1220">{e.airport.iata}</text>
+            </g>;})}
+          </svg>
+          <figcaption className="mt-2 text-xs text-[var(--dim)]">Schematic dot map from airport coordinates (no external map tiles), not to scale. Tap a dot or a list row for details. Colours: red severe, orange high, amber moderate, green low, grey unavailable.</figcaption>
+        </figure>
+        <div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter airports by fog risk">
+            {(["all","severe","high","moderate","low","unknown"] as const).map(r=>
+            <button key={r} type="button" aria-pressed={riskFilter===r} onClick={()=>setRiskFilter(r)} className={`rounded-full border px-3 py-1.5 text-sm font-bold capitalize ${riskFilter===r?"bg-[var(--accent-strong)] text-[var(--on-accent)] border-transparent":"bg-white border-[var(--border)] text-[var(--text)]"}`}>{r==="all"?"All airports":r==="unknown"?"Unavailable":r}{r!=="all"?` (${batch.data.summary[r]})`:""}</button>)}
+          </div>
+          <ul className="mt-3 grid max-h-[420px] gap-2 overflow-y-auto pr-1">
+            {shown.length===0?<li className="text-sm text-[var(--dim)]">No airports in this risk band right now.</li>:shown.map(e=>
+            <li key={e.airport.iata}><button type="button" onClick={()=>setCode(e.airport.iata)} aria-pressed={code===e.airport.iata} className={`w-full rounded-2xl border px-3.5 py-2.5 text-left ${code===e.airport.iata?"border-[var(--accent)] bg-[var(--surface-2)]":"border-[var(--border)] bg-white"}`}>
+              <span className="flex flex-wrap items-baseline gap-x-2"><strong>{e.airport.city} ({e.airport.iata})</strong>
+              <span className="text-xs font-extrabold uppercase tracking-wide" style={{color:RISK_COLORS[e.fogRisk]}}>{e.status==="unavailable"?"Unavailable":`Fog risk: ${e.fogRisk}`}</span>
+              <span className="text-sm text-[var(--dim)]">{e.visibilityM==null?"Visibility not reported":e.visibilityM>=10000?"Visibility 10 km+":`Visibility ${e.visibilityM} m`}</span></span>
+              <span className="mt-0.5 block text-sm text-[var(--dim)]">{e.condition}</span>
+              <span className="mt-0.5 block text-xs text-[var(--dim)]">{e.source?`${e.source} · ${e.kind==="observed"?"Observed":"Forecast"} ${e.observedAt?new Date(e.observedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST":"time unknown"} · Freshness: ${e.freshness}${e.ageMinutes!=null?` (${e.ageMinutes} min old)`:""}`:e.error}</span>
+            </button></li>)}
+          </ul>
+        </div>
+      </div>
+      <p className="mt-3 text-sm font-semibold">{batch.data.disclaimer}</p>
+      </>:null}
+    </section>
     <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Choose airport">
       {(w?.airports??[{iata:"DEL",city:"Delhi"},{iata:"BOM",city:"Mumbai"},{iata:"BLR",city:"Bengaluru"},{iata:"HYD",city:"Hyderabad"},{iata:"CCU",city:"Kolkata"},{iata:"LKO",city:"Lucknow"},{iata:"PAT",city:"Patna"},{iata:"IXC",city:"Chandigarh"}]).map(a=>
       <button key={a.iata} type="button" aria-pressed={code===a.iata} onClick={()=>setCode(a.iata)} className={`rounded-full border px-3.5 py-2 text-sm font-bold ${code===a.iata?"bg-[var(--accent-strong)] text-[var(--on-accent)] border-transparent":"bg-white border-[var(--border)] text-[var(--text)]"}`}>{a.city} {a.iata}</button>)}
@@ -717,7 +816,7 @@ export function App() {
         />
       ) : null}
       {view === "login" || view === "register" || view === "forgot" || view === "reset" ? <AuthPage mode={view} go={go} onDone={() => { void account.refetch(); void casesQuery.refetch(); go("account"); }} /> : null}
-      {view === "account" ? <AccountPage user={account.data?.user ?? null} go={go} onLogout={async () => { await authCall("/auth/logout", {}); await account.refetch(); go("home"); }} /> : null}
+      {view === "account" ? <AccountPage user={account.data?.user ?? null} go={go} onLogout={async () => { await authCall("/auth/logout", {}); await account.refetch(); go("home"); }} onDeleted={async () => { await account.refetch(); await casesQuery.refetch(); go("home"); }} /> : null}
       {view === "cases" ? <CasesList onOpen={openCase} onCheck={() => go("check")} /> : null}
       {view === "case" && selectedCase != null ? (
         <CaseView id={selectedCase} onBack={() => go("cases")} />
@@ -1652,6 +1751,11 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
         </section>
       ) : null}
 
+      {account.data?.ownerMode && stats.error ? (
+        <p role="alert" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 font-semibold text-[var(--bad)]">
+          Site health is owner-only and could not be loaded — the admin token was not accepted. Lock owner mode and unlock again with the deployment token.
+        </p>
+      ) : null}
       {account.data?.ownerMode && stats.data ? (
         <section aria-label="Site health (owner)" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
           <h2 className="flex items-center gap-2 font-bold">
@@ -1673,6 +1777,23 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
               <span className="text-[var(--dim)]">
                 product events in 7 days ({stats.data.events7d.map((e) => `${e.count} ${e.kind.replaceAll("_", " ")}`).join(", ") || "none yet"}) — counts only, no personal data
               </span>
+            </p>
+            <p>
+              <span className="font-display block text-3xl font-semibold">{stats.data.usersTotal}</span>
+              <span className="text-[var(--dim)]">registered users · {stats.data.notificationsTotal} notifications ({stats.data.notificationsUnread} unread) · {stats.data.appEventsTotal} product events all-time</span>
+            </p>
+            <p>
+              <span className="font-display block text-3xl font-semibold">{Math.floor(stats.data.uptimeSeconds / 3600)}h {Math.floor((stats.data.uptimeSeconds % 3600) / 60)}m</span>
+              <span className="text-[var(--dim)]">server uptime · {stats.data.adminAccess7d} admin views in 7 days (audit-logged as counts only) · {stats.data.issueReportsTotal} issue reports all-time</span>
+            </p>
+            <p className="sm:col-span-3 text-[var(--dim)]">
+              Config status (booleans only, never values): backup {stats.data.config.backupConfigured ? "configured" : "not configured"} ·
+              purge schedule {stats.data.config.purgeScheduleEnabled ? "on" : "off"} ·
+              reset email {stats.data.config.mailConfigured ? "configured" : "not configured"} ·
+              flight provider {stats.data.config.flightProviderConfigured ? "configured" : "not configured"} ·
+              AI inference {stats.data.config.inferenceConfigured ? "configured" : "fallback only"} ·
+              PNR encryption {stats.data.config.pnrEncryption}.<br />
+              Rules: {stats.data.rulesVersion}. Full counts are also at the owner-only <code>/metrics</code> endpoint (admin-token header); <code>/healthz</code> and <code>/readyz</code> stay minimal.
             </p>
           </div>
         </section>

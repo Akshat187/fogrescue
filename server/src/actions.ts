@@ -3,12 +3,14 @@ import { defineAction, z, type ActionContext, type ActionsModule } from "./runti
 import { analyseReplyFallback, extractEvidenceFallback } from "./fallbacks.js";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
 import * as schema from "./schema.js";
-import { airSewaPack, claimLetter, decide, evidenceReadiness, missingEvidence, rightsReport, type Facts, type Verdict } from "./rules.js";
+import { airSewaPack, claimLetter, decide, evidenceReadiness, missingEvidence, rightsReport, RULES_VERSION, type Facts, type Verdict } from "./rules.js";
 import { caseReminders, purgeDateFor, retentionDays } from "./deadlines.js";
 import { maskPii } from "./pii.js";
 import { AIRLINE_CONTACTS, contactsForAirline, contactsNextVerifyDue, contactsStale, mailtoLink } from "./nodal.js";
 import { buildIcs, caseCalendarEvents } from "./calendar.js";
-import { AIRPORTS, getAirportWeather, getFlightStatus } from "./intelligence.js";
+import { AIRPORTS, flightProviderConfig, getAirportWeather, getAllAirportWeather, getFlightStatus } from "./intelligence.js";
+import { backupScheduleConfig } from "./scheduler.js";
+import { mailerConfigFromEnv } from "./mailer.js";
 
 // ---- Phase 1 hardening -----------------------------------------------------
 // Case ownership: every case carries an unguessable access token, generated
@@ -418,7 +420,7 @@ async function tokenConditions(tokens: string[]) {
   return [inArray(schema.cases.accessTokenHash, hashes), inArray(schema.cases.accessToken, tokens)];
 }
 
-function maskPnr(pnr: string | null): string {  if (!pnr) return "";
+export function maskPnr(pnr: string | null): string {  if (!pnr) return "";
   if (pnr.length <= 2) return "••";
   return pnr.slice(0, 2) + "•".repeat(Math.max(2, pnr.length - 2));
 }
@@ -1080,6 +1082,19 @@ export const Actions = {
       issueReports7d: z.number(),
       recentIssueReports: z.array(z.object({ kind: z.string(), airline: z.string(), detail: z.string(), createdAt: z.string() })),
       staleContactAirlines: z.array(z.string()),
+      usersTotal: z.number(),
+      notificationsTotal: z.number(),
+      notificationsUnread: z.number(),
+      appEventsTotal: z.number(),
+      issueReportsTotal: z.number(),
+      adminAccess7d: z.number(),
+      uptimeSeconds: z.number(),
+      rulesVersion: z.string(),
+      config: z.object({
+        adminConfigured: z.boolean(), backupConfigured: z.boolean(), purgeScheduleEnabled: z.boolean(),
+        mailConfigured: z.boolean(), flightProviderConfigured: z.boolean(), inferenceConfigured: z.boolean(),
+        pnrEncryption: z.enum(["enabled", "disabled", "invalid"]),
+      }),
     }),
     async handler(ctx) {
       if (!ctx.isAdmin) throw new Error("The site health view is for the site owner only (admin token required).");
@@ -1109,7 +1124,14 @@ export const Actions = {
         .from(schema.challenges)
         .where(and(gte(schema.challenges.expiresAt, now), isNull(schema.challenges.usedAt)));
       const reportRows = await db.select().from(schema.issueReports).where(gte(schema.issueReports.createdAt, weekAgo)).orderBy(desc(schema.issueReports.createdAt)).limit(20);
-      return {
+      const [userRows, notifRows, allEventRows, allReportRows] = await Promise.all([
+        db.select({ id: schema.users.id }).from(schema.users),
+        db.select({ readAt: schema.notifications.readAt }).from(schema.notifications),
+        db.select({ kind: schema.appEvents.kind, createdAt: schema.appEvents.createdAt }).from(schema.appEvents),
+        db.select({ id: schema.issueReports.id }).from(schema.issueReports),
+      ]);
+      const adminAccess7d = allEventRows.filter((e) => e.createdAt.getTime() >= weekAgo.getTime() && (e.kind === "admin_metrics_access" || e.kind === "admin_stats_access")).length;
+      const stats = {
         casesTotal: allCases.length,
         casesByStatus: [...byStatus.entries()].map(([status, count]) => ({ status, count })),
         aiCallsToday: aiToday.length,
@@ -1121,7 +1143,28 @@ export const Actions = {
         issueReports7d: reportRows.length,
         recentIssueReports: reportRows.map((r) => ({ kind: r.kind, airline: r.airline, detail: r.detail, createdAt: r.createdAt.toISOString() })),
         staleContactAirlines: AIRLINE_CONTACTS.filter((c) => contactsStale(c)).map((c) => c.airline),
+        usersTotal: userRows.length,
+        notificationsTotal: notifRows.length,
+        notificationsUnread: notifRows.filter((n) => n.readAt == null).length,
+        appEventsTotal: allEventRows.length,
+        issueReportsTotal: allReportRows.length,
+        adminAccess7d,
+        uptimeSeconds: Math.floor(process.uptime()),
+        rulesVersion: RULES_VERSION,
+        config: {
+          adminConfigured: Boolean(process.env.FOGRESCUE_ADMIN_TOKEN?.trim()),
+          backupConfigured: backupScheduleConfig().enabled,
+          purgeScheduleEnabled: (process.env.FOGRESCUE_PURGE_SCHEDULE ?? "").trim().toLowerCase() !== "off",
+          mailConfigured: mailerConfigFromEnv().status === "configured",
+          flightProviderConfigured: flightProviderConfig() !== null,
+          inferenceConfigured: Boolean(process.env.INFERENCE_API_KEY?.trim() && process.env.INFERENCE_MODEL?.trim()),
+          pnrEncryption: pnrKeyStatus(),
+        },
       };
+      // Audit trail: counts-only event (kind + time, no identity/PII),
+      // logged after computing so this access shows up from the next view.
+      await logEvent(ctx, "admin_stats_access");
+      return stats;
     },
   }),
 
@@ -1262,10 +1305,36 @@ export const Actions = {
       airports: z.array(z.object({ iata: z.string(), city: z.string() })),
     }),
     async handler(ctx, args) {
-      const r = await getAirportWeather(args.airport);
+      const r = ctx.weatherProviders ? await getAirportWeather(args.airport, ctx.weatherProviders) : await getAirportWeather(args.airport);
       await logEvent(ctx, "airport_weather");
       const { lat, lon, ...airport } = r.airport;
       return { ...r, airport, airports: AIRPORTS.map((a) => ({ iata: a.iata, city: a.city })) };
+    },
+  }),
+
+  airportWeatherBatch: defineAction({
+    description: "Weather-risk batch for all supported Indian airports (Fog watch map/list), sorted severe fog risk first, with per-airport source/freshness and honest unavailable entries on partial provider failure. This is weather risk only — not delay/cancellation data — and never proves a flight's disruption cause.",
+    request: z.object({}),
+    response: z.object({
+      generatedAt: z.string(), label: z.string(), disclaimer: z.string(),
+      summary: z.object({ severe: z.number(), high: z.number(), moderate: z.number(), low: z.number(), unknown: z.number() }),
+      failures: z.number(),
+      entries: z.array(z.object({
+        airport: z.object({ iata: z.string(), icao: z.string(), city: z.string(), name: z.string(), lat: z.number(), lon: z.number() }),
+        status: z.enum(["ok", "unavailable"]),
+        kind: z.enum(["observed", "forecast"]).nullable(), source: z.string().nullable(),
+        observedAt: z.string().nullable(), fetchedAt: z.string(),
+        freshness: z.enum(["fresh", "recent", "stale", "unknown"]), ageMinutes: z.number().nullable(),
+        visibilityM: z.number().nullable(), temperatureC: z.number().nullable(), windKmh: z.number().nullable(),
+        condition: z.string(),
+        fogRisk: z.enum(["severe", "high", "moderate", "low", "unknown"]),
+        error: z.string().nullable(),
+      })),
+    }),
+    async handler(ctx) {
+      const batch = ctx.weatherProviders ? await getAllAirportWeather(ctx.weatherProviders) : await getAllAirportWeather();
+      await logEvent(ctx, "airport_weather_batch");
+      return batch;
     },
   }),
 

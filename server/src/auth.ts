@@ -32,6 +32,11 @@ export function loginUser(db: DatabaseSync, body: any): SessionUser {
   if (!row || !verifyPassword(pw, row.password_hash)) throw new Error("Email or password is incorrect.");
   return { id: row.id, email: row.email, name: row.name };
 }
+/** Password re-confirmation for sensitive account actions (delete account). */
+export function verifyUserPassword(db: DatabaseSync, userId: number, password: string): boolean {
+  const row = db.prepare("SELECT password_hash FROM users WHERE id=?").get(userId) as any;
+  return Boolean(row) && verifyPassword(password, row.password_hash);
+}
 export function createSession(db: DatabaseSync, userId: number): string {
   const token = randomBytes(32).toString("base64url");
   db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)")
