@@ -1,4 +1,4 @@
-import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const cases = sqliteTable("cases", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -163,4 +163,40 @@ export const issueReports = sqliteTable("issue_reports", {
   airline: text("airline").notNull().default(""),
   detail: text("detail").notNull().default(""),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});
+
+// Real accounts (migration 0008_users_sessions.sql). These definitions must
+// match that migration exactly — column names, types, nullability, defaults,
+// uniqueness, and the sessions user index — so the Drizzle schema and the
+// applied database cannot drift (FR-007; tests/phase1-foundation.test.ts
+// compares both against a freshly migrated database). Timestamps are plain
+// epoch-millisecond integers, exactly as auth.ts writes them (Date.now()).
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull().default(""),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
+// HttpOnly session cookies: only the SHA-256 hash of the session token is
+// stored, so a leaked database alone cannot impersonate a user.
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: integer("user_id").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [index("idx_sessions_user").on(table.userId)],
+);
+
+// Single-use password-reset tokens, hashed at rest like sessions;
+// used_at is null until the token is redeemed.
+export const passwordResets = sqliteTable("password_resets", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: integer("user_id").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  usedAt: integer("used_at"),
 });

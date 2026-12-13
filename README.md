@@ -141,7 +141,9 @@ guests; saving a case requires login, and cases are owned by `user:<id>`
 (other users cannot list/open them; per-case access token still works for
 magic links). Forgot/reset at `/forgot` + `/reset`: reset tokens are
 single-use, 1-hour, hashed at rest, and revoke all sessions. Production
-email delivery is NOT configured yet — the reset token is never disclosed
-in production; wire a mail provider (Resend/SES) before relying on it.
+reset email is sent via Resend when `FOGRESCUE_RESEND_API_KEY` +
+`FOGRESCUE_MAIL_FROM` + `FOGRESCUE_PUBLIC_URL` are all set (all-or-none,
+fail-closed; see DEPLOY.md). Until the owner sets them, no reset email is
+sent and the token is never disclosed in production.
 `/healthz` returns only `{ok:true}`. Security headers (CSP, frame deny,
 nosniff, referrer/permissions policy) are set on all responses.

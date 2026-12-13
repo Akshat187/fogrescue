@@ -114,7 +114,7 @@ export function createFogRescueServer(database: StandaloneDatabase = createDatab
             destroySession(database.sqlite, cookie);
             sendJson(response, 200, { ok: true }, { "set-cookie": clearCookie(secure) });
           } else if (url.pathname === "/auth/forgot") {
-            sendJson(response, 200, requestReset(database.sqlite, body));
+            sendJson(response, 200, await requestReset(database.sqlite, body));
           } else if (url.pathname === "/auth/reset") {
             resetPassword(database.sqlite, body); sendJson(response, 200, { ok: true });
           } else sendJson(response, 404, { error: "Unknown auth route." });

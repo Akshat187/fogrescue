@@ -10,6 +10,10 @@ It must remain buildable from a fresh clone with public npm dependencies only.
 - Database schema and migrations: `server/src/schema.ts` and `drizzle/`.
 - Deterministic DGCA rules: `server/src/rules.ts`. A model may extract facts
   or classify a reply, but it must never decide entitlements.
+- Password-reset email: `server/src/mailer.ts` (Resend via fetch, no SDK).
+  All-or-none env (`FOGRESCUE_RESEND_API_KEY` + `FOGRESCUE_MAIL_FROM` +
+  `FOGRESCUE_PUBLIC_URL`); partial config sends nothing and the reset
+  token is never disclosed in production.
 - Deadline/retention computation: `server/src/deadlines.ts` (pure, tested).
 - Retention sweeper CLI: `server/src/purge.ts` (`npm run purge` after build).
 - Real accounts: register/login with scrypt-hashed passwords and

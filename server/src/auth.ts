@@ -1,5 +1,6 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { sendPasswordResetEmail, type SendResetDeps } from "./mailer.js";
 
 export interface SessionUser { id: number; email: string; name: string }
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -49,18 +50,28 @@ export function destroySession(db: DatabaseSync, cookie: string | undefined): vo
   const m = /(?:^|;\s*)fogrescue_session=([^;]+)/.exec(cookie ?? "");
   if (m) db.prepare("DELETE FROM sessions WHERE token_hash=?").run(sha(decodeURIComponent(m[1]!)));
 }
-/** Returns reset token only in non-production / when explicitly allowed for local dev; production must email it (no mailer configured = generic response, token not disclosed). */
-export function requestReset(db: DatabaseSync, body: any): { message: string; devResetToken?: string } {
+/**
+ * Always returns the same generic message (no account enumeration). The
+ * reset link is emailed via Resend when the mailer env is fully configured
+ * (server/src/mailer.ts, all-or-none, fail-closed). The token is NEVER
+ * disclosed in production — unconfigured/partial config or a provider
+ * failure only logs a warning. In local dev (NODE_ENV !== "production")
+ * with no mail sent, the token is returned so the flow stays testable.
+ */
+export async function requestReset(
+  db: DatabaseSync,
+  body: any,
+  deps: SendResetDeps = {},
+): Promise<{ message: string; devResetToken?: string }> {
   const email = normEmail(body?.email);
   const row = db.prepare("SELECT id FROM users WHERE email=?").get(email) as any;
   const message = "If an account exists for that email, password reset instructions have been sent.";
   if (!row) return { message };
   const token = randomBytes(32).toString("base64url");
   db.prepare("INSERT INTO password_resets(token_hash,user_id,expires_at) VALUES(?,?,?)").run(sha(token), row.id, Date.now() + 3600e3);
-  // No mail provider is configured in standalone FogRescue. Never disclose
-  // the token in production; in local dev return it so the flow is testable.
-  if (process.env.NODE_ENV !== "production") return { message, devResetToken: token };
-  console.warn("Password reset requested but no mail provider configured; token not sent. Configure email delivery (see README).");
+  const result = await sendPasswordResetEmail(email, token, deps);
+  if (!result.sent && (deps.env ?? process.env).NODE_ENV !== "production")
+    return { message, devResetToken: token };
   return { message };
 }
 export function resetPassword(db: DatabaseSync, body: any): void {

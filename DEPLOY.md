@@ -37,8 +37,16 @@ that way:
    test suite on a real snapshot). Monthly, also restore onto a scratch
    instance/volume, open three cases, confirm PNRs decrypt and verdicts
    render. An untested backup is a hope, not a backup. Log the date of
-   the last successful drill here: _(automated verify in tests, round 4;
-   full scratch-instance drill not yet done)_.
+   the last successful drill here: **13 Dec 2026, local scratch drill
+   (Phase 1):** seeded a scratch DB (1 case, 1 timeline event, all
+   migrations), ran `npm run backup` with a throwaway
+   `FOGRESCUE_BACKUP_KEY` → encrypted `.db.enc` snapshot, then
+   `npm run backup -- --verify <file>` → "Restore test OK (encrypted,
+   1 case(s), 1 timeline event(s), integrity ok)"; scratch files deleted.
+   This proves the encrypt→decrypt→verify path locally only. Still NOT
+   done: off-site upload/restore from B2/S3 and a full scratch-instance
+   restore of production data — both wait on the owner's storage
+   account + env vars (FR-003).
 4. **Single instance only.** Never scale the Railway service past one
    replica against the same SQLite file; two writers corrupt it.
 5. **Build:** `railpack.json` + `.dockerignore` in the repo root pin the
@@ -62,7 +70,7 @@ that way:
 | Domain | Owner's domain, ~₹800/yr | Cloudflare DNS |
 | Errors | Sentry (free tier), PII scrubbing ON | Crash alerts without leaking PNR/names |
 | Uptime | UptimeRobot free, 5-min checks on `/healthz` | Owner gets emailed on downtime |
-| Email (later) | Amazon SES or Resend | Deadline reminder emails — see "Reminder readiness" |
+| Email | Resend (built in for password reset, env-gated — see Accounts); SES/Resend later for reminders | Deadline reminder emails — see "Reminder readiness" |
 
 Estimated running cost: **₹1,500–3,000/month + AI inference usage** if an
 inference provider is configured. Without one, the deterministic
@@ -121,7 +129,18 @@ token is presented.
 `server/src/auth.ts`, populating the action context
 (`createActionContext` in `server/src/runtime.ts`). Passwords are
 scrypt-hashed; reset tokens are single-use and hashed at rest.
-Production reset-email delivery still needs a mail provider.
+Reset-email delivery is built in (`server/src/mailer.ts`, Resend REST
+API via fetch, no SDK) but env-gated all-or-none: set
+`FOGRESCUE_RESEND_API_KEY` + `FOGRESCUE_MAIL_FROM` +
+`FOGRESCUE_PUBLIC_URL` (https in production) and `/auth/forgot` emails a
+`<public-url>/reset?token=…` link (1-hour, single-use). Partial/invalid
+config sends nothing and logs a warning naming the missing vars; the
+token is never disclosed in production and the response is the same
+generic message either way. Owner steps to switch it on: create a
+Resend account, verify the sending domain (add the SPF/DKIM DNS records
+Resend shows), create an API key, set the three env vars on Railway,
+then request a reset for a real account and confirm delivery (FR-002).
+Until then forgot-password remains unusable in production.
 
 ## What is already built in the app (do not rebuild)
 
@@ -157,7 +176,8 @@ Production reset-email delivery still needs a mail provider.
   or callable directly:
   `curl -s -H "x-fogrescue-admin-token: $FOGRESCUE_ADMIN_TOKEN" -H 'content-type: application/json' -d '{"action":"getStats","args":{}}' https://<domain>/actions`
   Alert on AI calls > 80% of the daily cap.
-- **Reminder readiness**: no email is sent today. A reminder worker =
+- **Reminder readiness**: no reminder email is sent today (password-reset
+  email via Resend is separate — see Accounts above). A reminder worker =
   a small scheduled job that recomputes `getReminders`-equivalent
   deadlines per case and sends via SES/Resend to users who opted in;
   no new deadline logic is needed, but it does need real accounts (or
@@ -170,10 +190,12 @@ Production reset-email delivery still needs a mail provider.
 
 ## Monitoring (round 4)
 
-- `GET /healthz` → `{ok, db:"ok", journalMode, cases, uptimeSeconds,
-  time}`; HTTP 503 if the database stops answering. Point UptimeRobot
-  or Better Stack (free tiers) at it every 1–5 minutes and alert the
-  owner by email/Telegram. It exposes no personal data.
+- `GET /healthz` → `{ok:true}` only (minimal by design — no counts, no
+  scheduler detail, no personal data); HTTP 503 `{ok:false,db:"error"}`
+  if the database stops answering. Security headers (CSP, frame deny,
+  nosniff, referrer/permissions policy) are set on all responses and
+  covered by tests. Point UptimeRobot or Better Stack (free tiers) at
+  it every 1–5 minutes and alert the owner by email/Telegram.
 - Owner site-health panel (Cases page, admin token) shows case counts,
   AI usage vs caps, and privacy-safe event counts — check it after any
   fog-morning traffic spike; AI caps are the spend kill-switch.
@@ -226,8 +248,8 @@ file.
   purge. Backblaze B2 (free 10 GB): endpoint
   `https://s3.<region>.backblazeb2.com`, region e.g. `us-west-004`, bucket +
   application key from the B2 console. Partial config schedules nothing and
-  says so in startup logs and `GET /healthz` (`scheduler.backup.reason`,
-  `lastOkAt`, `lastError`). `FOGRESCUE_BACKUP_SCHEDULE=off` disables;
+  says so in startup logs (`/healthz` stays minimal `{ok:true}` and
+  exposes no scheduler detail). `FOGRESCUE_BACKUP_SCHEDULE=off` disables;
   `FOGRESCUE_BACKUP_INTERVAL_HOURS` overrides 6 (clamped 1–24).
   **Restore test (do monthly):** download newest `.enc` from B2, then
   `FOGRESCUE_BACKUP_KEY=... npm run backup -- --verify <file>` — decrypts,
@@ -250,3 +272,13 @@ file.
   12 Mar 2027, 10 Jun 2027, 8 Sep 2027, 7 Dec 2027.
 - **Load test:** `npm run build && npm run loadtest -- 50 4` (50 concurrent
   users, scratch DB, deterministic fallback — no AI spend).
+
+- **CI (Phase 1, FR-006):** `.github/workflows/ci.yml` runs on every push
+  and pull request: Node 22, `npm ci`, `npm run typecheck`, `npm test`,
+  `npm run build`. First green run is pending the push that adds it —
+  check the Actions tab after pushing; do not claim CI green before that.
+- **Schema drift guard (Phase 1, FR-007):** `users`/`sessions`/
+  `password_resets` are now declared in `server/src/schema.ts` matching
+  `drizzle/0008_users_sessions.sql` exactly (including
+  `idx_sessions_user`); `tests/phase1-foundation.test.ts` compares the
+  Drizzle definitions against a freshly migrated database.
