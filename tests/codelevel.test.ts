@@ -148,7 +148,9 @@ test("scheduler stop() prevents first-run timeouts and intervals", async () => {
   assert.equal(backups + purges, 0, "nothing fires after stop");
   // And without stop, first runs do fire (control).
   const s2 = startScheduler({ runBackup: async () => { backups++; }, runPurge: async () => { purges++; }, env, log: () => {}, firstBackupDelayMs: 10, firstPurgeDelayMs: 10 });
-  await new Promise((r) => setTimeout(r, 60));
+  // Poll with a deadline instead of one fixed sleep: on a loaded CI
+  // runner timers fire late, and a fixed 60ms window flakes.
+  for (let i = 0; i < 200 && (backups < 1 || purges < 1); i++) await new Promise((r) => setTimeout(r, 10));
   s2.stop();
   assert.ok(backups >= 1 && purges >= 1);
 });

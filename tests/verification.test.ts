@@ -191,7 +191,8 @@ test("scheduler runs once when not stopped, then stop() halts further ticks", as
     firstBackupDelayMs: 5,
     firstPurgeDelayMs: 5,
   });
-  await new Promise((r) => setTimeout(r, 60));
+  // Poll with a deadline: fixed sleeps flake on loaded CI runners.
+  for (let i = 0; i < 200 && purgeRuns < 1; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(purgeRuns, 1);
   sched.stop();
 });

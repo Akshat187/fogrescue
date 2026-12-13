@@ -15,7 +15,12 @@ const istDayFormat = new Intl.DateTimeFormat("en-CA", {
 
 /** The calendar date (YYYY-MM-DD) an instant falls on in India. */
 export function istDateKey(d: Date): string {
-  return istDayFormat.format(d);
+  // formatToParts, not format(): the en-CA pattern is locale/ICU-version
+  // dependent (some runtimes yield MM/DD/YYYY, not YYYY-MM-DD), which
+  // silently breaks date-key comparisons and parsing. Parts are stable.
+  const parts = istDayFormat.formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
 /** Today's date in India (YYYY-MM-DD), for date-input defaults. */
