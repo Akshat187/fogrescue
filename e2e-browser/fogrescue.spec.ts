@@ -257,3 +257,26 @@ test("ui v3: cases search + status filter chips filter real-shaped cases", async
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
   expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
 });
+
+test("ui v4: cockpit instruments, decision cockpit evidence checklist no fake percent, rail/companion", async ({ page }) => {
+  await page.goto("/delayed");
+  await expect(page.locator(".cockpit-instruments")).toBeVisible();
+  await expect(page.locator("main")).toContainText("Status source");
+  await expect(page.locator("main")).toContainText("No disruption check yet");
+  await page.goto("/");
+  await page.getByRole("button", { name: /Try a DEMO sample message/ }).click();
+  await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
+  await page.getByRole("button", { name: /Show my rights/ }).click();
+  await expect(page.locator("main")).toContainText("DGCA decision cockpit", { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText("Rule trace — how this verdict was reached");
+  await expect(page.locator("main")).toContainText(/Evidence panel:/);
+  await expect(page.locator("main")).not.toContainText(/Evidence strength: \w+ \(\d+% of deciding facts/);
+  await expect(page.locator("main")).not.toContainText(/AirSewa evidence readiness: \d+%/);
+  const rail = page.getByLabel("Desktop rail");
+  const companion = page.getByLabel("Mobile");
+  if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(rail).toBeVisible();
+  else await expect(companion).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
+  const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+});

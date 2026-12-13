@@ -587,10 +587,10 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
       <CircleHelp className="mt-0.5 h-5 w-5 shrink-0 text-[var(--warn)]" aria-hidden />
     );
   return (
-    <section aria-label="Your DGCA rights verdict" className="overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
-      <div className="border-b border-dashed border-[var(--border)] bg-[var(--surface-2)] px-5 py-5 sm:px-7">
+    <section aria-label="DGCA decision cockpit verdict" className="decision-cockpit overflow-hidden rounded-[28px] border border-[var(--border)] bg-[var(--surface)] shadow-sm">
+      <div className="cockpit-head px-5 py-5 sm:px-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-bold tracking-widest text-[var(--accent)] uppercase">DGCA verdict · CAR Section 3, Series M, Part IV</p>
+          <p className="eyebrow text-amber-300">DGCA decision cockpit · CAR Section 3, Series M, Part IV</p>
           {hindi ? (
             <div role="group" aria-label="Result language" className="flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
               <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")} className={cx("rounded-full px-3 py-1 text-sm font-bold", lang === "en" ? "bg-[var(--accent-strong)] text-[var(--on-accent)]" : "text-[var(--dim)]")}>English</button>
@@ -598,71 +598,65 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
             </div>
           ) : null}
         </div>
-        <h3 className="font-display mt-2 text-2xl leading-snug font-semibold text-[var(--text)] sm:text-3xl">{lang === "hi" && hindi ? hindi.headline : verdict.headline}</h3>
-        <p className="mt-2 text-base leading-relaxed text-[var(--dim)]">{lang === "hi" && hindi ? hindi.summary : verdict.summary}</p>
+        <h3 className="font-display mt-2 text-2xl leading-snug font-semibold text-white sm:text-3xl">{lang === "hi" && hindi ? hindi.headline : verdict.headline}</h3>
+        <p className="mt-2 text-base leading-relaxed text-slate-300">{lang === "hi" && hindi ? hindi.summary : verdict.summary}</p>
         {lang === "hi" && hindi ? (
-          <ul aria-label="हिंदी परिणाम" className="mt-3 list-disc space-y-1.5 rounded-xl bg-[var(--surface)] px-6 py-3 text-base leading-relaxed">
+          <ul aria-label="हिंदी परिणाम" className="mt-3 list-disc space-y-1.5 rounded-xl bg-[var(--surface)] px-6 py-3 text-base leading-relaxed text-[var(--text)]">
             {hindi.lines.map((l) => <li key={l}>{l}</li>)}
           </ul>
         ) : null}
         {verdict.statedReason ? (
-          <p className="mt-3 rounded-xl bg-[var(--surface)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--dim)]">
-            <strong className="text-[var(--text)]">Airline's stated reason:</strong> {verdict.statedReason}
+          <p className="cockpit-panel mt-3 text-sm leading-relaxed">
+            <strong className="text-white">Airline's stated reason:</strong> {verdict.statedReason}
             {verdict.extraordinary
               ? " — the no-compensation answer holds only if this was the real, recorded cause of your flight's disruption."
               : ""}
           </p>
         ) : null}
         {verdict.evidenceStrength && verdict.evidenceStrength.note ? (
-          <div className="mt-3 rounded-xl bg-[var(--surface)] px-3.5 py-2.5">
+          <div className="cockpit-panel mt-3">
             <p className="flex flex-wrap items-center gap-2 text-sm">
-              <strong>Evidence strength: {verdict.evidenceStrength.level}</strong>
-              <span className="text-[var(--dim)]">({verdict.evidenceStrength.score}% of deciding facts recorded)</span>
+              <strong>Evidence panel: {verdict.evidenceStrength.level}</strong>
+              <span className="evidence-count">{missing && missing.length > 0 ? `${missing.length} item${missing.length === 1 ? "" : "s"} still to collect` : "No missing evidence listed"}</span>
             </p>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--surface-2)]" role="img" aria-label={`Evidence strength ${verdict.evidenceStrength.level}, ${verdict.evidenceStrength.score} percent`}>
-              <div
-                className={cx("h-full rounded-full", verdict.evidenceStrength.level === "strong" ? "bg-[var(--good)]" : verdict.evidenceStrength.level === "medium" ? "bg-[var(--warn)]" : "bg-[var(--bad)]")}
-                style={{ width: `${verdict.evidenceStrength.score}%` }}
-              />
-            </div>
-            <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">{verdict.evidenceStrength.note}</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-300">{verdict.evidenceStrength.note} Shown as a checklist, not a score — a percentage would pretend to a precision the facts do not support.</p>
           </div>
         ) : null}
-        {verdict.ruleTrace?.length ? (
-          <ol aria-label="How this verdict was reached" className="mt-3 grid gap-2 sm:grid-cols-3">
+        {verdict.ruleTrace?.length ? (<>
+          <p className="mt-4 text-xs font-extrabold tracking-widest text-cyan-300 uppercase">Rule trace — how this verdict was reached</p>
+          <ol aria-label="How this verdict was reached" className="rule-trace mt-2">
             {verdict.ruleTrace.map((s) => (
-              <li key={s.step} className="rounded-xl bg-[var(--surface)] px-3.5 py-2.5 text-sm">
-                <span className="font-mono text-xs font-bold text-[var(--accent)]">{s.step}</span>{" "}
+              <li key={s.step} className="rule-trace-step">
+                <span className="rule-trace-node" aria-hidden>{s.step}</span>
                 <strong>{s.label}</strong>
-                <span className="mt-0.5 block text-[var(--dim)]">{s.detail}</span>
+                <span className="mt-0.5 block text-slate-300">{s.detail}</span>
               </li>
             ))}
-          </ol>
+          </ol></>
         ) : null}
         {verdict.skeptic?.note ? (
-          <div aria-label="Skeptic mode: airline claim versus DGCA" className="mt-3 rounded-xl bg-[var(--surface)] px-3.5 py-3">
+          <div aria-label="Skeptic mode: airline claim versus DGCA" className="cockpit-panel mt-3">
             <p className="text-sm font-bold">Skeptic Mode — do not just take the airline's word</p>
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5">
+              <div className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-[var(--text)]">
                 <p className="text-xs font-bold tracking-wide uppercase text-[var(--dim)]">What the airline claims</p>
                 <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm">{verdict.skeptic.airlineClaims.map((c)=><li key={c}>{c}</li>)}</ul>
               </div>
-              <div className="rounded-lg bg-[var(--good-bg)] px-3 py-2.5">
+              <div className="rounded-lg bg-[var(--good-bg)] px-3 py-2.5 text-[var(--text)]">
                 <p className="text-xs font-bold tracking-wide uppercase text-[var(--dim)]">What DGCA still requires</p>
                 <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm">{verdict.skeptic.dgcaRequires.map((c)=><li key={c}>{c}</li>)}</ul>
               </div>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{verdict.skeptic.note}</p>
+            <p className="mt-2 text-sm leading-relaxed text-slate-300">{verdict.skeptic.note}</p>
           </div>
         ) : null}
         {readiness ? (
-          <div aria-label="AirSewa evidence readiness" className="mt-3 rounded-xl bg-[var(--surface)] px-3.5 py-3">
-            <p className="flex flex-wrap items-center gap-2 text-sm"><strong>AirSewa evidence readiness: {readiness.score}%</strong><span className="text-[var(--dim)]">({readiness.level.replace("_"," ")})</span></p>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--surface-2)]" role="img" aria-label={`Evidence readiness ${readiness.score} percent`}><div className={cx("h-full rounded-full", readiness.level==="ready"?"bg-[var(--good)]":readiness.level==="nearly"?"bg-[var(--warn)]":"bg-[var(--bad)]")} style={{width:`${readiness.score}%`}} /></div>
+          <div aria-label="AirSewa evidence readiness" className="cockpit-panel mt-3">
+            <p className="flex flex-wrap items-center gap-2 text-sm"><strong>AirSewa evidence checklist: {readiness.checklist.filter((c) => c.done).length} of {readiness.checklist.length} ready</strong><span className="evidence-count">{readiness.level.replace("_"," ")}</span></p>
             <ul className="mt-2 space-y-1 text-sm">
-              {readiness.checklist.map((c)=>(<li key={c.label} className="flex gap-2">{c.done?<Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--good)]" aria-hidden />:<X className="mt-0.5 h-4 w-4 shrink-0 text-[var(--bad)]" aria-hidden />}<span>{c.label}{c.done?"":<span className="text-[var(--dim)]"> — {c.hint}</span>}</span></li>))}
+              {readiness.checklist.map((c)=>(<li key={c.label} className="flex gap-2">{c.done?<Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden />:<X className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden />}<span>{c.label}{c.done?"":<span className="text-slate-300"> — {c.hint}</span>}</span></li>))}
             </ul>
-            <p className="mt-1.5 text-sm text-[var(--dim)]">{readiness.note} Keep meal/hotel/cab receipts separately to attach.</p>
+            <p className="mt-1.5 text-sm text-slate-300">{readiness.note} Keep meal/hotel/cab receipts separately to attach.</p>
           </div>
         ) : null}
       </div>
@@ -754,11 +748,11 @@ function ShareReport({ facts }: { facts: Facts }) {
           href={report ? `https://wa.me/?text=${encodeURIComponent(report)}` : undefined}
           target="_blank"
           rel="noreferrer"
-          aria-label="Share rights report on WhatsApp"
+          aria-label="Share on WhatsApp — rights report"
           aria-disabled={!report}
           className={cx(
             "inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-bold shadow-sm transition",
-            report ? "bg-[#1faa55] text-white hover:brightness-105" : "cursor-wait bg-[var(--surface-2)] text-[var(--dim)]",
+            report ? "bg-[#0f6b34] text-white hover:brightness-105" : "cursor-wait bg-[var(--surface-2)] text-[var(--dim)]",
           )}
         >
           <MessageCircle className="h-5 w-5" aria-hidden /> {q.isPending ? "Preparing report…" : "Share on WhatsApp"}
@@ -842,10 +836,17 @@ export function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+    <div className="app-shell min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-[var(--accent-strong)] focus:px-4 focus:py-2 focus:font-bold focus:text-[var(--on-accent)]">Skip to main content</a>
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
-      <header className="tower-header sticky top-0 z-40 border-b border-slate-700/60 pt-safe backdrop-blur">
+      <aside aria-label="Desktop rail" className="desktop-rail">
+        <span className="brand-mark font-bold tracking-tight text-white"><span className="brand-badge"><CloudFog className="h-5 w-5" aria-hidden /></span><span>FogRescue<span className="block text-[10px] font-extrabold tracking-[.18em] text-amber-300 uppercase">Control tower</span></span></span>
+        <nav aria-label="Desktop sections" className="mt-6 grid gap-1">
+          {([["home","Home"],["delayed","My flight is delayed"],["check","Check my rights"],["cases","My cases"],["dashboard","Dashboard"],["weather","Fog watch"],["rights","DGCA rights"],account.data?.user?["account","Account"]:["login","Log in"]] as [View,string][]).map(([v,label])=><span key={v} className="grid">{navBtn(v,label)}</span>)}
+        </nav>
+        <p className="mt-auto text-xs leading-relaxed text-slate-400">Real data only. DGCA rules decide rights — AI never does.</p>
+      </aside>
+      <header className="tower-header sticky top-0 z-40 lg:hidden border-b border-slate-700/60 pt-safe backdrop-blur">
         <nav aria-label="FogRescue sections" className="mx-auto flex max-w-7xl flex-wrap items-center gap-1 px-3 py-2.5 sm:px-6">
           <span className="brand-mark mr-1 shrink-0 font-bold tracking-tight text-white">
             <span className="brand-badge"><CloudFog className="h-5 w-5" aria-hidden /></span>
@@ -877,7 +878,7 @@ export function App() {
           </a>
         </nav>
       </header>
-      <div id="main-content">
+      <div id="main-content" className="app-main">
       {view !== "home" ? <BackBar label={view} onBack={back} /> : null}
 
       {view === "home" ? (
@@ -928,9 +929,9 @@ export function App() {
       </div>
       <nav aria-label="Mobile" className="bottom-nav bottom-nav-safe fixed inset-x-3 z-40 grid grid-cols-5 rounded-[26px] p-1.5 sm:hidden">
         {([["home","Home",House],["delayed","Delayed",Plane],["check","Check",SearchCheck],["cases","Cases",FolderOpen],[account.data?.user?"account":"login",account.data?.user?"Account":"Log in",UserRound]] as const).map(([v,label,Icon])=>(
-          <button key={label} type="button" onClick={()=>go(v as View)} aria-current={view===v?"page":undefined} className={cx("flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-2 text-[11px] font-bold")}><Icon className="h-5 w-5" aria-hidden/>{label}</button>))}
+          <button key={label} type="button" onClick={()=>go(v as View)} aria-current={view===v?"page":undefined} className={cx("mobile-companion-btn flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-2 text-[11px] font-bold", view===v && "mobile-companion-active")}><Icon className="h-5 w-5" aria-hidden/>{label}</button>))}
       </nav>
-      <footer className="border-t border-[var(--border)] px-4 py-10 pb-28 sm:pb-10">
+      <footer className="app-main border-t border-[var(--border)] px-4 py-10 pb-28 sm:pb-10">
         <div className="mx-auto max-w-6xl text-sm leading-relaxed text-[var(--dim)]">
           <p className="font-display text-lg font-semibold text-[var(--text)]">FogRescue — your fog-disruption caseworker</p>
           <p className="mt-2 max-w-3xl">
@@ -2178,7 +2179,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   const letterText = letterLang === "hi" ? (c?.claimLetterHindi ?? "") : englishLetter;
   const deadline = useMemo(() => (c ? refundDeadline(c) : null), [c]);
 
-  if (q.isPending) return <main className="mx-auto max-w-6xl px-4 py-12 text-[var(--dim)]">Loading case…</main>;
+  if (q.isPending) return <main className="mx-auto max-w-6xl px-4 py-12" role="status" aria-label="Loading your case"><p className="font-bold">Loading your case…</p><div className="skeleton mt-4 h-28" aria-hidden /><div className="skeleton mt-3 h-20" aria-hidden /></main>;
   if (q.error || !c)
     return (
       <main className="mx-auto max-w-6xl px-4 py-12">
@@ -2204,6 +2205,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
 
   const myReminders = (remindersQ.data?.reminders ?? []).filter((r) => r.caseId === id);
   const nextDeadline = myReminders.find((r) => r.kind !== "auto_delete") ?? myReminders[0];
+  const deadlineDays = nextDeadline ? Math.ceil((new Date(`${nextDeadline.dueAt}T12:00:00+05:30`).getTime() - Date.now()) / 86_400_000) : null;
   const currentStep = PIPELINE.findIndex((p) => p.status === c.status);
 
   return (
@@ -2244,6 +2246,11 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
         </p>
       ) : null}
 
+      <section aria-label="Case cockpit" className="case-cockpit mt-6">
+        <div className="cockpit-tile"><span className="cockpit-tile-label">Status</span><strong>{STATUS_LABELS[c.status] ?? c.status}</strong><span>{progressText(c.status)}</span></div>
+        <div className="cockpit-tile"><span className="cockpit-tile-label">Next deadline</span><strong>{nextDeadline ? new Date(`${nextDeadline.dueAt}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE }) : "None set"}</strong><span>{nextDeadline ? (deadlineDays != null && deadlineDays < 0 ? `${Math.abs(deadlineDays)} day${Math.abs(deadlineDays) === 1 ? "" : "s"} overdue — act now` : deadlineDays === 0 ? "Due today" : `In ${deadlineDays} day${deadlineDays === 1 ? "" : "s"}`) : "Mark the claim sent to start deadline tracking"}</span></div>
+        <div className="cockpit-tile"><span className="cockpit-tile-label">Next action</span><strong>{NEXT_STEP_TEXT[c.status] ?? ""}</strong></div>
+      </section>
       <section aria-label="Case progress" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
         <h2 className="font-bold">Case progress</h2>
         <p className="mt-1 text-sm text-[var(--dim)]">
@@ -2517,8 +2524,8 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
         </div>
       </div>
 
-      <section aria-label="Case timeline" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
-        <h2 className="font-bold">Case timeline</h2>
+      <section aria-label="Case timeline" className="case-timeline-panel mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+        <h2 className="font-bold">Case timeline</h2><p className="mt-1 text-sm text-[var(--dim)]">Every logged event, in order — your paper trail for the airline and AirSewa.</p>
         <ol className="mt-4 space-y-0">
           {c.events.map((e, i) => (
             <li key={e.id} className="relative flex gap-4 pb-5 last:pb-0">

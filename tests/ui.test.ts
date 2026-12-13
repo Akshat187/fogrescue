@@ -176,3 +176,26 @@ test("ui v3: midnight/cyan/amber, exact headline, entitlement cards, badges, cas
   assert.match(css, /\.tower-header nav button\{min-height:48px\}/);
   assert.match(css, /env\(safe-area-inset-bottom\)/);
 });
+
+test("ui v4: cockpit, rule trace, evidence checklist no fake %, rail + mobile companion", () => {
+  const app = read("../client/src/App.tsx");
+  const delayed = read("../client/src/Delayed.tsx");
+  const css = read("../client/src/theme.css");
+  assert.match(app, /DGCA decision cockpit/);
+  assert.match(app, /Rule trace — how this verdict was reached/);
+  assert.match(app, /Evidence panel: \{verdict\.evidenceStrength\.level\}/);
+  assert.match(app, /AirSewa evidence checklist: \{readiness\.checklist\.filter/);
+  assert.doesNotMatch(app, /evidenceStrength\.score\}%\}/);
+  assert.doesNotMatch(app, /AirSewa evidence readiness: \{readiness\.score\}%/);
+  assert.match(app, /aria-label="Desktop rail"/);
+  assert.match(app, /mobile-companion-active/);
+  assert.match(app, /aria-label="Case cockpit"/);
+  assert.match(app, /deadlineDays/);
+  assert.match(delayed, /aria-label="Disruption cockpit"/);
+  assert.match(delayed, /cockpit-instruments/);
+  assert.match(delayed, /Retry check/);
+  assert.match(css, /\.desktop-rail\{/);
+  assert.match(css, /\.rule-trace-step\{/);
+  assert.match(css, /\.cockpit-instruments\{/);
+  assert.match(css, /color-scheme:light;--bg:#f4f6fa/);
+});
