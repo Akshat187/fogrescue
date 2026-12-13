@@ -12,7 +12,8 @@ Updated 13 Dec 2026. Historical detail: FOGRESCUE_ISSUE_REGISTER.md (FR-001…FR
 - Document intelligence secure (validate/categorise/duplicate-hash/timeline/score/delete; no public URLs).
 - Community analytics anonymised (aggregate-only, k>=5 suppression, unverified labelled).
 ## Closed in Weather Round 1 (13 Dec 2026)
-- Fog watch refresh: manual + 10-min auto-refresh pausing hidden/offline, last successful update + last attempt (IST), stale retention on failed refresh (server cache + UI banner) — tests/weather.test.ts.
+- Fog watch refresh: manual + 10-min auto-refresh pausing hidden/offline, last attempt (IST), stale retention on failed refresh (server cache + UI banner) — tests/weather.test.ts.
+- Weather last-success timestamp fixed (review 13 Dec 2026): was derived from batch generatedAt (assembly time, advances on cached/failed refresh); now lastSuccessfulFetchAt/oldestSuccessfulFetchAt from ok reports' fetchedAt only, unavailable excluded, total outage null; production failure tests (timeout/outage/stale/throttle/DB-down probes) in tests/failure-modes.test.ts. Turnstile docs reconciled (implemented all-or-none fail-closed, not a swap point; stale AI cap numbers corrected).
 - Fog-risk bands relabelled "FogRescue fog-risk indicator (not an official IMD, DGCA or airport warning)" in UI/API; methodology docs/WEATHER.md.
 - IST (Asia/Kolkata) date fix: weather/flight-date defaults, case event dates, community month, nodal staleness, client displays; midnight-boundary tests.
 - IMD investigation (docs/WEATHER.md): api.imd.gov.in needs key + nodal-officer terms, no public licence, current_wx has no visibility. Fail-closed IMD provider abstraction behind env; METAR/Open-Meteo unchanged, no fake/scraped IMD data.

@@ -155,18 +155,24 @@ Until then forgot-password remains unusable in production.
   agent/portal 14 working days), the 7-day follow-up nudge, the 30-day
   AirSewa escalation nudge, and retention warnings; `getReminders`
   serves them and the Cases page renders them.
-- **Abuse protection**: per-device hourly AI cap (12/hr, opaque
+- **Abuse protection**: per-device hourly AI cap (10/hr, opaque
   browser device id — deliberately not IP-based, Indian mobile users
-  share CGNAT IPs), per-feature hourly caps (40/hr), a 300/day
-  kill switch, 4,000-char paste caps, and a one-time human-check
-  challenge gate that engages under burst load (≥25 AI calls/feature/
-  hour; `createChallenge` / `consumeChallenge`). Note an arithmetic question only slows naive
-  bots — see the Turnstile item below before sharing a public link.
-- **CAPTCHA swap point**: to use Cloudflare Turnstile, verify the
-  Turnstile token inside `guardAiCall` (`server/src/actions.ts`) where
-  the challenge is consumed today — the client already sends a
-  `challenge` object on AI actions and renders the fallback UI. Add
-  the site/secret keys as environment variables only.
+  share CGNAT IPs), per-feature hourly caps (30/hr), a 200/day
+  kill switch, 3,000-char paste caps, and a one-time human-check
+  challenge gate that engages under burst load (≥15 AI calls/feature/
+  hour; `createChallenge` / `consumeChallenge`). Caps are env-tunable
+  downward only. Note an arithmetic question only slows naive bots —
+  enable Turnstile (below) before sharing a public link.
+- **Cloudflare Turnstile (implemented)**: server verification in
+  `server/src/turnstile.ts`, wired into `guardAiCall`
+  (`server/src/actions.ts`) ahead of the arithmetic challenge, with the
+  client widget + CSP for challenges.cloudflare.com. All-or-none:
+  set BOTH `FOGRESCUE_TURNSTILE_SITE_KEY` and
+  `FOGRESCUE_TURNSTILE_SECRET_KEY` (owner creates the widget in the
+  Cloudflare dashboard for the production hostname) or NEITHER.
+  Partial config fails closed — AI actions pause with an honest
+  message; siteverify failure/timeout also fails closed. With neither
+  key set, the arithmetic burst challenge is the human check.
 - **Auto-delete**: resolved/closed cases untouched for 180 days are
   permanently deleted with their timelines, plus expired challenges
   and AI-usage rows older than 90 days. Run the sweeper daily:
@@ -224,7 +230,8 @@ Until then forgot-password remains unusable in production.
    copies in a password manager (separately from DB backups).
 5. Put Caddy in front for HTTPS; add the domain in Cloudflare, proxy on.
 6. Schedule `npm run purge` daily (cron/systemd timer above).
-7. Turn on Turnstile (swap point above) before any public link is shared.
+7. Turn on Turnstile (implemented; set both keys, item above) before
+   any public link is shared, and test one AI action end to end.
 8. Configure Sentry (PII scrubbing on) + UptimeRobot on `/healthz`;
    test one alert each.
 9. Nightly DB snapshot to S3; do one full restore drill on a scratch
@@ -310,7 +317,9 @@ No env vars are required: METAR (AviationWeather) + Open-Meteo fallback
 serve by default, cached 10 minutes server-side; the page auto-refreshes
 every 10 minutes while visible (pauses hidden/offline), manual refresh is
 throttled to 1/min/airport, and failed refreshes retain last successful
-data labelled stale. Bands are the **FogRescue fog-risk indicator (not an
+data labelled stale. Batch `generatedAt` is assembly time only;
+`lastSuccessfulFetchAt`/`oldestSuccessfulFetchAt` come from ok reports'
+`fetchedAt` (unavailable entries never count; total outage = null). Bands are the **FogRescue fog-risk indicator (not an
 official IMD, DGCA or airport warning)** — methodology in
 `docs/WEATHER.md`. Optional IMD: after IMD onboarding/terms agreement set
 both `FOGRESCUE_IMD_API_KEY` and `FOGRESCUE_IMD_STATION_IDS` (JSON

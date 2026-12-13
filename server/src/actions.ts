@@ -1402,10 +1402,10 @@ export const Actions = {
   }),
 
   airportWeatherBatch: defineAction({
-    description: "Weather-risk batch for all supported Indian airports (Fog watch map/list), sorted by FogRescue fog-risk indicator (not an official warning) severe first, with per-airport source/freshness, provider/IMD status, and honest unavailable or retained-stale entries on provider failure. forceRefresh bypasses the 10-minute cache at most once a minute per airport. Weather risk only — not delay/cancellation data — and never proves a flight's disruption cause.",
+    description: "Weather-risk batch for all supported Indian airports (Fog watch map/list), sorted by FogRescue fog-risk indicator (not an official warning) severe first, with per-airport source/freshness, provider/IMD status, and honest unavailable or retained-stale entries on provider failure. generatedAt is batch-assembly time only; lastSuccessfulFetchAt/oldestSuccessfulFetchAt derive from ok reports' fetchedAt. forceRefresh bypasses the 10-minute cache at most once a minute per airport. Weather risk only — not delay/cancellation data — and never proves a flight's disruption cause.",
     request: z.object({ forceRefresh: z.boolean().default(false) }),
     response: z.object({
-      generatedAt: z.string(), label: z.string(), indicatorLabel: z.string(), methodology: z.string(),
+      generatedAt: z.string(), lastSuccessfulFetchAt: z.string().nullable(), oldestSuccessfulFetchAt: z.string().nullable(), label: z.string(), indicatorLabel: z.string(), methodology: z.string(),
       providers: z.object({ active: z.array(z.string()), imdConfigured: z.boolean(), imdNote: z.string() }),
       disclaimer: z.string(),
       summary: z.object({ severe: z.number(), high: z.number(), moderate: z.number(), low: z.number(), unknown: z.number() }),

@@ -16,6 +16,29 @@ export function weatherRefetchInterval(state: { visibilityState: string; online:
   return state.visibilityState === "visible" && state.online ? WEATHER_REFRESH_MS : false;
 }
 
+/** Last successful provider fetch from actual ok reports' fetchedAt.
+ * Never use a batch generatedAt for this: it advances even when every
+ * report is cached/retained after a provider failure. Unavailable
+ * entries (fetchedAt = request time) are excluded. */
+export function lastSuccessfulFetchAt(
+  entries: { status?: string; fetchedAt?: string | null }[],
+): number | null {
+  const times = entries
+    .filter((e) => e.status === "ok" && e.fetchedAt)
+    .map((e) => Date.parse(e.fetchedAt!))
+    .filter((t) => Number.isFinite(t));
+  return times.length ? Math.max(...times) : null;
+}
+export function oldestSuccessfulFetchAt(
+  entries: { status?: string; fetchedAt?: string | null }[],
+): number | null {
+  const times = entries
+    .filter((e) => e.status === "ok" && e.fetchedAt)
+    .map((e) => Date.parse(e.fetchedAt!))
+    .filter((t) => Number.isFinite(t));
+  return times.length ? Math.min(...times) : null;
+}
+
 export type FogRiskBand = "severe" | "high" | "moderate" | "low" | "unknown";
 export type WeatherRiskFilter = FogRiskBand | "all";
 

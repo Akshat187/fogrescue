@@ -113,3 +113,13 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   tests/weather.test.ts + Playwright weather spec. Browser CI job in
   local .github/workflows/ci.yml ONLY (workflows push 403 — exclude from
   snapshot, owner pastes/grants).
+
+- Review fix (13 Dec 2026): weather last-success NEVER from batch
+  generatedAt (assembly time; advances on cached/retained-stale). Batch
+  carries lastSuccessfulFetchAt/oldestSuccessfulFetchAt from ok entries'
+  fetchedAt only (unavailable fetchedAt=now excluded, total outage null);
+  client helpers in client/src/weather.ts, UI labels generatedAt "Batch
+  assembled". Failure tests tests/failure-modes.test.ts (timeout/outage/
+  stale/throttle/DB-down healthz+readyz 503 minimal). Turnstile docs:
+  implemented all-or-none fail-closed (not a swap point); AI caps
+  10/device/hr, 30/feature/hr, 200/day, challenge 15, paste 3000.

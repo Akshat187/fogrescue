@@ -41,7 +41,7 @@ import { ocrScreenshot, validateScreenshotFile } from "./ocr";
 import heroImg from "./assets/fog-runway-hero.svg";
 import { DelayedPage } from "./Delayed";
 import { formatIstDateTime, formatIstTime, istToday, IST_TIME_ZONE } from "./ist";
-import { filterWeatherEntries, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, projectIndia, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
+import { filterWeatherEntries, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, lastSuccessfulFetchAt, oldestSuccessfulFetchAt, projectIndia, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
 import { DashboardPage, DocumentsPanel, TurnstileWidget } from "./Dashboard";
 
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
@@ -215,7 +215,13 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
   const entries=batch.data?.entries??[];
   const shown=filterWeatherEntries(entries,riskFilter);
   const riskCls=w?.fogRisk==="severe"||w?.fogRisk==="high"?"text-[var(--bad)]":w?.fogRisk==="moderate"?"text-[var(--warn,#b45309)]":"text-[var(--good)]";
-  const lastSuccessAt=batch.data?Date.parse(batch.data.generatedAt):batch.dataUpdatedAt||null;
+  // Last SUCCESS = newest actual provider fetch among ok reports. Never
+  // batch.generatedAt (assembly time; advances on cached/failed refresh)
+  // and never react-query dataUpdatedAt (a retained-stale response is
+  // still a "successful" query). Server field preferred, client recompute
+  // as fallback for older payloads.
+  const lastSuccessAt=batch.data?(batch.data.lastSuccessfulFetchAt?Date.parse(batch.data.lastSuccessfulFetchAt):lastSuccessfulFetchAt(entries)):null;
+  const oldestSuccessAt=batch.data?(batch.data.oldestSuccessfulFetchAt?Date.parse(batch.data.oldestSuccessfulFetchAt):oldestSuccessfulFetchAt(entries)):null;
   const lastAttempt=Math.max(lastAttemptAt??0,batch.dataUpdatedAt||0,batch.errorUpdatedAt||0)||null;
   const batchStale=Boolean(batch.data&&(batch.error||entries.some(e=>e.refreshNote)));
   return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -224,7 +230,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
     <div className="mt-4 flex flex-wrap items-center gap-3">
       <button type="button" onClick={manualRefresh} disabled={refreshing} className={btnGhost}>{refreshing?"Refreshing…":"Refresh now"}</button>
       <p className="text-sm text-[var(--dim)]" aria-live="polite">
-        {lastSuccessAt?<>Last successful update {formatIstTime(lastSuccessAt)}</>:"No successful update yet"}
+        {lastSuccessAt?<>Last successful provider fetch {formatIstTime(lastSuccessAt)}{oldestSuccessAt&&oldestSuccessAt!==lastSuccessAt?<> · oldest airport data {formatIstTime(oldestSuccessAt)}</>:null}</>:"No successful provider fetch yet"}
         {lastAttempt?<> · Last attempt {formatIstTime(lastAttempt)}</>:null}
         {paused?" · Auto-refresh paused (tab hidden or offline) — it resumes when you return":" · Auto-refreshes every 10 minutes while this tab is visible"}
       </p>
@@ -235,7 +241,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       <p className="mt-1 text-sm font-semibold">{batch.data?.label??"Weather risk only — this is not delay or cancellation data."}</p>
       <p className="mt-1 text-sm font-semibold">{batch.data?.indicatorLabel??FOG_RISK_INDICATOR_LABEL}</p>
       {batch.isLoading?<p className="mt-3 font-semibold">Loading all airports…</p>:!batch.data?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Airport weather list unavailable right now. Nothing is guessed — pick an airport below to try a single check, or press Refresh now.</p>:<>
-      <p className="mt-1 text-sm text-[var(--dim)]">Sorted worst indicator first · Updated {formatIstTime(batch.data.generatedAt)}{batchStale?" · STALE — some airports are showing retained data (see notes)":""} · {batch.data.summary.severe} severe, {batch.data.summary.high} high, {batch.data.summary.moderate} moderate, {batch.data.summary.low} low{batch.data.failures>0?`, ${batch.data.failures} unavailable (shown honestly, not guessed)`:""}</p>
+      <p className="mt-1 text-sm text-[var(--dim)]">Sorted worst indicator first · Batch assembled {formatIstTime(batch.data.generatedAt)} (assembly time, not data time){lastSuccessAt?<> · Last successful provider fetch {formatIstTime(lastSuccessAt)}</>:null}{batchStale?" · STALE — some airports are showing retained data (see notes)":""} · {batch.data.summary.severe} severe, {batch.data.summary.high} high, {batch.data.summary.moderate} moderate, {batch.data.summary.low} low{batch.data.failures>0?`, ${batch.data.failures} unavailable (shown honestly, not guessed)`:""}</p>
       <p className="mt-1 text-xs text-[var(--dim)]">Providers: {batch.data.providers.active.join(" → ")}. {batch.data.providers.imdNote}</p>
       <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,320px)_1fr]">
         <figure>

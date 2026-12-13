@@ -224,7 +224,8 @@ test("static mobile/contrast guards for new UI (not a browser test)", () => {
   assert.match(app, /not an official boundary/, "outline labelled not an official boundary");
   assert.match(app, /FogRescue fog-risk indicator legend/, "indicator legend present");
   assert.match(app, /Refresh now/, "manual refresh present");
-  assert.match(app, /Last successful update/, "last-success display present");
+  assert.match(app, /Last successful provider fetch/, "last-success display present");
+  assert.doesNotMatch(app, /lastSuccessAt=batch\.data\?Date\.parse\(batch\.data\.generatedAt\)/, "last success never derives from generatedAt");
   assert.doesNotMatch(app, /tile\.openstreetmap|maps\.googleapis|basemaps\.cartocdn/, "no external map tiles/CDN");
   assert.match(app, /Filter airports by FogRescue fog-risk indicator/, "risk filter present");
   assert.match(app, /Export my data \(JSON\)/, "export UI present");

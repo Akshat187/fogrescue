@@ -439,7 +439,16 @@ export type AirportWeatherEntry = {
   error: string | null;
 };
 export type AirportWeatherBatch = {
+  /** When this batch response was assembled. NOT a data-freshness time:
+   * it advances on every request, including cached/retained-stale ones. */
   generatedAt: string;
+  /** Newest fetchedAt among status:"ok" reports — the last time a provider
+   * actually returned data. Null when every airport is unavailable.
+   * Unavailable entries carry fetchedAt=now and must never count here. */
+  lastSuccessfulFetchAt: string | null;
+  /** Oldest fetchedAt among ok reports, so retained-stale airports are
+   * visible instead of hidden behind the newest fetch. */
+  oldestSuccessfulFetchAt: string | null;
   label: string;
   indicatorLabel: string;
   methodology: string;
@@ -493,8 +502,12 @@ export async function getAllAirportWeather(
   const summary: Record<FogRisk, number> = { severe: 0, high: 0, moderate: 0, low: 0, unknown: 0 };
   for (const e of entries) summary[e.fogRisk]++;
   const imdActive = chain.some((p) => p.name === "imd-current-wx");
+  const okFetched = entries.filter((e) => e.status === "ok")
+    .map((e) => Date.parse(e.fetchedAt)).filter((t) => Number.isFinite(t));
   return {
     generatedAt: new Date(now).toISOString(),
+    lastSuccessfulFetchAt: okFetched.length ? new Date(Math.max(...okFetched)).toISOString() : null,
+    oldestSuccessfulFetchAt: okFetched.length ? new Date(Math.min(...okFetched)).toISOString() : null,
     label: DISRUPTION_LABEL,
     indicatorLabel: FOG_RISK_INDICATOR_LABEL,
     methodology: FOG_RISK_METHODOLOGY,

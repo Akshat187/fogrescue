@@ -30,9 +30,13 @@ Features:
 - DGCA rights guide and FAQ
 - PNR encrypted at rest (AES-256-GCM, key from the environment),
   masked in every view
-- AI abuse guards: per-device hourly cap (12/hr, deliberately not
-  IP-based), per-feature hourly caps, a daily kill switch, and a one-time
-  human-check challenge gate under burst load
+- AI abuse guards: per-device hourly cap (10/hr, deliberately not
+  IP-based), per-feature hourly caps (30/hr), a 200/day kill switch, a
+  one-time human-check challenge gate under burst load, and optional
+  Cloudflare Turnstile (implemented, all-or-none fail-closed:
+  `server/src/turnstile.ts`; set both
+  `FOGRESCUE_TURNSTILE_SITE_KEY` + `FOGRESCUE_TURNSTILE_SECRET_KEY`
+  or neither — partial config pauses AI actions)
 - Case access keys stored only as SHA-256 hashes; 10 wrong attempts lock
   a case's key access for an hour; keys travel in request bodies, never URLs
 - Finished cases auto-delete after 180 days (90 with `FOGRESCUE_RETENTION_DAYS=90`); daily purge + q6h encrypted off-site backup run in-server when configured (see DEPLOY.md Phase 1)
@@ -129,7 +133,8 @@ or re-issued, by design). The site operator can unlock **owner mode** with
 cases bound to the `FOGRESCUE_OWNER_ID` identity; the admin token alone
 does not open guest cases. See [DEPLOY.md](DEPLOY.md) for the full production
 runbook: the live Railway deployment and its backup routine, the
-Lightsail scale-up option, PNR-key handling, Turnstile swap point,
+Lightsail scale-up option, PNR-key handling, Turnstile setup (implemented,
+all-or-none fail-closed),
 purge scheduling, and the launch checklist. Use persistent storage for `FOGRESCUE_DB_PATH`, and put the
 deployment behind HTTPS (and Turnstile) before sharing a public link.
 
@@ -158,7 +163,8 @@ IMD, DGCA or airport warning** — visibility bands documented in
 flight was disrupted and never decides DGCA rights. Responses cache
 10 minutes; the page auto-refreshes every 10 minutes while visible
 (paused hidden/offline), offers manual refresh (server-throttled to
-1/min/airport), shows last successful update + last attempt in IST, and
+1/min/airport), shows last successful provider fetch (from ok reports' fetchedAt,
+never batch generatedAt) + last attempt in IST, and
 retains last successful data labelled stale when a refresh fails. IMD is
 an opt-in fail-closed provider (`FOGRESCUE_IMD_API_KEY` +
 `FOGRESCUE_IMD_STATION_IDS` after IMD onboarding/terms; partial config =

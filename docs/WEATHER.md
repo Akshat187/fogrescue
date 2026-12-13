@@ -55,8 +55,18 @@ invented.
   the cached report with an explanatory `refreshNote`.
 - A failed refresh **retains the last successful data**, labelled
   stale/retained with the failure note and recomputed freshness, instead of
-  blanking the page. The UI shows last successful update and last attempt
-  (IST) and a refresh-failed banner over retained data.
+  blanking the page. The UI shows last successful provider fetch, oldest
+  airport data, and last attempt (IST), plus a refresh-failed banner over
+  retained data.
+- Timestamp semantics (do not regress): the batch `generatedAt` is only
+  when the response was assembled — it advances on every request,
+  including cached/retained-stale ones, so it is labelled "Batch
+  assembled" and never used as a freshness time. `lastSuccessfulFetchAt`
+  / `oldestSuccessfulFetchAt` in the batch response derive from the
+  actual `fetchedAt` of `status:"ok"` reports only; unavailable entries
+  (stamped with request time) never count, and a total outage yields
+  `null` (UI: "No successful provider fetch yet"). Regression tests:
+  `tests/failure-modes.test.ts`.
 
 ## Map
 
