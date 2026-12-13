@@ -11,6 +11,8 @@ export type AirlineContacts = {
   appellateAuthority: string;
   sourceUrl: string;
   verifiedOn: string;
+  /** ISO date (YYYY-MM-DD) the addresses were last checked on the official page. */
+  lastVerified: string;
 };
 
 export const AIRLINE_CONTACTS: AirlineContacts[] = [
@@ -21,6 +23,7 @@ export const AIRLINE_CONTACTS: AirlineContacts[] = [
     appellateAuthority: "appellateauthority@goindigo.in",
     sourceUrl: "https://www.goindigo.in/contact-us.html",
     verifiedOn: "12 Dec 2026",
+    lastVerified: "2026-12-12",
   },
   {
     airline: "Air India",
@@ -29,6 +32,7 @@ export const AIRLINE_CONTACTS: AirlineContacts[] = [
     appellateAuthority: "appellateauthority@airindia.com",
     sourceUrl: "https://www.airindia.com/in/en/contact-us/grievance-resolution.html",
     verifiedOn: "12 Dec 2026",
+    lastVerified: "2026-12-12",
   },
   {
     airline: "Akasa Air",
@@ -37,6 +41,7 @@ export const AIRLINE_CONTACTS: AirlineContacts[] = [
     appellateAuthority: "appellateauthority@akasaair.com",
     sourceUrl: "https://www.akasaair.com/customer-support/grievance-redressal-process",
     verifiedOn: "12 Dec 2026",
+    lastVerified: "2026-12-12",
   },
   {
     airline: "SpiceJet",
@@ -45,6 +50,7 @@ export const AIRLINE_CONTACTS: AirlineContacts[] = [
     appellateAuthority: "appellateauthority@spicejet.com",
     sourceUrl: "https://classic.spicejet.com/ContactUs.aspx",
     verifiedOn: "12 Dec 2026",
+    lastVerified: "2026-12-12",
   },
 ];
 
@@ -66,4 +72,15 @@ export function contactsForAirline(name: string): AirlineContacts | null {
 export function mailtoLink(to: string, subject: string, body: string): string {
   const capped = body.length > 6000 ? body.slice(0, 6000) + "\n\n[Letter continues — paste the full text from FogRescue.]" : body;
   return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(capped)}`;
+}
+
+/** Quarterly re-verification (Phase 1): nodal/appellate emails change quietly. */
+export const CONTACT_REVERIFY_DAYS = 90;
+export function contactsNextVerifyDue(c: AirlineContacts): string {
+  const d = new Date(`${c.lastVerified}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + CONTACT_REVERIFY_DAYS);
+  return d.toISOString().slice(0, 10);
+}
+export function contactsStale(c: AirlineContacts, now: Date = new Date()): boolean {
+  return now.toISOString().slice(0, 10) > contactsNextVerifyDue(c);
 }

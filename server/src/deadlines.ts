@@ -33,7 +33,19 @@ export function istDaysBetween(from: Date, to: Date): number {
   return Math.round((Date.parse(istDateKey(to)) - Date.parse(istDateKey(from))) / DAY_MS);
 }
 
-export const RETENTION_DAYS = 180; // resolved/closed cases auto-delete 6 months after last update
+export const RETENTION_DAYS = 180; // default: resolved/closed cases auto-delete 6 months after last update
+
+/**
+ * Phase 1: operator-selectable retention. FOGRESCUE_RETENTION_DAYS=90 gives
+ * the stricter 90-day purge Gemini recommended; values are clamped to
+ * 30..365 so a typo can neither delete fresh cases nor keep PII forever.
+ * Invalid values fall back to the 180-day default (never to "keep forever").
+ */
+export function retentionDays(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = Number(env.FOGRESCUE_RETENTION_DAYS);
+  if (!Number.isFinite(raw) || raw <= 0) return RETENTION_DAYS;
+  return Math.min(365, Math.max(30, Math.floor(raw)));
+}
 
 export type DeadlineInput = {
   status: string;
@@ -83,7 +95,7 @@ export function refundDueDate(sentAt: Date, bookingChannel: string, paymentMetho
 /** When a resolved/closed case will be auto-deleted under the retention policy. */
 export function purgeDateFor(input: Pick<DeadlineInput, "status" | "updatedAt">): Date | null {
   if (input.status !== "resolved" && input.status !== "closed") return null;
-  return new Date(input.updatedAt.getTime() + RETENTION_DAYS * DAY_MS);
+  return new Date(input.updatedAt.getTime() + retentionDays() * DAY_MS);
 }
 
 const OPEN_CLAIM_STATUSES = new Set(["sent", "waiting", "reply_received", "follow_up", "airsewa_ready"]);
@@ -136,8 +148,8 @@ export function caseReminders(input: DeadlineInput, now: Date): Reminder[] {
         overdue: daysLeft <= 0,
         message:
           daysLeft <= 0
-            ? "This finished case is due for automatic deletion under the 6-month retention policy."
-            : `This finished case will be automatically deleted on ${fmtDate(purge)} (6-month retention). Download anything you want to keep.`,
+            ? "This finished case is due for automatic deletion under the retention policy."
+            : `This finished case will be automatically deleted on ${fmtDate(purge)} (retention policy). Download anything you want to keep.`,
       });
     }
   }

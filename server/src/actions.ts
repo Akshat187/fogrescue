@@ -4,9 +4,9 @@ import { analyseReplyFallback, extractEvidenceFallback } from "./fallbacks.js";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
 import * as schema from "./schema.js";
 import { airSewaPack, claimLetter, decide, evidenceReadiness, missingEvidence, rightsReport, type Facts, type Verdict } from "./rules.js";
-import { RETENTION_DAYS, caseReminders, purgeDateFor } from "./deadlines.js";
+import { caseReminders, purgeDateFor, retentionDays } from "./deadlines.js";
 import { maskPii } from "./pii.js";
-import { AIRLINE_CONTACTS, contactsForAirline, mailtoLink } from "./nodal.js";
+import { AIRLINE_CONTACTS, contactsForAirline, contactsNextVerifyDue, contactsStale, mailtoLink } from "./nodal.js";
 import { buildIcs, caseCalendarEvents } from "./calendar.js";
 
 // ---- Phase 1 hardening -----------------------------------------------------
@@ -56,9 +56,25 @@ const TOKEN_ATTEMPT_WINDOW_MS = 3_600_000;
 // its own ceiling long before it can exhaust the caps shared by everyone —
 // important because Indian mobile users sit behind shared CGNAT IPs, so
 // IP-based limits would punish strangers for each other's use.
-const AI_HOURLY_CAPS: Record<string, number> = { extract: 40, reply: 40 };
-const AI_DAILY_TOTAL_CAP = 300;
-const AI_CLIENT_HOURLY_CAP = 12;
+// Phase 1 audit: caps tightened (40->30/feature/hr, 300->200/day,
+// 12->10/device/hr, challenge at 15) and operator-tunable DOWNWARD via env
+// (a larger env value is clamped to the default ceiling, so a config typo
+// can never raise the spend kill-switch). Requests without a device id
+// share one "no-device" bucket instead of bypassing the per-device cap.
+function capFromEnv(name: string, ceiling: number): number {
+  const raw = Number(process.env[name]);
+  if (!Number.isFinite(raw) || raw <= 0) return ceiling;
+  return Math.min(ceiling, Math.max(1, Math.floor(raw)));
+}
+export function aiLimits() {
+  return {
+    featureHourly: capFromEnv("FOGRESCUE_AI_FEATURE_HOURLY_CAP", 30),
+    dailyTotal: capFromEnv("FOGRESCUE_AI_DAILY_CAP", 200),
+    clientHourly: capFromEnv("FOGRESCUE_AI_CLIENT_HOURLY_CAP", 10),
+    challengeThreshold: 15,
+    pasteMaxChars: 3000,
+  };
+}
 
 async function guardAiCall(
   ctx: ActionContext,
@@ -78,30 +94,32 @@ async function guardAiCall(
     .select({ id: schema.aiCalls.id })
     .from(schema.aiCalls)
     .where(gte(schema.aiCalls.createdAt, dayAgo));
-  if (dayRows.length >= AI_DAILY_TOTAL_CAP)
+  const limits = aiLimits();
+  if (dayRows.length >= limits.dailyTotal)
     throw new Error("The AI reader is paused for today (daily safety limit reached). You can still enter the details manually — the rights check itself is free and unlimited.");
-  if (clientId) {
+  const effectiveClientId = clientId?.trim() || "no-device";
+  {
     const mine = await db
       .select({ id: schema.aiCalls.id })
       .from(schema.aiCalls)
-      .where(and(eq(schema.aiCalls.clientId, clientId), gte(schema.aiCalls.createdAt, hourAgo)));
-    if (mine.length >= AI_CLIENT_HOURLY_CAP)
+      .where(and(eq(schema.aiCalls.clientId, effectiveClientId), gte(schema.aiCalls.createdAt, hourAgo)));
+    if (mine.length >= limits.clientHourly)
       throw new Error("You've used the AI reader a lot in the last hour from this device. Please wait a few minutes and try again — entering the details manually is always free and unlimited.");
   }
-  if (hourRows.length >= (AI_HOURLY_CAPS[kind] ?? 40))
+  if (hourRows.length >= limits.featureHourly)
     throw new Error("Lots of people are using the AI reader right now. Please wait a few minutes and try again — or enter the details manually below.");
   // CAPTCHA-ready burst gate: once usage passes a soft threshold, each
   // further AI call must carry a solved one-time human check. On the public
   // deployment this same gate verifies a Cloudflare Turnstile token instead
   // (see DEPLOY.md); the client flow is identical.
-  if (hourRows.length >= AI_CHALLENGE_THRESHOLD) {
+  if (hourRows.length >= limits.challengeThreshold) {
     const ok = challenge ? await consumeChallenge(ctx, challenge.id, challenge.answer) : false;
     if (!ok)
       throw new Error(
         "Human check needed: the AI reader is very busy, so please answer the quick human-check question and try again. (This keeps automated abuse from running up costs for everyone.)",
       );
   }
-  await db.insert(schema.aiCalls).values({ kind, clientId: clientId ?? "" });
+  await db.insert(schema.aiCalls).values({ kind, clientId: effectiveClientId });
 }
 
 // ---- Phase 2: owner identity (standalone adaptation) -----------------------
@@ -217,7 +235,7 @@ async function logEvent(ctx: ActionContext, kind: string): Promise<void> {
 }
 
 // ---- Phase 2: human-check challenges (CAPTCHA-ready) ------------------------
-const AI_CHALLENGE_THRESHOLD = 25; // per feature per hour, below the 40 hard cap
+// (challenge threshold lives in aiLimits() above — Phase 1)
 const CHALLENGE_TTL_MS = 10 * 60_000;
 
 async function consumeChallenge(ctx: ActionContext, id: string, answer: number): Promise<boolean> {
@@ -458,7 +476,7 @@ export const Actions = {
     description:
       "Extracts flight disruption facts (airline, flight, route, date, reason) from a pasted airline SMS/email/ticket text; returns nulls for anything not stated, never guesses entitlements. The result is a draft the user must confirm before any rights check runs.",
     request: z.object({
-      text: z.string().trim().min(10).max(4000),
+      text: z.string().trim().min(10).max(3000),
       challenge: z.object({ id: z.string().min(1).max(80), answer: z.number().int().min(0).max(999) }).optional(),
       clientId: z.string().trim().max(80).optional(),
     }),
@@ -840,7 +858,7 @@ export const Actions = {
     request: z.object({
       id: z.number().int().positive(),
       accessToken: z.string().max(200).default(""),
-      replyText: z.string().trim().min(10).max(4000),
+      replyText: z.string().trim().min(10).max(3000),
       challenge: z.object({ id: z.string().min(1).max(80), answer: z.number().int().min(0).max(999) }).optional(),
       clientId: z.string().trim().max(80).optional(),
     }),
@@ -948,7 +966,7 @@ export const Actions = {
       return {
         ownerMode: ctx.isAdmin,
         accountCases,
-        retentionDays: RETENTION_DAYS,
+        retentionDays: retentionDays(),
         pnrEncryption: pnrKeyStatus(),
       };
     },
@@ -1036,6 +1054,9 @@ export const Actions = {
       events7d: z.array(z.object({ kind: z.string(), count: z.number() })),
       challengesActive: z.number(),
       retentionDays: z.number(),
+      issueReports7d: z.number(),
+      recentIssueReports: z.array(z.object({ kind: z.string(), airline: z.string(), detail: z.string(), createdAt: z.string() })),
+      staleContactAirlines: z.array(z.string()),
     }),
     async handler(ctx) {
       if (!ctx.isAdmin) throw new Error("The site health view is for the site owner only (admin token required).");
@@ -1064,28 +1085,32 @@ export const Actions = {
         .select({ id: schema.challenges.id })
         .from(schema.challenges)
         .where(and(gte(schema.challenges.expiresAt, now), isNull(schema.challenges.usedAt)));
+      const reportRows = await db.select().from(schema.issueReports).where(gte(schema.issueReports.createdAt, weekAgo)).orderBy(desc(schema.issueReports.createdAt)).limit(20);
       return {
         casesTotal: allCases.length,
         casesByStatus: [...byStatus.entries()].map(([status, count]) => ({ status, count })),
         aiCallsToday: aiToday.length,
         aiCalls7d: ai7d.length,
-        aiDailyCap: AI_DAILY_TOTAL_CAP,
+        aiDailyCap: aiLimits().dailyTotal,
         events7d: [...byKind.entries()].map(([kind, count]) => ({ kind, count })),
         challengesActive: activeChallenges.length,
-        retentionDays: RETENTION_DAYS,
+        retentionDays: retentionDays(),
+        issueReports7d: reportRows.length,
+        recentIssueReports: reportRows.map((r) => ({ kind: r.kind, airline: r.airline, detail: r.detail, createdAt: r.createdAt.toISOString() })),
+        staleContactAirlines: AIRLINE_CONTACTS.filter((c) => contactsStale(c)).map((c) => c.airline),
       };
     },
   }),
 
   purgeOldCases: defineAction({
     description:
-      "Retention sweeper (owner-only; run daily via `npm run purge` from cron/systemd, or call with the admin token): permanently deletes resolved/closed cases untouched for over 6 months (with their timelines), plus expired human checks and AI-usage log rows older than 90 days. Returns how much was removed.",
+      "Retention sweeper (owner-only; runs daily in-server, or via `npm run purge`, or with the admin token): permanently deletes resolved/closed cases untouched for over the retention period (180 days default, 90 with FOGRESCUE_RETENTION_DAYS=90), plus expired human checks, issue reports older than 180 days, and AI-usage log rows older than 90 days. Returns how much was removed.",
     request: z.object({}),
     response: z.object({ deletedCases: z.number(), deletedEvents: z.number(), ok: z.literal(true) }),
     async handler(ctx): Promise<{ deletedCases: number; deletedEvents: number; ok: true }> {
       if (!ctx.isAdmin) throw new Error("The retention sweeper is for the site owner only (admin token required).");
       const db = ctx.db<typeof schema>();
-      const cutoff = new Date(Date.now() - RETENTION_DAYS * 86_400_000);
+      const cutoff = new Date(Date.now() - retentionDays() * 86_400_000);
       const stale = await db
         .select({ id: schema.cases.id })
         .from(schema.cases)
@@ -1105,6 +1130,7 @@ export const Actions = {
       await db.delete(schema.challenges).where(lt(schema.challenges.expiresAt, Date.now()));
       await db.delete(schema.aiCalls).where(lt(schema.aiCalls.createdAt, new Date(Date.now() - 90 * 86_400_000)));
       await db.delete(schema.accessAttempts).where(lt(schema.accessAttempts.createdAt, new Date(Date.now() - 86_400_000)));
+      await db.delete(schema.issueReports).where(lt(schema.issueReports.createdAt, new Date(Date.now() - 180 * 86_400_000)));
       if (stale.length > 0) ctx.invalidateQueries();
       return { deletedCases: stale.length, deletedEvents, ok: true };
     },
@@ -1127,6 +1153,9 @@ export const Actions = {
           appellateAuthority: z.string(),
           sourceUrl: z.string(),
           verifiedOn: z.string(),
+          lastVerified: z.string(),
+          nextVerifyDue: z.string(),
+          stale: z.boolean(),
         })
         .nullable(),
       mailto: z.object({
@@ -1139,7 +1168,7 @@ export const Actions = {
     async handler(_ctx, args) {
       const contacts = contactsForAirline(args.airline);
       return {
-        contacts,
+        contacts: contacts ? { ...contacts, nextVerifyDue: contactsNextVerifyDue(contacts), stale: contactsStale(contacts) } : null,
         mailto: {
           customerCare: contacts?.customerCare ? mailtoLink(contacts.customerCare, args.subject, args.body) : null,
           nodalOfficer: contacts ? mailtoLink(contacts.nodalOfficer, args.subject, args.body) : null,
@@ -1168,6 +1197,31 @@ export const Actions = {
         throw new Error("Mark the claim as sent first — calendar deadlines are counted from the day you sent it.");
       await logEvent(ctx, "calendar_download");
       return { filename: `fogrescue-deadlines-case-${row.id}.ics`, content: buildIcs(events), eventCount: events.length };
+    },
+  }),
+
+  reportIssue: defineAction({
+    description:
+      "Passenger feedback: report a wrong DGCA rule or a bounced airline grievance email. Stores only kind, airline and a short PII-masked detail (never PNR/name/phone — masked server-side even if pasted). Rate-limited; owner sees reports in site health.",
+    request: z.object({
+      kind: z.enum(["wrong_rule", "bounced_email", "other"]),
+      airline: z.string().trim().max(80).default(""),
+      detail: z.string().trim().min(3).max(500),
+      clientId: z.string().trim().max(80).optional(),
+    }),
+    response: z.object({ ok: z.literal(true) }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const hourAgo = new Date(Date.now() - 3_600_000);
+      const recent = await db.select({ id: schema.issueReports.id }).from(schema.issueReports).where(gte(schema.issueReports.createdAt, hourAgo));
+      if (recent.length >= 30) throw new Error("Lots of reports right now — please try again in a little while.");
+      await db.insert(schema.issueReports).values({
+        kind: args.kind,
+        airline: maskPii(args.airline).masked.slice(0, 80),
+        detail: maskPii(args.detail).masked.slice(0, 500),
+      });
+      await logEvent(ctx, "issue_report");
+      return { ok: true as const };
     },
   }),
 

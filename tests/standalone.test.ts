@@ -323,11 +323,13 @@ test("human-check challenge gates AI actions under burst load", async () => {
   const database = createDatabase(join(dir, "test.db"));
   const context = createActionContext(database);
   try {
-    // 25 extracts reach the soft threshold (hourly hard cap is 40).
-    for (let i = 0; i < 25; i++) {
-      await dispatchAction(Actions, context, "extractEvidence", { text: sample });
+    // Phase 1 caps: 15 extracts reach the soft threshold (hard cap 30/hr).
+    // Distinct device ids: per-device cap is 10/hr and no-device requests
+    // share one bucket (they no longer bypass it).
+    for (let i = 0; i < 15; i++) {
+      await dispatchAction(Actions, context, "extractEvidence", { text: sample, clientId: `burst-${i}` });
     }
-    await assert.rejects(() => dispatchAction(Actions, context, "extractEvidence", { text: sample }), /Human check needed/);
+    await assert.rejects(() => dispatchAction(Actions, context, "extractEvidence", { text: sample, clientId: "burst-x" }), /Human check needed/);
 
     const challenge = (await dispatchAction(Actions, context, "createChallenge", {})) as any;
     const match = /What is (\d+) \+ (\d+)\?/.exec(challenge.question);
@@ -336,13 +338,13 @@ test("human-check challenge gates AI actions under burst load", async () => {
     await assert.rejects(
       () =>
         dispatchAction(Actions, context, "extractEvidence", {
-          text: sample,
+          text: sample, clientId: "burst-x",
           challenge: { id: challenge.challengeId, answer: answer + 1 },
         }),
       /Human check needed/,
     );
     const ok = (await dispatchAction(Actions, context, "extractEvidence", {
-      text: sample,
+      text: sample, clientId: "burst-x",
       challenge: { id: challenge.challengeId, answer },
     })) as any;
     assert.equal(ok.airline, "IndiGo");
@@ -350,7 +352,7 @@ test("human-check challenge gates AI actions under burst load", async () => {
     await assert.rejects(
       () =>
         dispatchAction(Actions, context, "extractEvidence", {
-          text: sample,
+          text: sample, clientId: "burst-x",
           challenge: { id: challenge.challengeId, answer },
         }),
       /Human check needed/,
@@ -457,9 +459,9 @@ test("round 3: wrong-token lockout and per-device AI limit", async () => {
       /Too many wrong access-key attempts/,
     );
 
-    // Per-device cap: 12 AI calls from one device, the 13th is refused,
-    // while a different device still works.
-    for (let i = 0; i < 12; i++) {
+    // Per-device cap (Phase 1): 10 AI calls from one device, the 11th is
+    // refused, while a different device still works.
+    for (let i = 0; i < 10; i++) {
       await dispatchAction(Actions, context, "extractEvidence", { text: sample, clientId: "device-a" });
     }
     await assert.rejects(

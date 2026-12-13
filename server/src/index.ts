@@ -4,6 +4,8 @@ import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ZodError } from "zod";
 import { Actions, pnrKeyStatus } from "./actions.js";
+import { runBackup } from "./backup.js";
+import { startScheduler, type SchedulerStatus } from "./scheduler.js";
 import {
   createActionContext,
   createDatabase,
@@ -77,7 +79,7 @@ function serveStatic(response: ServerResponse, pathname: string): void {
   response.end(readFileSync(file));
 }
 
-export function createFogRescueServer(database: StandaloneDatabase = createDatabase()) {
+export function createFogRescueServer(database: StandaloneDatabase = createDatabase(), schedulerStatus?: () => SchedulerStatus) {
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", "http://localhost");
@@ -93,6 +95,8 @@ export function createFogRescueServer(database: StandaloneDatabase = createDatab
             cases: h.cases,
             uptimeSeconds: Math.round(process.uptime()),
             time: new Date().toISOString(),
+            // Phase 1: backup/purge scheduler state (no secrets, no paths).
+            scheduler: schedulerStatus ? schedulerStatus() : null,
           });
         } catch {
           sendJson(response, 503, { ok: false, db: "error" });
@@ -155,7 +159,15 @@ if (isMain) {
     console.warn("FOGRESCUE_PNR_KEY is set but is not base64 for exactly 32 bytes: PNRs will NOT be stored.");
   if (!process.env.FOGRESCUE_ADMIN_TOKEN)
     console.warn("FOGRESCUE_ADMIN_TOKEN is not set: owner mode / site health is disabled (guest token model only).");
-  createFogRescueServer().listen(port, host, () => {
+  const database = createDatabase();
+  const scheduler = startScheduler({
+    runBackup: () => runBackup(),
+    runPurge: async () => {
+      const context = createActionContext(database, { isAdmin: true, ownerId: null });
+      return dispatchAction(Actions, context, "purgeOldCases", {});
+    },
+  });
+  createFogRescueServer(database, scheduler.status).listen(port, host, () => {
     console.log(`FogRescue listening on http://${host}:${port}`);
   });
 }

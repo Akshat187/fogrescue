@@ -35,7 +35,7 @@ Features:
   human-check challenge gate under burst load
 - Case access keys stored only as SHA-256 hashes; 10 wrong attempts lock
   a case's key access for an hour; keys travel in request bodies, never URLs
-- Finished cases auto-delete after 180 days (`npm run purge`)
+- Finished cases auto-delete after 180 days (90 with `FOGRESCUE_RETENTION_DAYS=90`); daily purge + q6h encrypted off-site backup run in-server when configured (see DEPLOY.md Phase 1)
 - Owner-only site health: case counts, AI usage vs caps, and
   privacy-safe event counts (kind + timestamp only)
 
@@ -108,9 +108,9 @@ The SQLite migrations in `drizzle/` are applied automatically on server
 startup (including migration `0005` on existing databases). Back
 up the database file before upgrading a deployment with saved cases.
 
-Run the retention sweeper daily in production (deletes resolved/closed
-cases untouched for 180 days, expired human checks, and old AI-usage
-rows):
+The retention sweeper runs daily in-server (deletes resolved/closed cases
+untouched for the retention period, expired human checks, and old AI-usage
+rows); it can also be run manually:
 
 ```bash
 npm run build   # once, and after every upgrade

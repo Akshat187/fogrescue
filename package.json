@@ -34,7 +34,8 @@
         "start": "node server/dist/index.js",
         "test": "tsx --test tests/*.test.ts",
         "typecheck": "tsc --noEmit -p client/tsconfig.json && tsc --noEmit -p server/tsconfig.json",
-        "backup": "node server/dist/backup.js"
+        "backup": "node server/dist/backup.js",
+        "loadtest": "node scripts/load-test.mjs"
     },
     "type": "module",
     "version": "1.0.0"

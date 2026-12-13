@@ -153,3 +153,14 @@ export const caseEvents = sqliteTable("case_events", {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+// Phase 1: passenger-reported problems (wrong rule / bounced grievance
+// email). Stores only kind + airline + a PII-masked short detail; the UI
+// warns users not to paste PNR/name/phone, and the server masks anyway.
+export const issueReports = sqliteTable("issue_reports", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind", { enum: ["wrong_rule", "bounced_email", "other"] }).notNull(),
+  airline: text("airline").notNull().default(""),
+  detail: text("detail").notNull().default(""),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});

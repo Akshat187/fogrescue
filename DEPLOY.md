@@ -215,3 +215,36 @@ rolling the code back across migration `0005` is safe (older code
 ignores the new columns/tables), but rolling the DB back loses cases
 created since. Never run two server processes against the same SQLite
 file.
+
+## Phase 1 operations (13 Dec 2026)
+
+- **In-server backup schedule (q6h, fail-closed):** set `FOGRESCUE_BACKUP_KEY`
+  plus all four `FOGRESCUE_BACKUP_S3_*` vars and the server backs up every
+  6 hours automatically (first run ~1 min after boot), plus a daily retention
+  purge. Backblaze B2 (free 10 GB): endpoint
+  `https://s3.<region>.backblazeb2.com`, region e.g. `us-west-004`, bucket +
+  application key from the B2 console. Partial config schedules nothing and
+  says so in startup logs and `GET /healthz` (`scheduler.backup.reason`,
+  `lastOkAt`, `lastError`). `FOGRESCUE_BACKUP_SCHEDULE=off` disables;
+  `FOGRESCUE_BACKUP_INTERVAL_HOURS` overrides 6 (clamped 1–24).
+  **Restore test (do monthly):** download newest `.enc` from B2, then
+  `FOGRESCUE_BACKUP_KEY=... npm run backup -- --verify <file>` — decrypts,
+  integrity-checks, prints case/event counts, never touches the live DB.
+  Full drill: restore onto a scratch volume, open 3 cases, check PNRs decrypt.
+- **Retention:** `FOGRESCUE_RETENTION_DAYS=90` for the stricter 90-day purge
+  of resolved/closed cases (default 180, clamped 30–365).
+- **AI caps:** 30/hr/feature, 200/day kill-switch, 10/hr/device (requests
+  without a device id share one bucket), 3,000-char paste cap, human-check
+  gate at 15/hr. `FOGRESCUE_AI_*_CAP` env vars can only lower these.
+  Still set a hard spend cap on the inference provider dashboard.
+- **Issue reports:** footer "Report a wrong rule or bounced email" stores
+  PII-masked reports; owner sees the last 7 days in site health
+  (`getStats.recentIssueReports`). Review weekly.
+- **Nodal contacts quarterly check:** each directory entry carries
+  `lastVerified`; next due = +90 days (12 Dec 2026 → 12 Mar 2027). Re-check
+  every airline's official grievance page, update `lastVerified` in
+  `server/src/nodal.ts`, note bounced-email reports. `getStats` flags
+  `staleContactAirlines` automatically. Put a calendar reminder for
+  12 Mar 2027, 10 Jun 2027, 8 Sep 2027, 7 Dec 2027.
+- **Load test:** `npm run build && npm run loadtest -- 50 4` (50 concurrent
+  users, scratch DB, deterministic fallback — no AI spend).

@@ -60,7 +60,7 @@ const field = (name: string, props: Omit<FieldProps, "name"> = {}): FieldProps =
 // Local field metadata mirrors the server action schemas. It replaces the
 // hosted runtime's compile-time field macro without changing form behaviour.
 const FIELDS = {
-  extractEvidence: { text: field("text", { maxLength: 4000 }) },
+  extractEvidence: { text: field("text", { maxLength: 3000 }) },
   checkRights: {
     airline: field("airline", { maxLength: 80, autoComplete: "organization" }),
     flightNumber: field("flightNumber", { maxLength: 20 }),
@@ -78,7 +78,7 @@ const FIELDS = {
     pnr: field("pnr", { maxLength: 20 }),
   },
   saveClaimLetter: { letter: field("letter", { maxLength: 12000 }) },
-  analyseReply: { replyText: field("replyText", { maxLength: 4000 }) },
+  analyseReply: { replyText: field("replyText", { maxLength: 3000 }) },
   addCaseNote: {
     title: field("title", { maxLength: 200 }),
     detail: field("detail", { maxLength: 2000 }),
@@ -648,9 +648,64 @@ export function App() {
               Disclaimer
             </button>
           </p>
+          <ReportIssue />
         </div>
       </footer>
     </div>
+  );
+}
+
+// Phase 1: report a wrong rule / bounced grievance email. No personal
+// data asked; server masks anything pasted by mistake.
+function ReportIssue() {
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<"wrong_rule" | "bounced_email" | "other">("wrong_rule");
+  const [airline, setAirline] = useState("");
+  const [detail, setDetail] = useState("");
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+  const submit = useMutation({
+    mutationFn: () => api.reportIssue({ kind, airline, detail }),
+    onSuccess: () => { setSent(true); setError(""); },
+    onError: (e) => setError(e instanceof Error ? e.message : "Could not send the report."),
+  });
+  if (!open)
+    return (
+      <p className="mt-4">
+        <button type="button" onClick={() => setOpen(true)} className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline">
+          Report a wrong rule or bounced email
+        </button>
+      </p>
+    );
+  return (
+    <section aria-label="Report a problem" className="mt-4 max-w-3xl rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+      <p className="font-bold text-[var(--text)]">Report a wrong rule or bounced email</p>
+      <p className="mt-1">Tell us what looked wrong. Please do not paste your PNR, name or phone number.</p>
+      {sent ? <p className="mt-3 font-semibold text-[var(--accent)]">Thank you — report received. We re-check rules and airline emails from these reports.</p> : (
+        <div className="mt-3 grid gap-3">
+          <label className="grid gap-1 font-semibold text-[var(--text)]">Problem
+            <select aria-label="Problem type" className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+              <option value="wrong_rule">A rule / entitlement looks wrong</option>
+              <option value="bounced_email">Airline grievance email bounced</option>
+              <option value="other">Something else</option>
+            </select>
+          </label>
+          <label className="grid gap-1 font-semibold text-[var(--text)]">Airline (optional)
+            <input aria-label="Airline" className={inputCls} maxLength={80} value={airline} onChange={(e) => setAirline(e.target.value)} placeholder="e.g. IndiGo" />
+          </label>
+          <label className="grid gap-1 font-semibold text-[var(--text)]">What happened?
+            <textarea aria-label="Report detail" className={inputCls} rows={3} maxLength={500} value={detail} onChange={(e) => setDetail(e.target.value)} placeholder="e.g. Nodal officer email bounced on 13 Dec" />
+          </label>
+          {error ? <p className="font-semibold text-red-600">{error}</p> : null}
+          <div className="flex gap-2">
+            <button type="button" disabled={submit.isPending || detail.trim().length < 3} onClick={() => submit.mutate()} className={btnPrimary}>
+              {submit.isPending ? "Sending…" : "Send report"}
+            </button>
+            <button type="button" onClick={() => setOpen(false)} className={btnGhost}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -1513,7 +1568,7 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
                 <p className="mt-2 text-xs font-bold tracking-wide text-[var(--dim)] uppercase">{progressText(c.status)}</p>
                 {c.purgeAt ? (
                   <p className="mt-2 text-xs font-semibold text-[var(--dim)]">
-                    Auto-deletes {new Date(c.purgeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} (6-month retention for finished cases)
+                    Auto-deletes {new Date(c.purgeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} (retention period for finished cases)
                   </p>
                 ) : null}
                 <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)]">
@@ -1735,7 +1790,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
         <p className="mt-4 flex items-start gap-2 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm font-semibold text-[var(--dim)]">
           <Trash2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> This finished case will be automatically deleted on{" "}
           {new Date(c.purgeAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })} under the
-          6-month retention policy. Download your AirSewa pack or copy the letter if you want to keep them.
+          retention policy. Download your AirSewa pack or copy the letter if you want to keep them.
         </p>
       ) : null}
       {notice ? (
@@ -1868,7 +1923,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               <div className="mt-3 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed">
                 <p className="font-bold">{contactsQ.data.contacts.airline} grievance contacts</p>
                 <p className="mt-1 text-[var(--dim)]">
-                  From the airline's official grievance page (checked {contactsQ.data.contacts.verifiedOn}). Write to customer care
+                  From the airline's official grievance page (last verified {contactsQ.data.contacts.lastVerified}; re-checked quarterly, next due {contactsQ.data.contacts.nextVerifyDue}). Write to customer care
                   first, then the Nodal Officer, then the Appellate Authority.
                 </p>
                 <div className="mt-2.5 flex flex-wrap gap-2">
@@ -2106,7 +2161,7 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
         ],
         [
           "How long cases are kept",
-          "Cases marked resolved or closed are automatically deleted 180 days (about 6 months) after their last update, together with their PNR, evidence, and timeline. Open cases are kept while you are still working on them. The case page shows the exact deletion date for a finished case, and you can delete any case yourself at any time.",
+          "Cases marked resolved or closed are automatically deleted after the retention period (180 days by default; the operator may set 90 days) from their last update, together with their PNR, evidence, and timeline. Open cases are kept while you are still working on them. The case page shows the exact deletion date for a finished case, and you can delete any case yourself at any time.",
         ],
         [
           "Usage counts",
@@ -2118,7 +2173,7 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
         ],
         [
           "Deletion and control",
-          "You can delete any case at any time from its case page. Deletion permanently removes the case, its PNR, evidence, claim letter, and timeline. Finished cases are also deleted automatically after 180 days (see “How long cases are kept”). FogRescue does not sell data, run advertising trackers, or share your cases with airlines, DGCA, or AirSewa — it cannot send anything on your behalf.",
+          "You can delete any case at any time from its case page. Deletion permanently removes the case, its PNR, evidence, claim letter, and timeline. Finished cases are also deleted automatically after the retention period (see “How long cases are kept”). FogRescue does not sell data, run advertising trackers, or share your cases with airlines, DGCA, or AirSewa — it cannot send anything on your behalf.",
         ],
       ],
     },
