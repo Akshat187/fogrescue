@@ -50,7 +50,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
   };
   return (
     <main className="tower-bg min-h-screen">
-      <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+      <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12" aria-label="Disruption cockpit">
         <p className="eyebrow eyebrow-light rounded-full border border-amber-400/40 bg-amber-400/10 px-3.5 py-2">
           <CloudFog className="h-4 w-4" aria-hidden /> Winter Disruption Assistant
         </p>
@@ -62,7 +62,13 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
           No fake seats, no fake prices, no invented flight status.
         </p>
 
-        <div className="mt-8 grid gap-5 lg:grid-cols-[3fr_2fr]">
+        <div className="cockpit-instruments mt-8">
+          <div className="instrument"><span>Flight</span><strong className="flight-data">{flightNumber || "Not entered"}</strong><small>{airline || "Airline not entered"}</small></div>
+          <div className="instrument"><span>Route</span><strong className="flight-data">{origin || "FROM"} → {destination || "TO"}</strong><small>{flightDate || "Date not entered"}</small></div>
+          <div className="instrument"><span>Status source</span><strong>{r ? (r.flight.configured ? r.flight.status : "Not confirmed") : "Not checked yet"}</strong><small>{r ? r.flight.message : "Provider status only — never guessed"}</small></div>
+          <div className="instrument"><span>Next action</span><strong>{r ? "Compare rebook · rights · family" : "Enter flight, show options"}</strong><small>Three separate panels below</small></div>
+        </div>
+        <div className="mt-5 grid gap-5 lg:grid-cols-[3fr_2fr]">
           <section aria-label="Your flight" className="tower-card p-5 sm:p-6">
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-white"><Plane className="h-5 w-5 text-amber-300" aria-hidden /> Your flight</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -95,7 +101,8 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
               {run.isPending ? "Checking…" : "Show my options"}
             </button>
             </div>
-            {run.error ? <p role="alert" className="mt-3 font-semibold text-red-300">Could not check right now. Please try again — nothing was guessed.</p> : null}
+            {run.isPending ? <div role="status" aria-label="Checking your options" className="mt-4 grid gap-2"><p className="text-sm font-bold text-slate-200">Checking rebooking, rights and weather…</p><div className="skeleton-dark h-16" aria-hidden /></div> : null}
+            {run.error ? <div role="alert" className="premium-error mt-3"><p className="font-semibold text-red-200">Could not check right now — nothing was guessed.</p><button type="button" onClick={() => run.mutate()} className="mt-2 min-h-[48px] rounded-full border border-red-300/60 px-4 font-bold text-white">Retry check</button></div> : null}
           </section>
 
           <section aria-label="Boarding pass summary" className="tower-card boarding-pass-dark p-5 sm:p-6">
@@ -114,7 +121,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
                 {r.weather ? <p className="rounded-2xl bg-white/5 p-3 text-slate-200"><strong className="text-white">{r.weather.city} ({r.weather.airport}) {r.weather.fogRiskLabel} (not an official warning)</strong>{r.weather.visibilityM != null ? <> · <span className="flight-data">visibility {r.weather.visibilityM} m</span></> : ""} · {r.weather.condition} · {r.weather.source} · {r.weather.freshness}. Weather is context only — it does not prove why your flight was disrupted.</p>
                 : <p className="rounded-2xl bg-white/5 p-3 text-slate-200">Airport weather unavailable for that origin code — nothing guessed. <button type="button" onClick={onWeather} className="font-bold text-amber-300 underline">Open Fog watch</button></p>}
               </div>
-            ) : <p className="mt-5 text-sm text-slate-400">Fill your flight and tap “Show my options”. Live status appears only if a provider is configured; otherwise FogRescue says so plainly.</p>}
+            ) : <div className="premium-empty mt-5"><p className="font-bold text-white">No disruption check yet</p><p className="mt-1 text-sm text-slate-300">Fill your flight and tap “Show my options”. Live status appears only if a provider is configured; otherwise FogRescue says so plainly.</p></div>}
           </section>
         </div>
 

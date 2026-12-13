@@ -177,3 +177,13 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   globally with safe-area preserved. UI only (App.tsx/theme.css);
   DGCA logic and server untouched. Tests: tests/ui.test.ts v3 case +
   Playwright headline/48px/entitlement/cases-filter specs.
+
+- UI v4 (13 Dec 2026): disruption cockpit instruments on /delayed
+  (flight/route/status-source/next-action, real entered/provider values
+  only, premium empty/loading/error+retry states), DGCA decision
+  cockpit verdict (dark head, vertical rule trace, evidence panel +
+  AirSewa checklist as real counts — NO evidence/readiness % shown),
+  case cockpit tiles (status/next-deadline countdown from reminders/
+  next action) + timeline panel, desktop left rail (lg+, header
+  hidden) + mobile companion bottom nav with active state. UI only;
+  DGCA/server untouched. Tests tests/ui.test.ts v4 + Playwright v4.
