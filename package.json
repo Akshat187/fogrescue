@@ -35,7 +35,7 @@
         "dev:client": "vite --config client/vite.config.ts",
         "purge": "node server/dist/purge.js",
         "start": "node server/dist/index.js",
-        "test": "tsx --test tests/*.test.ts",
+        "test": "node scripts/run-tests.mjs \"tests/*.test.ts\"",
         "typecheck": "tsc --noEmit -p client/tsconfig.json && tsc --noEmit -p server/tsconfig.json",
         "backup": "node server/dist/backup.js",
         "loadtest": "node scripts/load-test.mjs",
