@@ -143,3 +143,12 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   unless status changes into disruption (in-app notification only).
   Status = traveller/airline-reported unless provider configured; DEL
   default origin, weather context only. Export/delete cover watches.
+
+- Tower Premium v2 UI (13 Dec 2026): design-system layer in theme.css
+  (eyebrow labels, panel depth, status chips with text labels, route
+  visual, timeline nodes, skeletons, empty states, metric/stat tiles,
+  runway strip, navy-glass bottom nav, weather rows/risk chips) applied
+  home/delayed/family/weather/dashboard/mobile. UI only; light tokens
+  + DGCA logic untouched; motion gated by reduced-motion; 44px targets
+  + double-ring focus. Tests: tests/ui.test.ts premium-v2 cases +
+  Playwright tower-premium spec (axe weather/family, 44px audit).

@@ -170,3 +170,31 @@ test("weather: indicator label, legend, filter, keyboard map dot, manual refresh
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
   expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
 });
+
+test("tower premium v2: chips, route visual, bottom nav, 44px targets, axe on weather/family", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".runway-strip")).toHaveCount(1);
+  await expect(page.locator(".steps-connector")).toHaveCount(1);
+  await page.goto("/delayed");
+  await expect(page.locator(".route-visual")).toHaveCount(1);
+  await expect(page.locator(".status-chip").first()).toBeVisible();
+  await expect(page.locator(".empty-state-dark")).toContainText(/No saved family watches/);
+  // Every visible button/link-style control is at least 44px tall (WCAG target size).
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll("button, a.tap")]
+      .filter((el) => (el as HTMLElement).offsetParent !== null)
+      .map((el) => ({ label: (el.textContent ?? "").trim().slice(0, 40), h: el.getBoundingClientRect().height }))
+      .filter((x) => x.h > 0 && x.h < 44));
+  expect(small, `controls under 44px: ${JSON.stringify(small)}`).toEqual([]);
+  await page.goto("/family");
+  await expect(page.locator("main")).toContainText(/missing its private key/);
+  for (const path of ["/weather", "/family"]) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle").catch(() => undefined);
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+    expect(serious.map((v) => `${path}: ${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  }
+});

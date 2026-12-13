@@ -226,7 +226,8 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
   const lastAttempt=Math.max(lastAttemptAt??0,batch.dataUpdatedAt||0,batch.errorUpdatedAt||0)||null;
   const batchStale=Boolean(batch.data&&(batch.error||entries.some(e=>e.refreshNote)));
   return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-    <h1 className="font-display text-3xl font-semibold sm:text-4xl">Fog watch — airport weather</h1>
+    <p className="eyebrow eyebrow-dark">Tower weather board</p>
+    <h1 className="font-display mt-2 text-3xl font-semibold sm:text-4xl">Fog watch — airport weather</h1>
     <p className="mt-2 max-w-3xl text-[var(--dim)]">Observed airport weather (METAR) with Open-Meteo forecast fallback. The bands below are the <strong>{FOG_RISK_INDICATOR_LABEL}</strong>. This is context only — it never proves why your flight was delayed or cancelled, and never decides your DGCA rights.</p>
     <div className="mt-4 flex flex-wrap items-center gap-3">
       <button type="button" onClick={manualRefresh} disabled={refreshing} className={btnGhost}>{refreshing?"Refreshing…":"Refresh now"}</button>
@@ -237,16 +238,16 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       </p>
     </div>
     {batch.data&&batch.error?<p role="alert" className="mt-3 rounded-2xl bg-[var(--bad-bg)] px-4 py-3 text-sm font-semibold text-[var(--bad)]">Refresh failed{batch.errorUpdatedAt?` at ${formatIstTime(batch.errorUpdatedAt)}`:""} — showing the last successful data{lastSuccessAt?` from ${formatIstTime(lastSuccessAt)}`:""} below. Nothing is guessed.</p>:null}
-    <section className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6" aria-label="India airport weather-risk map and list">
+    <section className="panel mt-6 p-5 sm:p-6" aria-label="India airport weather-risk map and list">
       <h2 className="font-display text-2xl font-semibold">Airport weather risk across India</h2>
       <p className="mt-1 text-sm font-semibold">{batch.data?.label??"Weather risk only — this is not delay or cancellation data."}</p>
       <p className="mt-1 text-sm font-semibold">{batch.data?.indicatorLabel??FOG_RISK_INDICATOR_LABEL}</p>
-      {batch.isLoading?<p className="mt-3 font-semibold">Loading all airports…</p>:!batch.data?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Airport weather list unavailable right now. Nothing is guessed — pick an airport below to try a single check, or press Refresh now.</p>:<>
+      {batch.isLoading?<div className="mt-4 grid gap-3" role="status" aria-label="Loading all airports"><p className="font-semibold">Loading all airports…</p><div className="skeleton h-24" aria-hidden /><div className="skeleton h-14" aria-hidden /><div className="skeleton h-14" aria-hidden /></div>:!batch.data?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Airport weather list unavailable right now. Nothing is guessed — pick an airport below to try a single check, or press Refresh now.</p>:<>
       <p className="mt-1 text-sm text-[var(--dim)]">Sorted worst indicator first · Batch assembled {formatIstTime(batch.data.generatedAt)} (assembly time, not data time){lastSuccessAt?<> · Last successful provider fetch {formatIstTime(lastSuccessAt)}</>:null}{batchStale?" · STALE — some airports are showing retained data (see notes)":""} · {batch.data.summary.severe} severe, {batch.data.summary.high} high, {batch.data.summary.moderate} moderate, {batch.data.summary.low} low{batch.data.failures>0?`, ${batch.data.failures} unavailable (shown honestly, not guessed)`:""}</p>
       <p className="mt-1 text-xs text-[var(--dim)]">Providers: {batch.data.providers.active.join(" → ")}. {batch.data.providers.imdNote}</p>
       <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,320px)_1fr]">
         <figure>
-          <svg viewBox="0 0 295 310" className="w-full max-w-[320px] rounded-2xl bg-[var(--surface-2)]" role="group" aria-label="Schematic map of India with airport dots coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each dot is a button.">
+          <svg viewBox="0 0 295 310" className="map-frame w-full max-w-[320px] rounded-3xl" role="group" aria-label="Schematic map of India with airport dots coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each dot is a button.">
             <path d={indiaOutlinePath()} fill="#e8eef7" stroke="#94a3b8" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true"/>
             {entries.map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer">
               <circle cx={pt.x} cy={pt.y} r={code===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#0b1220":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
@@ -264,14 +265,14 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
           </label>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Filter airports by FogRescue fog-risk indicator">
             {([["all","All airports"],["severe","Severe"],["high","High"],["moderate","Moderate"],["low","Low"],["unknown","Unavailable"]] as [WeatherRiskFilter,string][]).map(([r,label])=>
-            <button key={r} type="button" aria-pressed={riskFilter===r} onClick={()=>setRiskFilter(r)} className={`rounded-full border px-3 py-1.5 text-sm font-bold ${riskFilter===r?"bg-[var(--accent-strong)] text-[var(--on-accent)] border-transparent":"bg-white border-[var(--border)] text-[var(--text)]"}`}>{label}{r!=="all"?` (${batch.data.summary[r]})`:""}</button>)}
+            <button key={r} type="button" aria-pressed={riskFilter===r} onClick={()=>setRiskFilter(r)} className={`tap rounded-full border px-3.5 py-1.5 text-sm font-bold ${riskFilter===r?"bg-[var(--accent-strong)] text-[var(--on-accent)] border-transparent":"bg-white border-[var(--border)] text-[var(--text)]"}`}>{label}{r!=="all"?` (${batch.data.summary[r]})`:""}</button>)}
           </div>
           <p className="mt-2 text-xs text-[var(--dim)]" aria-live="polite">Showing {shown.length} of {entries.length} airports{riskFilter!=="all"?` in the ${riskFilter} band`:""}{airportSearch.trim()?` matching “${airportSearch.trim()}”`:""}.</p>
           <ul className="mt-3 grid max-h-[420px] gap-2 overflow-y-auto pr-1">
-            {shown.length===0?<li className="text-sm text-[var(--dim)]">No airports match right now — try a different search or band. Nothing is guessed.</li>:shown.map(e=>
-            <li key={e.airport.iata}><button type="button" onClick={()=>setCode(e.airport.iata)} aria-pressed={code===e.airport.iata} className={`w-full rounded-2xl border px-3.5 py-2.5 text-left ${code===e.airport.iata?"border-[var(--accent)] bg-[var(--surface-2)]":"border-[var(--border)] bg-white"}`}>
+            {shown.length===0?<li className="empty-state text-sm font-semibold text-[var(--dim)]">No airports match right now — try a different search or band. Nothing is guessed.</li>:shown.map(e=>
+            <li key={e.airport.iata}><button type="button" onClick={()=>setCode(e.airport.iata)} aria-pressed={code===e.airport.iata} className={`weather-row w-full rounded-2xl border px-3.5 py-3 text-left ${code===e.airport.iata?"border-[var(--accent)] bg-[var(--surface-2)]":"border-[var(--border)] bg-white"}`}>
               <span className="flex flex-wrap items-baseline gap-x-2"><strong>{e.airport.city} ({e.airport.iata})</strong>
-              <span className="text-xs font-extrabold uppercase tracking-wide" style={{color:RISK_COLORS[e.fogRisk]}}>{e.status==="unavailable"?"Unavailable":e.fogRiskLabel}</span>
+              <span className="risk-chip" style={{color:RISK_COLORS[e.fogRisk]}}>{e.status==="unavailable"?"Unavailable":e.fogRiskLabel}</span>
               <span className="flight-data text-sm text-[var(--dim)]">{e.visibilityM==null?"Visibility not reported":e.visibilityM>=10000?"Visibility 10 km+":`Visibility ${e.visibilityM} m`}</span></span>
               {visibilityBarPct(e.visibilityM)!=null?<span className="visibility-bar mt-2 block" role="img" aria-label={`Visibility bar: ${e.visibilityM} metres on a scale up to 10 kilometres`}><span className="visibility-bar-marker" style={{left:`${visibilityBarPct(e.visibilityM)}%`}}/></span>:null}
               <span className="mt-0.5 block text-sm text-[var(--dim)]">{e.condition}</span>
@@ -291,20 +292,20 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
     </section>
     <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Choose airport">
       {(w?.airports??[{iata:"DEL",city:"Delhi"},{iata:"BOM",city:"Mumbai"},{iata:"BLR",city:"Bengaluru"},{iata:"HYD",city:"Hyderabad"},{iata:"CCU",city:"Kolkata"},{iata:"LKO",city:"Lucknow"},{iata:"PAT",city:"Patna"},{iata:"IXC",city:"Chandigarh"}]).map(a=>
-      <button key={a.iata} type="button" aria-pressed={code===a.iata} onClick={()=>setCode(a.iata)} className={`rounded-full border px-3.5 py-2 text-sm font-bold ${code===a.iata?"bg-[var(--accent-strong)] text-[var(--on-accent)] border-transparent":"bg-white border-[var(--border)] text-[var(--text)]"}`}>{a.city} {a.iata}</button>)}
+      <button key={a.iata} type="button" aria-pressed={code===a.iata} onClick={()=>setCode(a.iata)} className={`tap rounded-full border px-3.5 py-2 text-sm font-bold ${code===a.iata?"bg-[var(--accent-strong)] text-[var(--on-accent)] border-transparent":"bg-white border-[var(--border)] text-[var(--text)]"}`}>{a.city} {a.iata}</button>)}
     </div>
-    <section className="mt-6 rounded-3xl border-2 border-[var(--accent-strong)] bg-white p-5 sm:p-6" aria-live="polite" aria-label="Selected airport detail">
-      {q.isLoading?<p className="font-semibold">Loading airport weather…</p>:!w?<p role="alert" className="font-semibold text-[var(--bad)]">{q.error instanceof Error?q.error.message:"Weather unavailable right now. Nothing is guessed."}</p>:<>
+    <section className="panel mt-6 border-2 border-[var(--accent-strong)] p-5 sm:p-6" aria-live="polite" aria-label="Selected airport detail">
+      {q.isLoading?<div role="status" aria-label="Loading airport weather"><p className="font-semibold">Loading airport weather…</p><div className="skeleton mt-3 h-16" aria-hidden /></div>:!w?<p role="alert" className="font-semibold text-[var(--bad)]">{q.error instanceof Error?q.error.message:"Weather unavailable right now. Nothing is guessed."}</p>:<>
         {q.error?<p role="alert" className="mb-3 rounded-2xl bg-[var(--bad-bg)] px-4 py-3 text-sm font-semibold text-[var(--bad)]">Refresh failed{q.errorUpdatedAt?` at ${formatIstTime(q.errorUpdatedAt)}`:""} — showing the last successful data for {w.airport.city} below.</p>:null}
         <p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">Selected airport</p><div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1"><h2 className="font-display text-2xl font-semibold">{w.airport.city} (<span className="flight-data">{w.airport.iata} · {w.airport.icao}</span>)</h2>
-        <span className={`font-extrabold uppercase tracking-wide ${riskCls}`}>{w.fogRiskLabel}</span></div>
+        <span className={`risk-chip ${riskCls}`}>{w.fogRiskLabel}</span></div>
         <p className="mt-1 text-xs font-semibold text-[var(--dim)]">{w.indicatorLabel}</p>
         <p className="mt-2 text-lg font-semibold">{w.condition}</p>
-        <dl className="mt-4 grid gap-3 sm:grid-cols-4 text-sm">
-          <div><dt className="text-[var(--dim)] font-bold">Visibility</dt><dd className="flight-data text-xl font-extrabold">{w.visibilityM==null?"Not reported":w.visibilityM>=10000?"10 km+":`${w.visibilityM} m`}</dd></div>
-          <div><dt className="text-[var(--dim)] font-bold">Temperature</dt><dd className="text-xl font-extrabold">{w.temperatureC==null?"—":`${w.temperatureC}°C`}</dd></div>
-          <div><dt className="text-[var(--dim)] font-bold">Wind</dt><dd className="text-xl font-extrabold">{w.windKmh==null?"—":`${w.windKmh} km/h`}</dd></div>
-          <div><dt className="text-[var(--dim)] font-bold">Humidity</dt><dd className="text-xl font-extrabold">{w.humidityPct==null?"—":`${w.humidityPct}%`}</dd></div>
+        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <div className="metric-tile"><dt className="text-[var(--dim)] font-bold">Visibility</dt><dd className="flight-data text-xl font-extrabold">{w.visibilityM==null?"Not reported":w.visibilityM>=10000?"10 km+":`${w.visibilityM} m`}</dd></div>
+          <div className="metric-tile"><dt className="text-[var(--dim)] font-bold">Temperature</dt><dd className="text-xl font-extrabold">{w.temperatureC==null?"—":`${w.temperatureC}°C`}</dd></div>
+          <div className="metric-tile"><dt className="text-[var(--dim)] font-bold">Wind</dt><dd className="text-xl font-extrabold">{w.windKmh==null?"—":`${w.windKmh} km/h`}</dd></div>
+          <div className="metric-tile"><dt className="text-[var(--dim)] font-bold">Humidity</dt><dd className="text-xl font-extrabold">{w.humidityPct==null?"—":`${w.humidityPct}%`}</dd></div>
         </dl>
         {visibilityBarPct(w.visibilityM)!=null?<div className="mt-4"><div className="visibility-bar" role="img" aria-label={`Visibility bar: ${w.visibilityM} metres, marker on a scale from 0 to 10 kilometres (square-root scale so fog values stay visible)`}><span className="visibility-bar-marker" style={{left:`${visibilityBarPct(w.visibilityM)}%`}}/></div><p className="flight-data mt-1.5 flex justify-between text-[11px] font-bold text-[var(--dim)]"><span>0 m</span><span>550 m</span><span>1 km</span><span>3 km</span><span>10 km+</span></p></div>:<p className="mt-4 text-sm font-semibold text-[var(--dim)]">Visibility not reported — no bar is drawn rather than guessing.</p>}
         <p className="mt-4 text-sm text-[var(--dim)]">Source: {w.source} · {w.kind==="observed"?"Observed":"Forecast"} {w.observedAt?formatIstDateTime(w.observedAt):"time unknown"} · Freshness: <strong>{w.freshness}</strong>{w.ageMinutes!=null?` (${w.ageMinutes} min old)`:''} · Fetched {formatIstTime(w.fetchedAt)}{w.servedFromCache?" · served from 10-minute cache":""}</p>
@@ -313,8 +314,9 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
         <p className="mt-3 text-sm font-semibold">{w.disclaimer}</p>
       </>}
     </section>
-    <section className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6">
-      <h2 className="font-display text-2xl font-semibold">Flight status</h2>
+    <section className="panel mt-6 p-5 sm:p-6">
+      <p className="eyebrow eyebrow-dark">Live status</p>
+      <h2 className="font-display mt-1 text-2xl font-semibold">Flight status</h2>
       <p className="mt-1 text-sm text-[var(--dim)]">Live status needs a flight-data provider key on the server. Without it FogRescue says so plainly — it never invents a status.</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <label className="grid gap-1 text-sm font-bold">Flight number<input aria-label="Flight number" className={inputCls} value={flight} onChange={e=>setFlight(e.target.value)} placeholder="Example: 6E2134"/></label>
@@ -549,13 +551,13 @@ function isChallengeError(e: unknown): boolean {
 function StatusPill({ status }: { status: string }) {
   const tone =
     status === "resolved"
-      ? "bg-[var(--good-bg)] text-[var(--good)]"
+      ? "chip-good"
       : status === "follow_up" || status === "airsewa_ready"
-        ? "bg-[var(--warn-bg)] text-[var(--warn)]"
+        ? "chip-warn"
         : status === "closed"
-          ? "bg-[var(--surface-2)] text-[var(--dim)]"
-          : "bg-[var(--surface-2)] text-[var(--text)]";
-  return <span className={cx("inline-flex rounded-full px-2.5 py-1 text-xs font-bold", tone)}>{STATUS_LABELS[status] ?? status}</span>;
+          ? "chip-neutral"
+          : "chip-info";
+  return <span className={cx("status-chip", tone)}>{STATUS_LABELS[status] ?? status}</span>;
 }
 
 function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missing?: string[]; readiness?: Readiness }) {
@@ -806,7 +808,7 @@ export function App() {
       onClick={() => go(v)}
       aria-current={view === v || (v === "cases" && view === "case") ? "page" : undefined}
       className={cx(
-        "rounded-full px-2.5 py-2 text-[13px] font-semibold whitespace-nowrap transition sm:px-4 sm:text-sm",
+        "rounded-full px-2.5 py-2 text-[13px] font-semibold whitespace-nowrap transition sm:px-3 sm:text-sm xl:px-4",
         view === v || (v === "cases" && view === "case")
           ? "bg-[var(--accent-strong)] text-[var(--on-accent)]"
           : "text-slate-300 hover:text-white",
@@ -823,10 +825,10 @@ export function App() {
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-[var(--accent-strong)] focus:px-4 focus:py-2 focus:font-bold focus:text-[var(--on-accent)]">Skip to main content</a>
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <header className="tower-header sticky top-0 z-40 border-b border-slate-700/60 pt-safe backdrop-blur">
-        <nav aria-label="FogRescue sections" className="mx-auto flex max-w-6xl flex-wrap items-center gap-1 px-3 py-2.5 sm:px-6">
-          <span className="mr-1 flex shrink-0 items-center gap-1.5 font-bold text-white">
-            <CloudFog className="h-5 w-5 text-[var(--accent)]" aria-hidden />
-            <span className="hidden sm:inline">FogRescue</span>
+        <nav aria-label="FogRescue sections" className="mx-auto flex max-w-7xl flex-wrap items-center gap-1 px-3 py-2.5 sm:px-6">
+          <span className="brand-mark mr-1 shrink-0 font-bold tracking-tight text-white">
+            <span className="brand-badge"><CloudFog className="h-5 w-5" aria-hidden /></span>
+            <span className="hidden sm:inline">FogRescue<span className="hidden text-[10px] font-extrabold tracking-[.18em] text-amber-300 uppercase 2xl:block">Control tower for passengers</span></span>
           </span>
           {navBtn("home", "Home")}
           {navBtn("delayed", "My flight is delayed", "Delayed")}
@@ -848,7 +850,7 @@ export function App() {
             href="https://airsewa.gov.in"
             target="_blank"
             rel="noreferrer"
-            className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-semibold text-[var(--dim)] hover:text-[var(--text)] lg:inline-flex"
+            className="hidden min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-slate-500 px-3.5 py-2 text-sm font-semibold text-slate-200 hover:border-amber-400 hover:text-white 2xl:inline-flex"
           >
             <Landmark className="h-4 w-4" aria-hidden /> AirSewa portal
           </a>
@@ -903,9 +905,9 @@ export function App() {
       {view === "privacy" || view === "terms" || view === "disclaimer" ? <LegalPage section={view} /> : null}
 
       </div>
-      <nav aria-label="Mobile" className="bottom-nav-safe fixed inset-x-3 z-40 grid grid-cols-5 rounded-3xl border border-[var(--border)] bg-white/95 p-1.5 shadow-2xl backdrop-blur sm:hidden">
+      <nav aria-label="Mobile" className="bottom-nav bottom-nav-safe fixed inset-x-3 z-40 grid grid-cols-5 rounded-[26px] p-1.5 sm:hidden">
         {([["home","Home",House],["delayed","Delayed",Plane],["check","Check",SearchCheck],["cases","Cases",FolderOpen],[account.data?.user?"account":"login",account.data?.user?"Account":"Log in",UserRound]] as const).map(([v,label,Icon])=>(
-          <button key={label} type="button" onClick={()=>go(v as View)} aria-current={view===v?"page":undefined} className={cx("flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-2 text-[11px] font-bold",view===v?"bg-[var(--accent-strong)] text-[var(--on-accent)]":"text-[var(--dim)]")}><Icon className="h-5 w-5" aria-hidden/>{label}</button>))}
+          <button key={label} type="button" onClick={()=>go(v as View)} aria-current={view===v?"page":undefined} className={cx("flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-2 text-[11px] font-bold")}><Icon className="h-5 w-5" aria-hidden/>{label}</button>))}
       </nav>
       <footer className="border-t border-[var(--border)] px-4 py-10 pb-28 sm:pb-10">
         <div className="mx-auto max-w-6xl text-sm leading-relaxed text-[var(--dim)]">
@@ -1128,7 +1130,7 @@ function Home({
         <div className="fog-drift pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-white/25 to-transparent blur-md" aria-hidden />
         <div className="relative mx-auto max-w-6xl px-4 pt-12 pb-10 sm:px-6 sm:pt-20 sm:pb-16">
           <div className="rise max-w-3xl">
-            <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold tracking-wide text-amber-200 uppercase backdrop-blur">
+            <p className="eyebrow eyebrow-light rounded-full border border-amber-300/30 bg-[#060d1a]/55 px-3.5 py-2 backdrop-blur">
               <CloudFog className="h-4 w-4" aria-hidden /> India · Winter fog season
             </p>
             <h1 className="font-display mt-5 text-4xl leading-[1.05] font-semibold text-white sm:text-5xl">
@@ -1205,13 +1207,15 @@ function Home({
             <button type="button" onClick={onCheck} className="tower-tool text-left"><Scale className="h-6 w-6 text-emerald-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">Check my rights</span><span className="mt-1 block text-sm text-slate-300">DGCA verdict with clauses cited</span></button>
           </div>
         </div>
+        <div className="runway-strip relative" aria-hidden />
       </section>
 
       {/* Fog truth */}
       <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
         <div className="grid items-start gap-8 lg:grid-cols-[1.1fr_1fr]">
           <div>
-            <h2 className="font-display text-3xl font-semibold sm:text-4xl">The honest fog rule, in plain words</h2>
+            <p className="eyebrow eyebrow-dark">DGCA truth first</p>
+            <h2 className="font-display mt-2 text-3xl font-semibold sm:text-4xl">The honest fog rule, in plain words</h2>
             <p className="mt-4 text-lg leading-relaxed text-[var(--dim)]">
               Fog is an <strong className="text-[var(--text)]">extraordinary circumstance</strong> in DGCA rules. So when fog
               genuinely caused a cancellation there is <strong className="text-[var(--text)]">no cash compensation</strong> —
@@ -1235,7 +1239,7 @@ function Home({
               { icon: CalendarClock, title: "Delayed", body: "Meals at 2/3/4 hours by flight length (3.4.1). Past 6 hours domestic: alternate within 6h or full refund (3.4.2). Hotel on overnight waits (3.4.3)." },
               { icon: UtensilsCrossed, title: "Denied boarding", body: "Overbooked and refused a seat? 200%/400% of basic fare + fuel charge, up to ₹10,000/₹20,000 (para 3.2.2). Volunteers must be asked first." },
             ].map((c) => (
-              <article key={c.title} className="flex gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
+              <article key={c.title} className="panel flex gap-4 p-5">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--surface-2)] text-[var(--accent)]">
                   <c.icon className="h-5 w-5" aria-hidden />
                 </span>
@@ -1252,15 +1256,16 @@ function Home({
       {/* How it works */}
       <section className="border-y border-[var(--border)] bg-[var(--surface)]">
         <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
-          <h2 className="font-display text-3xl font-semibold sm:text-4xl">How FogRescue works for you</h2>
-          <ol className="mt-8 grid gap-6 sm:grid-cols-3">
+          <p className="eyebrow eyebrow-dark">Three steps</p>
+          <h2 className="font-display mt-2 text-3xl font-semibold sm:text-4xl">How FogRescue works for you</h2>
+          <ol className="steps-connector mt-8 grid gap-6 sm:grid-cols-3">
             {[
               { n: "1", title: "Paste the airline message", body: "Your cancellation/delay SMS, email, screenshot, or ticket text. No message? Enter the details manually instead." },
               { n: "2", title: "Confirm, then see your rights", body: "You confirm or correct every extracted field first. Then a fixed DGCA rules table — not AI guesswork — decides what you are owed, what you are not, and what evidence is missing, each cited to its clause." },
               { n: "3", title: "Send the claim and track it", body: "A ready claim letter (English + Hindi) you send yourself, deadline reminders, reply checking, and an AirSewa-ready pack if the airline ignores you." },
             ].map((s) => (
-              <li key={s.n} className="relative rounded-3xl bg-[var(--surface-2)] p-5">
-                <span className="font-display text-4xl font-semibold text-[var(--accent)]">{s.n}</span>
+              <li key={s.n} className="panel relative p-5">
+                <span className="step-num" aria-hidden>{s.n}</span>
                 <h3 className="mt-2 font-bold">{s.title}</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">{s.body}</p>
               </li>
@@ -1890,7 +1895,7 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
         </section>
       ) : null}
 
-      {q.isPending ? <p className="mt-10 text-[var(--dim)]">Loading your cases…</p> : null}
+      {q.isPending ? <div className="mt-10 grid gap-3" role="status" aria-label="Loading your cases"><p className="text-[var(--dim)]">Loading your cases…</p><div className="skeleton h-20" aria-hidden /><div className="skeleton h-20" aria-hidden /></div> : null}
       {q.error ? (
         <p role="alert" className="mt-10 rounded-xl bg-[var(--bad-bg)] px-4 py-3 font-semibold text-[var(--bad)]">
           Could not load cases. {q.error instanceof Error ? q.error.message : ""}

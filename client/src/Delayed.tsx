@@ -51,7 +51,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
   return (
     <main className="tower-bg min-h-screen">
       <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
-        <p className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-extrabold tracking-widest text-amber-300 uppercase">
+        <p className="eyebrow eyebrow-light rounded-full border border-amber-400/40 bg-amber-400/10 px-3.5 py-2">
           <CloudFog className="h-4 w-4" aria-hidden /> Winter Disruption Assistant
         </p>
         <h1 className="font-display mt-4 max-w-3xl text-4xl leading-[1.05] font-semibold text-white sm:text-5xl">
@@ -101,9 +101,12 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
           <section aria-label="Boarding pass summary" className="tower-card boarding-pass-dark p-5 sm:p-6">
             <p className="text-xs font-extrabold tracking-widest text-slate-400 uppercase">Disruption mode</p>
             <p className="flight-data mt-3 text-3xl font-extrabold text-white">{flightNumber || "Your flight no."}</p>
-            <p className="mt-2 flex items-center gap-3 text-2xl font-extrabold text-white">
-              <span className="flight-data">{origin || "FROM"}</span><span className="route-line" aria-hidden /><Plane className="h-5 w-5 text-amber-300" aria-hidden /><span className="flight-data">{destination || "TO"}</span>
-            </p>
+            <div className="route-visual mt-4" aria-label={`Route ${origin || "origin not entered"} to ${destination || "destination not entered"}`}>
+              <span className="route-node"><span className="route-node-dot" aria-hidden /><span className="route-code">{origin || "FROM"}</span><span className="route-city">Depart</span></span>
+              <span className="route-airway" aria-hidden><Plane className="route-plane h-4 w-4" aria-hidden /></span>
+              <span className="route-node"><span className="route-node-dot" aria-hidden /><span className="route-code">{destination || "TO"}</span><span className="route-city">Arrive</span></span>
+            </div>
+            <p className="mt-3"><span className="status-chip chip-dark status-chip-live">{disruptionType.replace("_", " ")}</span></p>
             <p className="mt-2 text-sm text-slate-300">{airline || "Your airline"} · <span className="flight-data">{flightDate || "date not entered yet"}</span> · {disruptionType.replace("_", " ")}</p>
             {r ? (
               <div className="mt-5 grid gap-3 text-sm" aria-live="polite">
@@ -159,7 +162,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
               <ul className="mt-3 grid gap-2 text-sm">
                 {r.verdict.items.slice(0, 6).map((i) => (
                   <li key={i.title} className="rounded-xl bg-white/5 p-3 text-slate-200">
-                    <strong className="text-white">{i.title}</strong> <span className="text-slate-400">({i.status.replace("_", " ")}{i.clause ? ` · ${i.clause}` : ""})</span>
+                    <strong className="text-white">{i.title}</strong> <span className={`status-chip ${i.status==="entitled"?"chip-dark-good":i.status==="not_entitled"?"chip-dark-bad":"chip-dark"}`}>{i.status.replace("_", " ")}</span>{i.clause ? <span className="flight-data text-xs text-slate-400"> {i.clause}</span> : null}
                     <span className="mt-0.5 block text-slate-300">{i.detail}</span>
                   </li>
                 ))}
@@ -202,14 +205,14 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
                 <li key={w.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-white/5 p-3 text-sm text-slate-200">
                   <span className="flight-data font-bold text-white">{w.flightNumber}</span> {w.origin}→{w.destination || "?"} · {w.flightDate} · {w.status.replace("_"," ")}{w.revoked ? " · link revoked" : ""}
                   {!w.revoked ? <>
-                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,status:"delayed"})} className="rounded-full border border-slate-600 px-3 py-1.5 font-bold text-white">Mark delayed</button>
-                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,status:"cancelled"})} className="rounded-full border border-slate-600 px-3 py-1.5 font-bold text-white">Mark cancelled</button>
-                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,revoke:true})} className="rounded-full border border-red-400/60 px-3 py-1.5 font-bold text-red-200">Revoke link</button>
-                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,remove:true})} className="rounded-full border border-red-400/60 px-3 py-1.5 font-bold text-red-200">Remove</button>
+                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,status:"delayed"})} className="tap rounded-full border border-slate-600 px-3.5 py-1.5 font-bold text-white">Mark delayed</button>
+                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,status:"cancelled"})} className="tap rounded-full border border-slate-600 px-3.5 py-1.5 font-bold text-white">Mark cancelled</button>
+                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,revoke:true})} className="tap rounded-full border border-red-400/60 px-3.5 py-1.5 font-bold text-red-200">Revoke link</button>
+                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,remove:true})} className="tap rounded-full border border-red-400/60 px-3.5 py-1.5 font-bold text-red-200">Remove</button>
                   </> : null}
                 </li>))}
             </ul>
-          ) : <p className="mt-3 text-sm text-slate-400">No saved family watches yet (or you are not logged in).</p>}
+          ) : <p className="empty-state-dark mt-4 text-sm">No saved family watches yet (or you are not logged in). Save this flight above to get one family link.</p>}
         </section>
       </section>
     </main>
@@ -222,25 +225,30 @@ export function FamilyPage() {
   const r = q.data;
   return (
     <main className="tower-bg min-h-screen"><section className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
-      <p className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-extrabold tracking-widest text-amber-300 uppercase"><Users className="h-4 w-4" aria-hidden /> Family flight watch</p>
+      <p className="eyebrow eyebrow-light rounded-full border border-amber-400/40 bg-amber-400/10 px-3.5 py-2"><Users className="h-4 w-4" aria-hidden /> Family flight watch</p>
       {!token ? <p role="alert" className="mt-6 font-semibold text-red-200">This link is missing its private key. Ask the traveller to send the full family link again.</p>
-      : q.isPending ? <p className="mt-6 text-slate-300">Loading the latest reported status…</p>
+      : q.isPending ? <div className="mt-6 grid gap-3" role="status" aria-label="Loading the latest reported status"><p className="text-slate-300">Loading the latest reported status…</p><div className="skeleton-dark h-28" aria-hidden /><div className="skeleton-dark h-20" aria-hidden /></div>
       : !r?.found || !r.watch || !r.whatToDo ? <p role="alert" className="mt-6 font-semibold text-red-200">{r?.liveStatusNote ?? "Link not found."}</p>
       : (<>
         <h1 className="font-display mt-4 text-4xl font-semibold text-white">Are we stranded? <span className="text-amber-300">{r.whatToDo.headline}</span></h1>
         <section aria-label="Flight status" className="tower-card boarding-pass-dark mt-6 p-5 sm:p-6">
           <p className="flight-data text-3xl font-extrabold text-white">{r.watch.flightNumber}</p>
-          <p className="mt-1 text-lg font-bold text-white">{r.watch.airline} · <span className="flight-data">{r.watch.origin} → {r.watch.destination || "?"}</span> · <span className="flight-data">{r.watch.flightDate}{r.watch.departureTime ? ` ${r.watch.departureTime}` : ""}</span></p>
-          <p className="mt-3 text-slate-200"><strong className="text-white">Status:</strong> {r.watch.statusLabel}{r.watch.delayHours != null ? ` · delay ${r.watch.delayHours}h` : ""}{r.watch.etaText ? ` · new arrival told: ${r.watch.etaText}` : " · new arrival not confirmed yet"}</p>
+          <div className="route-visual mt-4" aria-label={`Route ${r.watch.origin} to ${r.watch.destination || "destination not entered"}`}>
+            <span className="route-node"><span className="route-node-dot" aria-hidden /><span className="route-code">{r.watch.origin}</span><span className="route-city">Depart</span></span>
+            <span className="route-airway" aria-hidden><Plane className="route-plane h-4 w-4" aria-hidden /></span>
+            <span className="route-node"><span className="route-node-dot" aria-hidden /><span className="route-code">{r.watch.destination || "?"}</span><span className="route-city">Arrive</span></span>
+          </div>
+          <p className="mt-3 text-lg font-bold text-white">{r.watch.airline} · <span className="flight-data">{r.watch.flightDate}{r.watch.departureTime ? ` ${r.watch.departureTime}` : ""}</span></p>
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-slate-200"><strong className="text-white">Status:</strong> <span className={`status-chip status-chip-live ${r.watch.status==="cancelled"?"chip-dark-bad":r.watch.status==="delayed"?"chip-dark":r.watch.status==="on_time"?"chip-dark-good":"chip-dark-neutral"}`}>{r.watch.statusLabel}</span><span>{r.watch.delayHours != null ? `delay ${r.watch.delayHours}h · ` : ""}{r.watch.etaText ? `new arrival told: ${r.watch.etaText}` : "new arrival not confirmed yet"}</span></p>
           <p className="mt-1 text-sm text-slate-400">Last updated {new Date(r.watch.updatedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST · source: traveller/airline reported · link expires {new Date(r.watch.expiresAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</p>
           {r.weather ? <p className="mt-3 rounded-2xl bg-white/5 p-3 text-sm text-slate-200"><strong className="text-white">{r.weather.city} ({r.weather.airport})</strong> {r.weather.fogRiskLabel} (not an official warning){r.weather.visibilityM!=null?<> · <span className="flight-data">visibility {r.weather.visibilityM} m</span></>:""} · {r.weather.condition} · {r.weather.source} · {r.weather.freshness}. Weather is context only.</p> : null}
           <p className="mt-3 text-xs text-slate-400">{r.liveStatusNote} No PNR or personal details are on this page.</p>
         </section>
         <section aria-label="What to do now" className="tower-card mt-5 p-5 sm:p-6">
           <h2 className="text-lg font-extrabold text-white">What to do now</h2>
-          <ul className="mt-3 grid gap-3">{r.whatToDo.steps.map((st)=>(
-            <li key={st.kind} className="rounded-2xl bg-white/5 p-4"><p className="font-extrabold text-white">{st.title} <span className="text-xs font-bold text-amber-300 uppercase">{st.state.replace("_"," ")}</span></p><p className="mt-1 text-sm text-slate-300">{st.detail}</p></li>))}
-          </ul>
+          <ol className="timeline mt-4">{r.whatToDo.steps.map((st,idx)=>(
+            <li key={st.kind} className="timeline-item"><span className="timeline-node timeline-node-dark" aria-hidden>{idx+1}</span><div className="rounded-2xl bg-white/5 p-4"><p className="flex flex-wrap items-center gap-2 font-extrabold text-white">{st.title} <span className="status-chip chip-dark">{st.state.replace("_"," ")}</span></p><p className="mt-1 text-sm text-slate-300">{st.detail}</p></div></li>))}
+          </ol>
           <p className="mt-3 text-sm text-slate-400">This page refreshes every minute. FogRescue stays silent otherwise — no need to call every 10 minutes; check here first.</p>
         </section>
       </>)}
