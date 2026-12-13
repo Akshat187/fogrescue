@@ -14,8 +14,9 @@ for (const stream of [child.stdout, child.stderr]) {
 child.on("close", (code) => {
   if (code !== 0 && process.env.GITHUB_ACTIONS) {
     const lines = out.split("\n");
-    const failing = lines.filter((l) => /✖|not ok|failing tests/i.test(l)).slice(0, 20);
-    const detail = (failing.length ? failing : lines.slice(-30)).join("\n").slice(0, 3000);
+    const idx = lines.findIndex((l) => /not ok/.test(l));
+    const failing = idx >= 0 ? lines.slice(Math.max(0, idx - 5), idx + 60) : lines.filter((l) => /✖|failing tests/i.test(l)).slice(0, 20);
+    const detail = (failing.length ? failing : lines.slice(-30)).join("\n").slice(0, 6000);
     const esc = detail.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
     console.log(`::error title=FogRescue test failures::${esc}`);
   }
