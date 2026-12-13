@@ -30,6 +30,9 @@ export interface ActionContext {
   /** Injectable weather providers (tests stub these; production leaves unset
    * so the real METAR/Open-Meteo providers run — no fake weather in prod). */
   weatherProviders?: import("./intelligence.js").WeatherProvider[];
+  /** Injectable flight provider (tests stub; undefined = env-configured
+   * provider, null = explicitly not configured — never fake status). */
+  flightProvider?: import("./intelligence.js").FlightProvider | null;
   /** Raw sync SQLite handle for atomic check-and-record operations
    * (AI rate-limit guard). Synchronous = no await between check and
    * insert, so concurrent requests cannot race past a cap. */
@@ -299,13 +302,14 @@ export function resolveAdminAuth(presented: string | string[] | undefined): Admi
 export function createActionContext(
   database: StandaloneDatabase,
   auth: AdminAuth = GUEST_AUTH,
-  opts: { weatherProviders?: ActionContext["weatherProviders"] } = {},
+  opts: { weatherProviders?: ActionContext["weatherProviders"]; flightProvider?: ActionContext["flightProvider"] } = {},
 ): ActionContext {
   return {
     isAdmin: auth.isAdmin,
     ownerId: auth.user ? `user:${auth.user.id}` : auth.ownerId,
     user: auth.user ?? null,
     weatherProviders: opts.weatherProviders,
+    flightProvider: opts.flightProvider,
     sqlite: database.sqlite,
     db: database.db,
     inference: { complete: inferenceComplete },

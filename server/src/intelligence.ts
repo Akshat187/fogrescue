@@ -363,6 +363,7 @@ export type FlightStatus = {
   scheduledArrival: string | null; estimatedArrival: string | null; actualArrival: string | null;
   cancelled: boolean | null; delayMinutes: number | null;
   fetchedAt: string; message: string;
+  servedFromCache?: boolean; stale?: boolean;
 };
 export function flightProviderConfig(env: NodeJS.ProcessEnv = process.env): { provider: string; apiKey: string } | null {
   const provider = env.FOGRESCUE_FLIGHT_PROVIDER?.trim().toLowerCase();
@@ -389,7 +390,7 @@ export class FlightAwareProvider implements FlightProvider {
     if (!f) return base;
     const delay = typeof f.departure_delay === "number" ? Math.round(f.departure_delay / 60) : null;
     return {
-      ...base, status: f.cancelled ? "cancelled" : f.actual_out ? "departed" : f.estimated_out ? "scheduled" : "unknown",
+      ...base, status: f.cancelled ? "cancelled" : delay != null && delay >= 30 ? "delayed" : f.actual_out ? "departed" : f.estimated_out ? "scheduled" : "unknown",
       origin: f.origin?.code_iata ?? f.origin?.code ?? null, destination: f.destination?.code_iata ?? f.destination?.code ?? null,
       scheduledDeparture: f.scheduled_out ?? null, estimatedDeparture: f.estimated_out ?? null, actualDeparture: f.actual_out ?? null,
       scheduledArrival: f.scheduled_in ?? null, estimatedArrival: f.estimated_in ?? null, actualArrival: f.actual_in ?? null,
@@ -408,6 +409,43 @@ export async function getFlightStatus(flightNumber: string, date: string, env: N
     message: "Live flight tracking is not switched on yet (needs a flight-data provider key: FOGRESCUE_FLIGHT_PROVIDER + FOGRESCUE_FLIGHT_API_KEY). FogRescue will not invent a status — check the airline app, or paste the airline message to check your rights.",
   };
   return new FlightAwareProvider(cfg.apiKey, fetchFn).getFlight(flightNumber, date);
+}
+
+// Cached/deduped flight status: every family viewer polling must not create
+// a provider request. 5-min TTL, in-flight dedupe; on provider failure a
+// stale cached answer is returned LABELLED stale, never as fresh; with no
+// cache the result is honest not-confirmed (status "unavailable").
+export const FLIGHT_CACHE_TTL_MS = 5 * 60_000;
+const flightCache = new Map<string, { at: number; status: FlightStatus }>();
+const flightInflight = new Map<string, Promise<FlightStatus>>();
+export function clearFlightCache() { flightCache.clear(); flightInflight.clear(); }
+export async function getFlightStatusCached(
+  flightNumber: string, date: string,
+  opts: { env?: NodeJS.ProcessEnv; fetchFn?: FetchFn; now?: number; provider?: FlightProvider | null } = {},
+): Promise<FlightStatus> {
+  const now = opts.now ?? Date.now();
+  const key = `${flightNumber.replace(/[^A-Za-z0-9]/g, "").toUpperCase()}|${date}`;
+  const hit = flightCache.get(key);
+  if (hit && now - hit.at < FLIGHT_CACHE_TTL_MS) return { ...hit.status, servedFromCache: true, stale: false };
+  const pending = flightInflight.get(key);
+  if (pending) return pending;
+  const attempt = (async (): Promise<FlightStatus> => {
+    try {
+      const fresh = opts.provider !== undefined
+        ? opts.provider === null
+          ? { configured: false, provider: null, status: "unavailable", flightNumber, date, origin: null, destination: null, scheduledDeparture: null, estimatedDeparture: null, actualDeparture: null, scheduledArrival: null, estimatedArrival: null, actualArrival: null, cancelled: null, delayMinutes: null, fetchedAt: new Date(now).toISOString(), message: "Live flight tracking is not switched on yet. FogRescue will not invent a status." } as FlightStatus
+          : await opts.provider.getFlight(flightNumber, date)
+        : await getFlightStatus(flightNumber, date, opts.env, opts.fetchFn);
+      const out = { ...fresh, servedFromCache: false, stale: false };
+      if (out.configured) flightCache.set(key, { at: now, status: out });
+      return out;
+    } catch (e) {
+      if (hit) return { ...hit.status, servedFromCache: true, stale: true, message: `Provider refresh failed; showing last provider data fetched ${hit.status.fetchedAt} (stale, may have changed).` };
+      return { configured: true, provider: opts.provider?.name ?? flightProviderConfig(opts.env)?.provider ?? null, status: "unavailable", flightNumber, date, origin: null, destination: null, scheduledDeparture: null, estimatedDeparture: null, actualDeparture: null, scheduledArrival: null, estimatedArrival: null, actualArrival: null, cancelled: null, delayMinutes: null, fetchedAt: new Date(now).toISOString(), servedFromCache: false, stale: false, message: `Flight provider could not confirm this flight right now (${e instanceof Error ? e.message : "provider error"}). Status not confirmed — nothing is guessed.` };
+    }
+  })();
+  flightInflight.set(key, attempt);
+  try { return await attempt; } finally { flightInflight.delete(key); }
 }
 
 // ---- All-airport weather-risk batch (Fog watch map/list) -------------------

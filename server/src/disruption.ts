@@ -173,3 +173,77 @@ export function whatToDoNow(input:{status:WatchStatus; delayHours?:number|null; 
     {kind:"hotel",title:"Hotel: ask if overnight",detail:"Hotel+transfers apply on very long/overnight delays (DGCA 3.4.3); in fog the duty can be softened, so ask firmly and keep receipts.",state:"ask"},
     {kind:"refund",title:"Refund path",detail: long?"You may choose full refund instead of waiting — confirm in writing before leaving the airport.":"Refund is not automatic for a short delay; it opens if delay reaches 6+ hours or flight cancels.",state: long?"now":"later"}]};
 }
+
+// ---- PR #3: verified family guidance -------------------------------------
+import { decide, type Facts, type VerdictItem } from "./rules.js";
+
+/** Delhi family watcher route: DEL on exactly one side, both directions. */
+export function validateDelhiRoute(originRaw: string, destinationRaw: string): { origin: string; destination: string } {
+  const origin = (originRaw ?? "").trim().toUpperCase();
+  const destination = (destinationRaw ?? "").trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(origin) || !/^[A-Z]{3}$/.test(destination))
+    throw new Error("Enter both airport codes (3 letters, e.g. DEL and HYD). Nothing is filled in for you.");
+  if (origin === destination) throw new Error("Origin and destination cannot be the same airport.");
+  if (origin !== "DEL" && destination !== "DEL")
+    throw new Error("Family watcher is for Delhi flights: one side must be DEL (from Delhi or to Delhi).");
+  return { origin, destination };
+}
+
+export type FamilyGuidance = WhatToDo & {
+  dgca: { headline: string; certainty: "confirmed" | "possible" | "uncertain"; items: VerdictItem[]; missingFacts: string[]; disclaimer: string };
+};
+
+/**
+ * What-to-do card driven by the deterministic DGCA engine (decide()), not
+ * delay hours alone. Facts the watch does not hold (notice timing, block
+ * time, check-in, contact details, fare, verified cause) stay unknown, so
+ * affected entitlements come back uncertain/ask with the missing facts
+ * listed — never promised. Effective status is provider-confirmed when a
+ * provider confirmed it, otherwise traveller-reported and labelled so.
+ */
+export function familyGuidance(input: {
+  status: WatchStatus; delayHours?: number | null; airline?: string; flightNumber?: string;
+  origin: string; destination: string; flightDate: string; departureTime?: string;
+  reasonCategory?: string; providerConfirmed: boolean;
+}): FamilyGuidance {
+  const base = whatToDoNow({ status: input.status, delayHours: input.delayHours, origin: input.origin });
+  const missingFacts: string[] = [];
+  if (input.status === "unknown" || input.status === "on_time") {
+    missingFacts.push("A confirmed delay/cancellation (airline message or provider status) before any DGCA entitlement can be assessed.");
+    return { ...base, dgca: { headline: "No DGCA entitlement assessed yet — no confirmed disruption.", certainty: "uncertain", items: [], missingFacts, disclaimer: "Preliminary guidance only, not a legal determination." } };
+  }
+  const reasons = ["fog_weather","atc","technical","crew_operations","overbooking","security","other","unknown"];
+  const reason = (reasons.includes(input.reasonCategory ?? "") ? input.reasonCategory : "unknown") as Facts["reasonCategory"];
+  if (reason === "unknown") missingFacts.push("The reason the airline gave (fog, technical, crew…) — compensation depends on the proven cause.");
+  else missingFacts.push(`Proof that ${reason.replace("_"," ")} actually caused THIS flight's disruption — a claimed cause is not yet verified.`);
+  missingFacts.push("When the airline first told the passenger (notice timing).");
+  missingFacts.push("Flight block time (scheduled duration) — meal/compensation bands depend on it.");
+  if (input.delayHours == null) missingFacts.push("How long the delay is so far.");
+  missingFacts.push("Whether the passenger checked in on time and gave the airline contact details.");
+  const facts: Facts = {
+    airline: input.airline ?? "", flightNumber: input.flightNumber ?? "", origin: input.origin, destination: input.destination,
+    flightDate: input.flightDate, departureTime: input.departureTime ?? "",
+    disruptionType: input.status, reasonCategory: reason, reasonText: "",
+    noticeTiming: "unknown", blockTimeHours: null, delayHours: input.delayHours ?? null,
+    checkedIn: null, contactProvided: null, bookingChannel: "unknown", paymentMethod: "unknown",
+    fareInr: null, downgraded: null, ticketCostInr: null,
+  };
+  const verdict = decide(facts);
+  const anyUncertain = verdict.items.some((i) => i.status === "uncertain" || i.status === "ask");
+  const certainty = !input.providerConfirmed ? "uncertain" : anyUncertain ? "possible" : "confirmed";
+  // Map engine items onto wait/rebook/hotel/refund without overpromising:
+  // entitled -> now/ask, uncertain/ask -> ask, not_entitled -> later.
+  const find = (re: RegExp) => verdict.items.find((i) => re.test(i.title));
+  const stateFor = (item: VerdictItem | undefined, fallback: WhatToDo["steps"][number]["state"]) =>
+    !item ? fallback : item.status === "entitled" ? "now" : item.status === "not_entitled" ? "later" : "ask";
+  const detailFor = (item: VerdictItem | undefined, fallback: string) =>
+    item ? `${item.title} — ${item.detail} (${item.clause}; ${item.status.replace("_"," ")})` : fallback;
+  const rebookItem = find(/alternate/i), hotelItem = find(/hotel/i), refundItem = find(/refund/i), mealItem = find(/meal|refreshment/i);
+  const steps: WhatToDo["steps"] = [
+    { kind: "wait", title: base.steps[0]!.title, detail: mealItem ? detailFor(mealItem, base.steps[0]!.detail) : base.steps[0]!.detail, state: base.steps[0]!.state },
+    { kind: "rebook", title: base.steps[1]!.title, detail: detailFor(rebookItem, base.steps[1]!.detail), state: stateFor(rebookItem, base.steps[1]!.state) },
+    { kind: "hotel", title: base.steps[2]!.title, detail: detailFor(hotelItem, base.steps[2]!.detail), state: stateFor(hotelItem, base.steps[2]!.state) },
+    { kind: "refund", title: base.steps[3]!.title, detail: detailFor(refundItem, base.steps[3]!.detail), state: stateFor(refundItem, base.steps[3]!.state) },
+  ];
+  return { ...base, steps, dgca: { headline: verdict.headline, certainty, items: verdict.items, missingFacts, disclaimer: verdict.disclaimer || "Preliminary guidance only, not a legal determination." } };
+}

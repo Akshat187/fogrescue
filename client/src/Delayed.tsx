@@ -25,7 +25,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
   const [shareLink, setShareLink] = useState("");
   const watches = useQuery({ queryKey: ["familyWatches"], queryFn: () => api.listFamilyWatches({}) });
   const saveWatch = useMutation({
-    mutationFn: () => api.createFamilyWatch({ airline, flightNumber, origin: origin || "DEL", destination, flightDate, departureTime: "", status: watchStatus, delayHours: delayHours === "" ? null : Number(delayHours), etaText, reasonCategory }),
+    mutationFn: () => api.createFamilyWatch({ airline, flightNumber, origin, destination, flightDate, departureTime: "", status: watchStatus, delayHours: delayHours === "" ? null : Number(delayHours), etaText, reasonCategory }),
     onSuccess: (r) => { setShareLink(`${location.origin}${r.sharePath}`); void watches.refetch(); },
   });
   const updateWatch = useMutation({
@@ -175,7 +175,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
 
         <section aria-label="Family watcher" className="tower-card mt-5 p-5 sm:p-6">
           <h2 className="flex items-center gap-2 text-lg font-extrabold text-white"><Users className="h-5 w-5 text-amber-300" aria-hidden /> Fog travel day — family watcher</h2>
-          <p className="mt-1 max-w-3xl text-sm text-slate-300">Save this flight — Delhi both ways (from DEL or to DEL), any airport works and share one family link. Family sees the same reported status and a short “what to do now” card — no PNR, no name, no repeated calls. Silent unless a disruption is reported. Log in to save; the link expires in 7 days and you can revoke it.</p>
+          <p className="mt-1 max-w-3xl text-sm text-slate-300">Save this Delhi flight — both ways (from DEL or to DEL; one side must be DEL) — and share one family link. Family sees provider-confirmed status when a provider is configured, otherwise traveller-reported status labelled as such, and a short “what to do now” card — no PNR, no name, no repeated calls. Silent unless a disruption is reported. Log in to save; the link expires in 7 days and you can revoke it.</p>
           <div className="mt-4 flex flex-wrap items-end gap-3">
             <label className={label}>Status right now
               <select aria-label="Watch status" className={input} value={watchStatus} onChange={(e)=>setWatchStatus(e.target.value as typeof watchStatus)}>
@@ -183,12 +183,13 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
               </select></label>
             <button type="button" disabled={saveWatch.isPending} onClick={()=>{
                 if (!airline.trim() || !flightNumber.trim() || !flightDate) { setFormError("Enter airline, flight number and date above first, then save for family."); return; }
+                if (!/^[A-Z]{3}$/.test(origin) || !/^[A-Z]{3}$/.test(destination) || (origin!=="DEL" && destination!=="DEL")) { setFormError("Family watcher is for Delhi flights: enter both airport codes and one side must be DEL (from Delhi or to Delhi)."); return; }
                 setFormError(""); saveWatch.mutate();
               }} className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-amber-400 px-5 py-3 font-extrabold text-[#1a1205] disabled:opacity-50">
               <HeartHandshake className="h-4 w-4" aria-hidden /> {saveWatch.isPending ? "Saving…" : "Save flight + get family link"}
             </button>
           </div>
-          {saveWatch.error ? <p role="alert" className="mt-3 font-semibold text-red-300">Could not save — log in first, then try again. Nothing was shared.</p> : null}
+          {saveWatch.error ? <p role="alert" className="mt-3 font-semibold text-red-300">Could not save — log in first and check the Delhi route (one side DEL), then try again. Nothing was shared.</p> : null}
           {shareLink ? (
             <div className="mt-4 rounded-2xl bg-white/5 p-4" aria-live="polite">
               <p className="text-sm font-bold text-white">Family link (no PNR inside — anyone with this link can see flight status only):</p>
@@ -240,7 +241,8 @@ export function FamilyPage() {
           </div>
           <p className="mt-3 text-lg font-bold text-white">{r.watch.airline} · <span className="flight-data">{r.watch.flightDate}{r.watch.departureTime ? ` ${r.watch.departureTime}` : ""}</span></p>
           <p className="mt-3 flex flex-wrap items-center gap-2 text-slate-200"><strong className="text-white">Status:</strong> <span className={`status-chip status-chip-live ${r.watch.status==="cancelled"?"chip-dark-bad":r.watch.status==="delayed"?"chip-dark":r.watch.status==="on_time"?"chip-dark-good":"chip-dark-neutral"}`}>{r.watch.statusLabel}</span><span>{r.watch.delayHours != null ? `delay ${r.watch.delayHours}h · ` : ""}{r.watch.etaText ? `new arrival told: ${r.watch.etaText}` : "new arrival not confirmed yet"}</span></p>
-          <p className="mt-1 text-sm text-slate-400">Last updated {new Date(r.watch.updatedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST · source: traveller/airline reported · link expires {new Date(r.watch.expiresAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</p>
+          <p className="mt-1 text-sm text-slate-400">Last updated {new Date(r.watch.updatedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST · traveller-reported: {r.watch.reportedStatus.replace("_"," ")} · provider: {r.provider ? r.provider.statusLabel : "Not confirmed"}{r.provider ? ` · fetched ${new Date(r.provider.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST (${r.provider.freshness})` : ""} · link expires {new Date(r.watch.expiresAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</p>
+          {r.provider ? <p className="mt-2 text-sm text-slate-300">{r.provider.message}</p> : null}
           {r.weather ? <p className="mt-3 rounded-2xl bg-white/5 p-3 text-sm text-slate-200"><strong className="text-white">{r.weather.city} ({r.weather.airport})</strong> {r.weather.fogRiskLabel} (not an official warning){r.weather.visibilityM!=null?<> · <span className="flight-data">visibility {r.weather.visibilityM} m</span></>:""} · {r.weather.condition} · {r.weather.source} · {r.weather.freshness}. Weather is context only.</p> : null}
           <p className="mt-3 text-xs text-slate-400">{r.liveStatusNote} No PNR or personal details are on this page.</p>
         </section>
@@ -249,6 +251,13 @@ export function FamilyPage() {
           <ol className="timeline mt-4">{r.whatToDo.steps.map((st,idx)=>(
             <li key={st.kind} className="timeline-item"><span className="timeline-node timeline-node-dark" aria-hidden>{idx+1}</span><div className="rounded-2xl bg-white/5 p-4"><p className="flex flex-wrap items-center gap-2 font-extrabold text-white">{st.title} <span className="status-chip chip-dark">{st.state.replace("_"," ")}</span></p><p className="mt-1 text-sm text-slate-300">{st.detail}</p></div></li>))}
           </ol>
+          <div className="mt-4 rounded-2xl bg-white/5 p-4">
+            <p className="font-extrabold text-white">DGCA guidance ({r.whatToDo.dgca.certainty})</p>
+            <p className="mt-1 text-sm text-slate-300">{r.whatToDo.dgca.headline}</p>
+            {r.whatToDo.dgca.items.length ? <ul className="mt-2 grid gap-2">{r.whatToDo.dgca.items.map((it)=>(<li key={it.title} className="text-sm text-slate-300"><strong className="text-white">{it.title}</strong> ({it.clause}; {it.status.replace("_"," ")}) — {it.detail}</li>))}</ul> : null}
+            {r.whatToDo.dgca.missingFacts.length ? <><p className="mt-3 font-bold text-amber-200">Still needed before anyone can promise:</p><ul className="mt-1 list-disc pl-5 text-sm text-slate-300">{r.whatToDo.dgca.missingFacts.map((m)=>(<li key={m}>{m}</li>))}</ul></> : null}
+            <p className="mt-2 text-xs text-slate-400">{r.whatToDo.dgca.disclaimer}</p>
+          </div>
           <p className="mt-3 text-sm text-slate-400">This page refreshes every minute. FogRescue stays silent otherwise — no need to call every 10 minutes; check here first.</p>
         </section>
       </>)}

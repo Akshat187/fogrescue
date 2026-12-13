@@ -287,6 +287,8 @@ export const familyWatches = sqliteTable("family_watches", {
   delayHours: real("delay_hours"),
   etaText: text("eta_text").notNull().default(""),
   reasonCategory: text("reason_category").notNull().default("unknown"),
+  providerStatus: text("provider_status"),
+  providerFetchedAt: integer("provider_fetched_at"),
   shareTokenHash: text("share_token_hash").notNull().unique(),
   shareExpiresAt: integer("share_expires_at").notNull(),
   revokedAt: integer("revoked_at"),
