@@ -273,6 +273,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
             <li key={e.airport.iata}><button type="button" onClick={()=>setCode(e.airport.iata)} aria-pressed={code===e.airport.iata} className={`weather-row w-full rounded-2xl border px-3.5 py-3 text-left ${code===e.airport.iata?"border-[var(--accent)] bg-[var(--surface-2)]":"border-[var(--border)] bg-white"}`}>
               <span className="flex flex-wrap items-baseline gap-x-2"><strong>{e.airport.city} ({e.airport.iata})</strong>
               <span className="risk-chip" style={{color:RISK_COLORS[e.fogRisk]}}>{e.status==="unavailable"?"Unavailable":e.fogRiskLabel}</span>
+              <FreshnessBadge label={e.source?`Freshness: ${e.freshness}${e.ageMinutes!=null?` · ${e.ageMinutes} min old`:""} · Source: ${e.source}`:"Freshness: unknown · Source: unavailable"} tone={freshnessTone(e.freshness)} />
               <span className="flight-data text-sm text-[var(--dim)]">{e.visibilityM==null?"Visibility not reported":e.visibilityM>=10000?"Visibility 10 km+":`Visibility ${e.visibilityM} m`}</span></span>
               {visibilityBarPct(e.visibilityM)!=null?<span className="visibility-bar mt-2 block" role="img" aria-label={`Visibility bar: ${e.visibilityM} metres on a scale up to 10 kilometres`}><span className="visibility-bar-marker" style={{left:`${visibilityBarPct(e.visibilityM)}%`}}/></span>:null}
               <span className="mt-0.5 block text-sm text-[var(--dim)]">{e.condition}</span>
@@ -298,7 +299,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       {q.isLoading?<div role="status" aria-label="Loading airport weather"><p className="font-semibold">Loading airport weather…</p><div className="skeleton mt-3 h-16" aria-hidden /></div>:!w?<p role="alert" className="font-semibold text-[var(--bad)]">{q.error instanceof Error?q.error.message:"Weather unavailable right now. Nothing is guessed."}</p>:<>
         {q.error?<p role="alert" className="mb-3 rounded-2xl bg-[var(--bad-bg)] px-4 py-3 text-sm font-semibold text-[var(--bad)]">Refresh failed{q.errorUpdatedAt?` at ${formatIstTime(q.errorUpdatedAt)}`:""} — showing the last successful data for {w.airport.city} below.</p>:null}
         <p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">Selected airport</p><div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1"><h2 className="font-display text-2xl font-semibold">{w.airport.city} (<span className="flight-data">{w.airport.iata} · {w.airport.icao}</span>)</h2>
-        <span className={`risk-chip ${riskCls}`}>{w.fogRiskLabel}</span></div>
+        <span className={`risk-chip ${riskCls}`}>{w.fogRiskLabel}</span><FreshnessBadge label={`Freshness: ${w.freshness}${w.ageMinutes!=null?` · ${w.ageMinutes} min old`:""} · Source: ${w.source}`} tone={freshnessTone(w.freshness)} /></div>
         <p className="mt-1 text-xs font-semibold text-[var(--dim)]">{w.indicatorLabel}</p>
         <p className="mt-2 text-lg font-semibold">{w.condition}</p>
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
@@ -548,16 +549,30 @@ function isChallengeError(e: unknown): boolean {
   return e instanceof Error && e.message.includes("Human check needed");
 }
 
+// UI v3 reusable badges: the text label always carries the meaning —
+// colour is only a secondary cue, never the sole signal.
+type BadgeTone = "good" | "warn" | "bad" | "info" | "neutral";
+function StatusBadge({ label, tone = "info" }: { label: string; tone?: BadgeTone }) {
+  return <span className={cx("status-chip status-badge", `status-badge-${tone}`)}>{label}</span>;
+}
+function FreshnessBadge({ label, tone = "info" }: { label: string; tone?: BadgeTone }) {
+  const cls = tone === "good" ? "freshness-badge-good" : tone === "warn" ? "freshness-badge-warn" : tone === "neutral" ? "freshness-badge-neutral" : "";
+  return <span className={cx("freshness-badge", cls)}>{label}</span>;
+}
+function freshnessTone(freshness: string): BadgeTone {
+  return freshness === "fresh" ? "good" : freshness === "stale" ? "warn" : freshness === "unknown" ? "neutral" : "info";
+}
+
 function StatusPill({ status }: { status: string }) {
-  const tone =
+  const tone: BadgeTone =
     status === "resolved"
-      ? "chip-good"
+      ? "good"
       : status === "follow_up" || status === "airsewa_ready"
-        ? "chip-warn"
+        ? "warn"
         : status === "closed"
-          ? "chip-neutral"
-          : "chip-info";
-  return <span className={cx("status-chip", tone)}>{STATUS_LABELS[status] ?? status}</span>;
+          ? "neutral"
+          : "info";
+  return <StatusBadge label={STATUS_LABELS[status] ?? status} tone={tone} />;
 }
 
 function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missing?: string[]; readiness?: Readiness }) {
@@ -651,18 +666,24 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
           </div>
         ) : null}
       </div>
-      <ul className="divide-y divide-[var(--border)]">
+      <div className="flex flex-wrap items-center gap-2 px-5 pt-4 sm:px-7">
+        <FreshnessBadge label={`Source: DGCA CAR · Rules verified ${verdict.verifiedOn}`} />
+        <span className="text-xs font-semibold text-[var(--dim)]">{verdict.rulesVersion}</span>
+      </div>
+      <ul aria-label="Your entitlements, clause by clause" className="grid gap-3 px-5 py-4 sm:grid-cols-2 sm:px-7">
         {verdict.items.map((item) => (
-          <li key={item.title} className="flex gap-3 px-5 py-4 sm:px-7">
+          <li key={item.title} data-status={item.status} className="entitlement-card flex gap-3">
             {iconFor(item.status)}
             <div className="min-w-0">
-              <p className="font-semibold text-[var(--text)]">
-                {item.title}{" "}
-                <span className="ml-1 rounded-md bg-[var(--surface-2)] px-1.5 py-0.5 align-middle text-[11px] font-bold whitespace-nowrap text-[var(--dim)]">
-                  {item.clause}
-                </span>
+              <p className="font-semibold text-[var(--text)]">{item.title}</p>
+              <p className="mt-2 flex flex-wrap items-center gap-2">
+                <StatusBadge
+                  label={item.status === "entitled" ? "Entitled" : item.status === "not_entitled" ? "Not entitled" : item.status === "ask" ? "Ask the airline" : "Uncertain — needs proof"}
+                  tone={item.status === "entitled" ? "good" : item.status === "not_entitled" ? "bad" : "warn"}
+                />
+                <span className="clause-badge">DGCA clause: {item.clause}</span>
               </p>
-              <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{item.detail}</p>
+              <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{item.detail}</p>
             </div>
           </li>
         ))}
@@ -1120,7 +1141,7 @@ function Home({
   return (
     <main>
       {/* Hero */}
-      <section className="relative overflow-hidden bg-[#0b1220]">
+      <section className="relative overflow-hidden bg-[#050d1d] text-white">
         <img
           src={heroImg}
           alt="Illustration of an airport runway in thick winter fog, amber runway lights fading into mist beside a parked airplane"
@@ -1130,11 +1151,11 @@ function Home({
         <div className="fog-drift pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-white/25 to-transparent blur-md" aria-hidden />
         <div className="relative mx-auto max-w-6xl px-4 pt-12 pb-10 sm:px-6 sm:pt-20 sm:pb-16">
           <div className="rise max-w-3xl">
-            <p className="eyebrow eyebrow-light rounded-full border border-amber-300/30 bg-[#060d1a]/55 px-3.5 py-2 backdrop-blur">
+            <p className="eyebrow eyebrow-light rounded-full border border-cyan-300/40 bg-[#050d1d]/60 px-3.5 py-2 backdrop-blur">
               <CloudFog className="h-4 w-4" aria-hidden /> India · Winter fog season
             </p>
             <h1 className="font-display mt-5 text-4xl leading-[1.05] font-semibold text-white sm:text-5xl">
-              Your journey doesn't stop at a delay.
+              Your flight changed. Your rights didn't.
               <br />
               <span className="text-amber-300">Track options. Know your rights. Tell family.</span>
             </h1>
@@ -1196,15 +1217,15 @@ function Home({
           </div>
 
           <ul className="trust-strip mt-8 max-w-3xl" aria-label="Why you can trust FogRescue">
-            <li><Scale className="h-4 w-4 text-amber-300" aria-hidden /> DGCA rules cited clause by clause</li>
+            <li><Scale className="h-4 w-4 text-cyan-300" aria-hidden /> DGCA rules cited clause by clause</li>
             <li><ShieldCheck className="h-4 w-4 text-amber-300" aria-hidden /> No fake data — no invented seats, prices or status</li>
-            <li><ReceiptText className="h-4 w-4 text-amber-300" aria-hidden /> Privacy: PNR stored encrypted, never in family messages</li>
+            <li><ReceiptText className="h-4 w-4 text-cyan-300" aria-hidden /> Privacy: PNR stored encrypted, never in family messages</li>
             <li><BookOpenText className="h-4 w-4 text-amber-300" aria-hidden /> Hindi verdict + claim letter included</li>
           </ul>
           <div className="mt-8 grid max-w-3xl gap-3 sm:grid-cols-3">
             <button type="button" onClick={onDelayed} className="tower-tool text-left"><Plane className="h-6 w-6 text-amber-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">My flight is delayed</span><span className="mt-1 block text-sm text-slate-300">Rebooking options + family ETA + rights</span></button>
-            <button type="button" onClick={onWeather} className="tower-tool text-left"><CloudFog className="h-6 w-6 text-sky-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">Winter fog alerts</span><span className="mt-1 block text-sm text-slate-300">Airport visibility map across India</span></button>
-            <button type="button" onClick={onCheck} className="tower-tool text-left"><Scale className="h-6 w-6 text-emerald-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">Check my rights</span><span className="mt-1 block text-sm text-slate-300">DGCA verdict with clauses cited</span></button>
+            <button type="button" onClick={onWeather} className="tower-tool text-left"><CloudFog className="h-6 w-6 text-cyan-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">Winter fog alerts</span><span className="mt-1 block text-sm text-slate-300">Airport visibility map across India</span></button>
+            <button type="button" onClick={onCheck} className="tower-tool text-left"><Scale className="h-6 w-6 text-cyan-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">Check my rights</span><span className="mt-1 block text-sm text-slate-300">DGCA verdict with clauses cited</span></button>
           </div>
         </div>
         <div className="runway-strip relative" aria-hidden />
@@ -1737,6 +1758,19 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
   });
   const cases = q.data?.cases ?? [];
   const reminders = remindersQ.data?.reminders ?? [];
+  // UI v3: client-side search + status filter over the real cases only.
+  const [caseSearch, setCaseSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const statusesPresent = Object.keys(STATUS_LABELS).filter((st) => cases.some((c) => c.status === st));
+  const caseQuery = caseSearch.trim().toLowerCase();
+  const filteredCases = cases.filter((c) => {
+    if (statusFilter !== "all" && c.status !== statusFilter) return false;
+    if (!caseQuery) return true;
+    const haystack = [c.title, c.airline, c.flightNumber, c.origin, c.destination, c.flightDate, c.headline, c.pnrMasked, c.disruptionType.replace("_", " "), STATUS_LABELS[c.status] ?? c.status]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(caseQuery);
+  });
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -1913,14 +1947,40 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
             Check my rights <ArrowRight className="h-5 w-5" aria-hidden />
           </button>
         </div>
-      ) : (
+      ) : cases.length > 0 ? (
+        <>
+          <section aria-label="Search and filter your cases" className="panel mt-8 p-5">
+            <label className="grid gap-1.5 text-sm font-bold">Search cases
+              <input aria-label="Search cases" type="search" className={`${inputCls} case-search-input`} value={caseSearch} onChange={(e) => setCaseSearch(e.target.value)} placeholder="Example: IndiGo, 6E2134, Delhi or refund" />
+            </label>
+            <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filter cases by status">
+              <button type="button" aria-pressed={statusFilter === "all"} onClick={() => setStatusFilter("all")} className="filter-chip">All cases ({cases.length})</button>
+              {statusesPresent.map((st) => (
+                <button key={st} type="button" aria-pressed={statusFilter === st} onClick={() => setStatusFilter(st)} className="filter-chip">
+                  {STATUS_LABELS[st] ?? st} ({cases.filter((c) => c.status === st).length})
+                </button>
+              ))}
+            </div>
+            <p className="mt-3 text-sm text-[var(--dim)]" aria-live="polite">
+              Showing {filteredCases.length} of {cases.length} case{cases.length === 1 ? "" : "s"}
+              {statusFilter !== "all" ? ` with status ${STATUS_LABELS[statusFilter] ?? statusFilter}` : ""}
+              {caseSearch.trim() ? ` matching “${caseSearch.trim()}”` : ""}.
+            </p>
+          </section>
+          {filteredCases.length === 0 ? (
+            <div className="empty-state mt-6">
+              <FolderOpen className="mx-auto h-10 w-10 text-[var(--dim)]" aria-hidden />
+              <p className="font-display mt-3 text-2xl font-semibold">No cases match your search</p>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[var(--dim)]">No saved case matches that search and status filter. Try a different flight, airline or status — nothing is hidden or guessed.</p>
+              <button type="button" onClick={() => { setCaseSearch(""); setStatusFilter("all"); }} className={cx(btnGhost, "mt-5")}>Clear search and filters</button>
+            </div>
+          ) : (
         <ul className="mt-8 grid gap-4 sm:grid-cols-2">
-          {cases.map((c: CaseSummary) => (
+          {filteredCases.map((c: CaseSummary) => (
             <li key={c.id}>
               <button
                 type="button"
                 onClick={() => onOpen(c.id)}
-                aria-label={`Open case ${c.title}`}
                 className="w-full rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 text-left transition hover:border-[var(--accent)]"
               >
                 <div className="flex items-start justify-between gap-3">
@@ -1939,6 +1999,7 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
                 </p>
                 {c.headline ? <p className="font-display mt-3 text-lg leading-snug font-medium">{c.headline}</p> : null}
                 <p className="mt-2 text-xs font-bold tracking-wide text-[var(--dim)] uppercase">{progressText(c.status)}</p>
+                <p className="mt-2"><FreshnessBadge label={`Updated ${new Date(c.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE })}`} tone="neutral" /></p>
                 {c.purgeAt ? (
                   <p className="mt-2 text-xs font-semibold text-[var(--dim)]">
                     Auto-deletes {new Date(c.purgeAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE })} (retention period for finished cases)
@@ -1951,7 +2012,9 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
             </li>
           ))}
         </ul>
-      )}
+          )}
+        </>
+      ) : null}
     </main>
   );
 }

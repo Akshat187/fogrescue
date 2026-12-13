@@ -284,3 +284,68 @@ footer a,footer button{min-height:44px;display:inline-flex;align-items:center}
   .tower-card{border-radius:22px}
   .panel{border-radius:22px}
 }
+
+/* ===== UI v3 (13 Dec 2026): midnight navy + cyan + amber =====
+   Amber stays the primary action colour; cyan is the secondary accent
+   (eyebrows, clause/source labels, hairlines, weather detail). The forced
+   light dashboard tokens above are untouched (contrast fix preserved);
+   dark navy surfaces below carry explicit white text. */
+:root{
+  --midnight:#050d1d;
+  --navy:#0a1f3d;
+  --navy-2:#0d2a52;
+  --cyan:#22d3ee;
+  --cyan-soft:#a5f3fc;
+  --cyan-ink:#0e5a73;
+  --cyan-bg:#e0f7fc;
+  --amber:#f2a81d;
+}
+/* Midnight surfaces: explicit white text, cyan secondary glow. */
+.tower-header{background:linear-gradient(90deg,var(--midnight),var(--navy) 55%,var(--navy-2));color:#ffffff;border-bottom:1px solid rgb(34 211 238/.45)!important}
+.tower-bg{background:radial-gradient(1000px 480px at 85% -10%,rgb(242 168 29/.16),transparent 60%),radial-gradient(900px 520px at -10% 10%,rgb(34 211 238/.2),transparent 55%),linear-gradient(180deg,var(--midnight),var(--navy) 45%,#0b1220);color:#ffffff}
+.tower-card{background:linear-gradient(160deg,rgb(13 42 82/.94),rgb(5 13 29/.96));border-color:rgb(34 211 238/.35);color:#ffffff}
+.tower-card::before{background:linear-gradient(90deg,transparent,rgb(34 211 238/.7),var(--tower-line),transparent)}
+.bottom-nav{background:linear-gradient(180deg,rgb(10 31 61/.97),rgb(5 13 29/.98));border-color:rgb(34 211 238/.45);color:#ffffff}
+.eyebrow::before{background:linear-gradient(90deg,var(--cyan),var(--accent-strong),transparent)}
+.eyebrow-light{color:var(--cyan-soft)}
+.eyebrow-dark{color:var(--cyan-ink)}
+.stat-card::before{background:linear-gradient(90deg,var(--accent-strong),var(--cyan))}
+.map-frame{background:radial-gradient(420px 260px at 50% 0%,rgb(34 211 238/.18),transparent 65%),linear-gradient(180deg,#eef7fb,#e2eef6)}
+.weather-row[aria-pressed="true"]{box-shadow:inset 4px 0 0 var(--cyan),var(--shadow-card)}
+/* Reusable badges: text label always present, never colour alone. */
+.status-badge{display:inline-flex;align-items:center;gap:.45rem;border-radius:999px;border:1px solid transparent;padding:.34rem .78rem;font-size:.78rem;font-weight:800;letter-spacing:.01em;white-space:nowrap}
+.status-badge::before{content:"";width:.5rem;height:.5rem;border-radius:999px;background:currentColor;flex-shrink:0}
+.status-badge-good{background:var(--good-bg);color:var(--good);border-color:rgb(20 108 67/.3)}
+.status-badge-warn{background:var(--warn-bg);color:var(--warn);border-color:rgb(125 86 6/.35)}
+.status-badge-bad{background:var(--bad-bg);color:var(--bad);border-color:rgb(169 50 38/.32)}
+.status-badge-info{background:var(--cyan-bg);color:var(--cyan-ink);border-color:rgb(14 90 115/.3)}
+.status-badge-neutral{background:var(--surface-2);color:var(--dim);border-color:var(--border)}
+.freshness-badge{display:inline-flex;align-items:center;gap:.4rem;border-radius:999px;border:1px solid rgb(14 90 115/.3);background:var(--cyan-bg);color:var(--cyan-ink);padding:.3rem .72rem;font-size:.74rem;font-weight:800;white-space:normal}
+.freshness-badge::before{content:"";width:.45rem;height:.45rem;border-radius:999px;background:currentColor;flex-shrink:0}
+.freshness-badge-good{background:var(--good-bg);color:var(--good);border-color:rgb(20 108 67/.3)}
+.freshness-badge-warn{background:var(--warn-bg);color:var(--warn);border-color:rgb(125 86 6/.35)}
+.freshness-badge-neutral{background:var(--surface-2);color:var(--dim);border-color:var(--border)}
+/* Entitlement cards (verdict): one clear card per DGCA item. */
+.entitlement-card{border:1px solid var(--border);border-left:5px solid var(--cyan);border-radius:22px;background:linear-gradient(180deg,#ffffff,#f7fafc);box-shadow:var(--shadow-card);padding:1.05rem 1.15rem}
+.entitlement-card[data-status="entitled"]{border-left-color:var(--good)}
+.entitlement-card[data-status="not_entitled"]{border-left-color:var(--bad)}
+.entitlement-card[data-status="uncertain"],.entitlement-card[data-status="ask"]{border-left-color:var(--amber)}
+.clause-badge{display:inline-flex;align-items:center;border-radius:8px;background:var(--cyan-bg);color:var(--cyan-ink);border:1px solid rgb(14 90 115/.25);padding:.22rem .55rem;font-size:.72rem;font-weight:800;white-space:nowrap}
+/* Cases search + status filter chips (client-side, real cases only). */
+.filter-chip{display:inline-flex;align-items:center;gap:.4rem;min-height:48px;border-radius:999px;border:1px solid var(--border);background:#ffffff;color:var(--text);padding:.55rem 1rem;font-size:.875rem;font-weight:800}
+.filter-chip:hover{border-color:var(--cyan-ink)}
+.filter-chip[aria-pressed="true"]{background:var(--navy);border-color:var(--cyan);color:#ffffff;box-shadow:0 10px 24px -12px rgb(5 13 29/.8)}
+.case-search-input{min-height:48px}
+/* 48px touch targets globally (buttons/nav/chips/inputs), safe-area kept. */
+@layer base{
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:3rem}
+}
+.tap{min-height:48px}
+footer a,footer button{min-height:48px}
+.tower-header nav button{min-height:48px}
+.bottom-nav button{min-height:52px}
+.bottom-nav-safe{bottom:calc(.75rem + env(safe-area-inset-bottom));padding-bottom:calc(.375rem + env(safe-area-inset-bottom))}
+@media(max-width:639px){
+  main{padding-bottom:calc(6rem + env(safe-area-inset-bottom))}
+  .filter-chip{min-height:48px}
+}

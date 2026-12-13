@@ -7,7 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 test("home renders hero, paste box and honest fog rule", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Your journey doesn't stop at a delay/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Your flight changed\. Your rights didn't\./ })).toBeVisible();
   await expect(page.getByLabel(/Paste your cancellation \/ delay SMS or email/)).toBeVisible();
   await expect(page.getByRole("button", { name: /Check my rights/ }).first()).toBeVisible();
 });
@@ -159,6 +159,7 @@ test("weather: indicator label, legend, filter, keyboard map dot, manual refresh
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: /Delhi \(DEL/ })).toBeVisible();
   await expect(page.getByLabel("Selected airport detail")).toContainText(/Visibility/);
+  await expect(page.locator(".freshness-badge").first()).toContainText(/Freshness:/);
   // Manual refresh sends forceRefresh.
   const before = batchCalls;
   await page.getByRole("button", { name: "Refresh now" }).click();
@@ -171,7 +172,7 @@ test("weather: indicator label, legend, filter, keyboard map dot, manual refresh
   expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
 });
 
-test("tower premium v2: chips, route visual, bottom nav, 44px targets, axe on weather/family", async ({ page }) => {
+test("tower premium v2 + ui v3: chips, route visual, bottom nav, 48px targets, axe on weather/family", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".runway-strip")).toHaveCount(1);
   await expect(page.locator(".steps-connector")).toHaveCount(1);
@@ -179,13 +180,13 @@ test("tower premium v2: chips, route visual, bottom nav, 44px targets, axe on we
   await expect(page.locator(".route-visual")).toHaveCount(1);
   await expect(page.locator(".status-chip").first()).toBeVisible();
   await expect(page.locator(".empty-state-dark")).toContainText(/No saved family watches/);
-  // Every visible button/link-style control is at least 44px tall (WCAG target size).
+  // Every visible button/link-style control is at least 48px tall (UI v3 touch targets).
   const small = await page.evaluate(() =>
     [...document.querySelectorAll("button, a.tap")]
       .filter((el) => (el as HTMLElement).offsetParent !== null)
       .map((el) => ({ label: (el.textContent ?? "").trim().slice(0, 40), h: el.getBoundingClientRect().height }))
-      .filter((x) => x.h > 0 && x.h < 44));
-  expect(small, `controls under 44px: ${JSON.stringify(small)}`).toEqual([]);
+      .filter((x) => x.h > 0 && x.h < 48));
+  expect(small, `controls under 48px: ${JSON.stringify(small)}`).toEqual([]);
   await page.goto("/family");
   await expect(page.locator("main")).toContainText(/missing its private key/);
   for (const path of ["/weather", "/family"]) {
@@ -197,4 +198,62 @@ test("tower premium v2: chips, route visual, bottom nav, 44px targets, axe on we
     const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
     expect(serious.map((v) => `${path}: ${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
   }
+});
+
+test("ui v3: verdict entitlement cards with status badge + DGCA clause", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Try a DEMO sample message/ }).click();
+  await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
+  await expect(page).toHaveURL(/\/check/);
+  await expect(page.locator("main")).toContainText(/IndiGo|6E/i, { timeout: 15_000 });
+  await page.getByRole("button", { name: /Show my rights/ }).click();
+  const cards = page.locator(".entitlement-card");
+  await expect(cards.first()).toBeVisible({ timeout: 15_000 });
+  expect(await cards.count()).toBeGreaterThan(0);
+  await expect(cards.first().locator(".status-badge")).toContainText(/Entitled|Not entitled|Uncertain|Ask the airline/);
+  await expect(cards.first()).toContainText(/DGCA clause: CAR Part IV/);
+  await expect(page.locator(".freshness-badge").first()).toContainText(/Source: DGCA CAR · Rules verified/);
+});
+
+test("ui v3: cases search + status filter chips filter real-shaped cases", async ({ page }) => {
+  // Test-only stubbed listCases (never shipped): verifies client filtering.
+  const mk = (id: number, title: string, airline: string, flightNumber: string, status: string) => ({
+    id, title, airline, flightNumber, origin: "DEL", destination: "HYD",
+    flightDate: "2026-12-18", disruptionType: "cancelled", reasonCategory: "fog_weather",
+    status, pnrMasked: "X7••PQ", headline: `${airline} ${flightNumber} cancelled — refund or alternate flight`,
+    sentAt: null, updatedAt: new Date().toISOString(), createdAt: new Date().toISOString(), purgeAt: null,
+  });
+  await page.route("**/actions", async (route) => {
+    const body = JSON.parse(route.request().postData() ?? "{}");
+    if (body.action === "listCases") {
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ result: { cases: [
+        mk(1, "IndiGo 6E2134 Delhi to Hyderabad", "IndiGo", "6E2134", "claim_ready"),
+        mk(2, "Air India AI864 Delhi to Mumbai", "Air India", "AI864", "resolved"),
+      ] } }) });
+    }
+    return route.continue();
+  });
+  await page.goto("/cases");
+  await expect(page.getByLabel("Search cases")).toBeVisible();
+  await expect(page.getByRole("button", { name: /All cases \(2\)/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Claim ready \(1\)/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Resolved \(1\)/ })).toBeVisible();
+  await expect(page.locator("main")).toContainText("Showing 2 of 2 cases");
+  await expect(page.locator(".status-badge").first()).toBeVisible();
+  await expect(page.locator(".freshness-badge").first()).toContainText(/Updated/);
+  // Search narrows to one real case.
+  await page.getByLabel("Search cases").fill("AI864");
+  await expect(page.locator("main")).toContainText("Showing 1 of 2 cases");
+  await expect(page.locator("main")).toContainText("Air India AI864");
+  await expect(page.locator("main")).not.toContainText("IndiGo 6E2134 Delhi");
+  // Status chip + search together can yield the honest empty state.
+  await page.getByRole("button", { name: /Claim ready \(1\)/ }).click();
+  await expect(page.locator("main")).toContainText("No cases match your search");
+  await page.getByRole("button", { name: "Clear search and filters" }).click();
+  await expect(page.locator("main")).toContainText("Showing 2 of 2 cases");
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
 });
