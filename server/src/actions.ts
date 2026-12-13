@@ -8,10 +8,10 @@ import { caseReminders, istDateKey, purgeDateFor, retentionDays } from "./deadli
 import { maskPii, scrubPnr } from "./pii.js";
 import { AIRLINE_CONTACTS, contactsForAirline, contactsNextVerifyDue, contactsStale, mailtoLink } from "./nodal.js";
 import { buildIcs, caseCalendarEvents } from "./calendar.js";
-import { AIRPORTS, flightProviderConfig, getAirportWeather, getAllAirportWeather, getFlightStatus } from "./intelligence.js";
+import { AIRPORTS, flightProviderConfig, getAirportWeather, getAllAirportWeather, getFlightStatus, getFlightStatusCached } from "./intelligence.js";
 import { backupScheduleConfig } from "./scheduler.js";
 import { mailerConfigFromEnv } from "./mailer.js";
-import { familyEtaMessage, rebookingOptions, scrubShareText, whatsappShareUrl, whatToDoNow, type WatchStatus } from "./disruption.js";
+import { familyEtaMessage, familyGuidance, rebookingOptions, scrubShareText, validateDelhiRoute, whatsappShareUrl, type WatchStatus } from "./disruption.js";
 import { categoryLabel, documentEvidenceScore, MAX_DOCUMENTS_PER_CASE, validateDocument } from "./documents.js";
 import { communityAnalytics as buildCommunityAnalytics, copilotSteps, notificationAllowed, rowToPreferences, type Preferences } from "./master.js";
 import { requireTurnstile, turnstileSiteKey, turnstileStatus } from "./turnstile.js";
@@ -1493,7 +1493,7 @@ export const Actions = {
     description: "Save a flight for family watching (signed-in). No PNR field exists. Returns a one-time family share token for a /family#t= link (fragment, never sent to server in URL); only its hash is stored, expiring in 7 days, revocable. Silent unless a disruption is reported.",
     request: z.object({
       airline: z.string().trim().max(80), flightNumber: z.string().trim().max(20),
-      origin: z.string().trim().max(4).default("DEL"), destination: z.string().trim().max(4).default(""),
+      origin: z.string().trim().max(4).default(""), destination: z.string().trim().max(4).default(""),
       flightDate: z.string().trim().max(10), departureTime: z.string().trim().max(10).default(""),
       status: z.enum(["unknown","on_time","delayed","cancelled","denied_boarding"]).default("unknown"),
       delayHours: z.number().min(0).max(96).nullable().default(null),
@@ -1503,12 +1503,13 @@ export const Actions = {
     async handler(ctx, args) {
       const oid = ownerId(ctx); if (!oid) throw new Error("Log in to save a flight for your family.");
       if (!args.airline || !args.flightNumber || !/^\d{4}-\d{2}-\d{2}$/.test(args.flightDate)) throw new Error("Enter airline, flight number and date.");
+      const route = validateDelhiRoute(args.origin, args.destination);
       const db = ctx.db<typeof schema>(); const now = Date.now();
       const token = newAccessToken(); const expires = now + 7*86400000;
       const clean = (v:string)=>scrubShareText(v).slice(0,80);
       const [row] = await db.insert(schema.familyWatches).values({
         ownerId: oid, airline: clean(args.airline), flightNumber: clean(args.flightNumber).toUpperCase(),
-        origin: (args.origin||"DEL").toUpperCase(), destination: args.destination.toUpperCase(),
+        origin: route.origin, destination: route.destination,
         flightDate: args.flightDate, departureTime: args.departureTime, status: args.status,
         statusSource: "passenger_reported", delayHours: args.delayHours, etaText: clean(args.etaText),
         reasonCategory: args.reasonCategory, shareTokenHash: await hashToken(token),
@@ -1518,7 +1519,7 @@ export const Actions = {
       // Silent unless disruption: notify owner in-app only on disruption at save.
       if (args.status==="delayed"||args.status==="cancelled"||args.status==="denied_boarding") {
         await db.insert(schema.notifications).values({ ownerId: oid, caseId: null, kind: "family_watch_disruption",
-          title: "Flight disruption reported", message: `${clean(args.flightNumber)} ${args.origin}→${args.destination}: ${args.status.replace("_"," ")}. Family link is live.`,
+          title: "Flight disruption reported", message: `${clean(args.flightNumber)} ${route.origin}→${route.destination}: ${args.status.replace("_"," ")} (traveller-reported, not provider-confirmed). Family link is live.`,
           dedupeKey: `watch:${row!.id}:${args.status}`, createdAt: now }).onConflictDoNothing();
       }
       ctx.invalidateQueries();
@@ -1556,11 +1557,11 @@ export const Actions = {
       const now = Date.now(); let notified = false;
       if (args.remove) { await db.delete(schema.familyWatches).where(eq(schema.familyWatches.id,args.id)); ctx.invalidateQueries(); return { ok:true, notified:false }; }
       const next = args.status ?? row.status;
+      const route = validateDelhiRoute(args.origin ?? row.origin, args.destination ?? row.destination);
       await db.update(schema.familyWatches).set({
         airline: args.airline===undefined?row.airline:scrubShareText(args.airline).slice(0,80),
         flightNumber: args.flightNumber===undefined?row.flightNumber:scrubShareText(args.flightNumber).toUpperCase().slice(0,20),
-        origin: args.origin===undefined?row.origin:args.origin.toUpperCase(),
-        destination: args.destination===undefined?row.destination:args.destination.toUpperCase(),
+        origin: route.origin, destination: route.destination,
         flightDate: args.flightDate===undefined?row.flightDate:args.flightDate,
         departureTime: args.departureTime===undefined?row.departureTime:args.departureTime,
         status: next, delayHours: args.delayHours===undefined?row.delayHours:args.delayHours,
@@ -1570,7 +1571,7 @@ export const Actions = {
       const disruption = next==="delayed"||next==="cancelled"||next==="denied_boarding";
       if (disruption && next!==row.status && !args.revoke) {
         await db.insert(schema.notifications).values({ ownerId: oid, caseId: null, kind: "family_watch_disruption",
-          title: "Flight disruption reported", message: `${row.flightNumber} ${row.origin}→${row.destination}: now ${next.replace("_"," ")}. Family sees the same update on the link.`,
+          title: "Flight disruption reported", message: `${row.flightNumber} ${route.origin}→${route.destination}: now ${next.replace("_"," ")} (traveller-reported, not provider-confirmed). Family sees the same update on the link.`,
           dedupeKey: `watch:${row.id}:${next}:${now}`, createdAt: now }).onConflictDoNothing();
         notified = true;
       }
@@ -1579,37 +1580,80 @@ export const Actions = {
   }),
 
   getFamilyWatch: defineAction({
-    description: "Family view via share token (in body, from URL fragment). Returns flight/status/what-to-do/weather only — no PNR, name, contact or owner. Expired/revoked/wrong token = not found.",
+    description: "Family view via share token (in body, from URL fragment). Provider-confirmed status shown separately from traveller-reported; not confirmed when no provider/no match. DGCA guidance via deterministic engine with missing facts. No PNR, name, contact or owner. Expired/revoked/wrong token = not found.",
     request: z.object({ shareToken: z.string().trim().min(20).max(200) }),
     response: z.object({ found: z.boolean(),
       watch: z.object({ airline:z.string(), flightNumber:z.string(), origin:z.string(), destination:z.string(), flightDate:z.string(), departureTime:z.string(),
-        status:z.string(), statusLabel:z.string(), statusSource:z.string(), delayHours:z.number().nullable(), etaText:z.string(), updatedAt:z.string(), expiresAt:z.string() }).nullable(),
-      whatToDo: z.object({ headline:z.string(), stranded:z.string(), silent:z.boolean(), steps:z.array(z.object({kind:z.string(),title:z.string(),detail:z.string(),state:z.string()})) }).nullable(),
+        status:z.string(), reportedStatus:z.string(), effectiveStatus:z.string(), statusLabel:z.string(), statusSource:z.string(), delayHours:z.number().nullable(), etaText:z.string(), updatedAt:z.string(), expiresAt:z.string() }).nullable(),
+      provider: z.object({ configured:z.boolean(), confirmed:z.boolean(), provider:z.string().nullable(), status:z.string(), statusLabel:z.string(),
+        delayMinutes:z.number().nullable(), estimatedDeparture:z.string().nullable(), estimatedArrival:z.string().nullable(),
+        fetchedAt:z.string(), freshness:z.string(), message:z.string() }).nullable(),
+      whatToDo: z.object({ headline:z.string(), stranded:z.string(), silent:z.boolean(), steps:z.array(z.object({kind:z.string(),title:z.string(),detail:z.string(),state:z.string()})),
+        dgca:z.object({ headline:z.string(), certainty:z.string(), missingFacts:z.array(z.string()), disclaimer:z.string(),
+          items:z.array(z.object({title:z.string(),detail:z.string(),clause:z.string(),status:z.string()})) }) }).nullable(),
       weather: z.object({ airport:z.string(), city:z.string(), fogRiskLabel:z.string(), visibilityM:z.number().nullable(), condition:z.string(), source:z.string(), freshness:z.string() }).nullable(),
       liveStatusNote: z.string() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const [row] = await db.select().from(schema.familyWatches).where(eq(schema.familyWatches.shareTokenHash, await hashToken(args.shareToken))).limit(1);
       if (!row || row.revokedAt!=null || row.shareExpiresAt < Date.now())
-        return { found:false, watch:null, whatToDo:null, weather:null, liveStatusNote:"This family link has expired or was revoked. Ask the traveller for a new link." };
+        return { found:false, watch:null, provider:null, whatToDo:null, weather:null, liveStatusNote:"This family link has expired or was revoked. Ask the traveller for a new link." };
+      // Provider check (cached/deduped): confirmed only on a matching flight.
+      const flight = await getFlightStatusCached(row.flightNumber, row.flightDate, { provider: ctx.flightProvider });
+      const routeMatches = (!flight.origin || flight.origin.toUpperCase()===row.origin) && (!flight.destination || flight.destination.toUpperCase()===row.destination);
+      const providerStatus = flight.cancelled ? "cancelled" : flight.status==="delayed" ? "delayed"
+        : flight.status==="scheduled" || flight.status==="departed" ? "on_time" : "unknown";
+      const confirmed = flight.configured && routeMatches && providerStatus!=="unknown";
+      const providerDelayHours = flight.delayMinutes!=null ? Math.round((flight.delayMinutes/60)*10)/10 : null;
+      // Notify owner once per NEW provider-confirmed disruption transition.
+      // Repeated family polling hits cache + stored provider_status, so no
+      // duplicates; normal/unknown stays silent.
+      if (confirmed && (providerStatus==="delayed"||providerStatus==="cancelled") && row.providerStatus!==providerStatus) {
+        await db.insert(schema.notifications).values({ ownerId: row.ownerId, caseId: null, kind: "family_watch_disruption",
+          title: "Flight disruption confirmed by provider",
+          message: `${row.flightNumber} ${row.origin}→${row.destination}: provider confirms ${providerStatus}. Family sees the same update on the link.`,
+          dedupeKey: `watch:${row.id}:provider:${providerStatus}:${row.flightDate}`, createdAt: Date.now() }).onConflictDoNothing();
+      }
+      if (confirmed && row.providerStatus!==providerStatus) {
+        await db.update(schema.familyWatches).set({ providerStatus, providerFetchedAt: Date.now() }).where(eq(schema.familyWatches.id,row.id));
+      }
+      const effective = (confirmed ? providerStatus : row.status) as WatchStatus;
+      const effectiveDelay = confirmed && providerDelayHours!=null ? providerDelayHours : row.delayHours;
       let weather = null;
-      // Delhi both ways: show DEL fog whether flying FROM or TO Delhi.
-      const weatherCode = row.origin==="DEL"||row.destination==="DEL" ? "DEL" : row.origin;
+      const weatherCode = "DEL"; // route is DEL-validated both directions
       if (AIRPORTS.some(a=>a.iata===weatherCode)) {
         try { const w = await getAirportWeather(weatherCode, ctx.weatherProviders);
           weather = { airport:w.airport.iata, city:w.airport.city, fogRiskLabel:w.fogRiskLabel, visibilityM:w.visibilityM, condition:w.condition, source:w.source, freshness:w.freshness };
         } catch { weather = null; }
       }
-      const label = ({unknown:"Status not confirmed yet",on_time:"On time (as reported)",delayed:"Delayed (as reported)",cancelled:"Cancelled (as reported)",denied_boarding:"Denied boarding (as reported)"} as Record<string,string>)[row.status]!;
+      const labels = {unknown:"Status not confirmed yet",on_time:"On time",delayed:"Delayed",cancelled:"Cancelled",denied_boarding:"Denied boarding"} as Record<string,string>;
+      const label = effective==="unknown" ? labels.unknown! : `${labels[effective]} (${confirmed ? "provider-confirmed" : "as reported"})`;
+      const guidance = familyGuidance({ status: effective, delayHours: effectiveDelay, airline: row.airline, flightNumber: row.flightNumber,
+        origin: row.origin, destination: row.destination, flightDate: row.flightDate, departureTime: row.departureTime,
+        reasonCategory: row.reasonCategory, providerConfirmed: confirmed });
       return { found:true,
         watch:{ airline:row.airline, flightNumber:row.flightNumber, origin:row.origin, destination:row.destination, flightDate:row.flightDate, departureTime:row.departureTime,
-          status:row.status, statusLabel:label, statusSource:row.statusSource, delayHours:row.delayHours, etaText:row.etaText,
+          status:row.status, reportedStatus:row.status, effectiveStatus:effective, statusLabel:label,
+          statusSource: confirmed ? "provider" : row.statusSource, delayHours:effectiveDelay, etaText:row.etaText,
           updatedAt:new Date(row.updatedAt).toISOString(), expiresAt:new Date(row.shareExpiresAt).toISOString() },
-        whatToDo: whatToDoNow({ status: row.status as WatchStatus, delayHours: row.delayHours, origin: row.origin }),
+        provider:{ configured:flight.configured, confirmed, provider:flight.provider,
+          status: confirmed ? providerStatus : "not_confirmed",
+          statusLabel: confirmed ? `${labels[providerStatus]} (provider-confirmed)` : "Not confirmed",
+          delayMinutes: confirmed ? flight.delayMinutes : null,
+          estimatedDeparture: confirmed ? flight.estimatedDeparture : null,
+          estimatedArrival: confirmed ? flight.estimatedArrival : null,
+          fetchedAt:flight.fetchedAt, freshness: flight.stale ? "stale" : flight.servedFromCache ? "cached" : "fresh",
+          message: !flight.configured ? "Live flight tracking is not switched on — status below is traveller-reported only, not independently verified."
+            : !routeMatches ? "Provider returned a different route for that flight number/date, so it is not used. Status not confirmed."
+            : flight.message },
+        whatToDo: guidance,
         weather,
-        liveStatusNote:"Status is what the traveller/airline reported to FogRescue, not a live airline feed, unless a flight provider is configured. Weather is context only and does not prove the cause." };
+        liveStatusNote: confirmed
+          ? `Status confirmed by ${flight.provider ?? "flight provider"} at ${flight.fetchedAt}. Traveller-reported status is shown separately. Weather is context only and does not prove the cause.`
+          : "Status is what the traveller/airline reported to FogRescue — not independently verified. Weather is context only and does not prove the cause." };
     },
   }),
+
 
 
   listNotifications: defineAction({
