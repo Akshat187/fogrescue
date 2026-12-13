@@ -254,9 +254,9 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
 const inputCls =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-strong)]/30";
 const btnPrimary =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--accent-strong)] px-5 py-3 text-base font-bold text-[var(--on-accent)] shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#ffb52e] to-[var(--accent-strong)] px-6 py-3.5 text-base font-extrabold tracking-tight text-[var(--on-accent)] shadow-[0_14px_30px_-10px_rgb(242_168_29/0.75)] transition hover:brightness-105 hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-50";
 const btnGhost =
-  "inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition hover:border-[var(--accent)] disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 shadow-sm text-sm font-semibold text-[var(--text)] transition hover:border-[var(--accent)] disabled:opacity-50";
 
 // Human check (Phase 2, CAPTCHA-ready): when the AI reader is under burst
 // load the server asks for a one-time challenge. The user answers here and
@@ -835,7 +835,7 @@ function Home({
             </p>
           </div>
 
-          <div className="rise mt-8 max-w-3xl rounded-3xl border border-white/25 bg-white/95 p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
+          <div className="rise mt-8 max-w-3xl boarding-pass rounded-[28px] border border-white/25 bg-white/95 p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
             <label htmlFor="sms-input" className="flex items-center gap-2 text-base font-bold text-slate-900">
               <Sparkles className="h-5 w-5 text-amber-600" aria-hidden /> Paste your cancellation / delay SMS or email
             </label>

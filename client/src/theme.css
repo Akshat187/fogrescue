@@ -104,3 +104,36 @@ body {
     to { opacity: 1; transform: translateY(0); }
   }
 }
+
+/* ===== Premium tarmac / boarding-pass layer (13 Dec 2026) ===== */
+:root{--shadow-card:0 1px 2px rgb(11 18 32/.05),0 12px 32px -12px rgb(11 18 32/.18);--shadow-lift:0 2px 4px rgb(11 18 32/.06),0 24px 48px -16px rgb(11 18 32/.28);--ring:0 0 0 4px rgb(242 168 29/.25)}
+@media (prefers-color-scheme:dark){:root{--shadow-card:0 1px 2px rgb(0 0 0/.4),0 16px 40px -16px rgb(0 0 0/.7);--shadow-lift:0 24px 56px -16px rgb(0 0 0/.8)}}
+html{scroll-behavior:smooth}
+body{background:radial-gradient(1100px 520px at 85% -10%,rgb(242 168 29/.14),transparent 60%),radial-gradient(900px 500px at -10% 0%,rgb(56 130 246/.12),transparent 55%),var(--bg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+::selection{background:rgb(242 168 29/.45)}
+.font-display{letter-spacing:-.015em}
+/* Cards: depth + hairline highlight */
+[class*="rounded-3xl"][class*="border"]{box-shadow:var(--shadow-card);transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+@media(hover:hover){article[class*="rounded-3xl"]:hover,li[class*="rounded-3xl"]:hover{transform:translateY(-3px);box-shadow:var(--shadow-lift)}}
+/* Buttons: tactile */
+button,a[class*="rounded-xl"],a[class*="rounded-full"]{transition:transform .15s ease,filter .15s ease,box-shadow .2s ease,background-color .2s ease}
+button:active,a:active{transform:scale(.98)}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
+/* Boarding-pass perforation */
+.boarding-pass{position:relative}
+.boarding-pass::before{content:"";position:absolute;left:14px;right:14px;top:0;height:2px;background-image:linear-gradient(90deg,rgb(11 18 32/.28) 55%,transparent 45%);background-size:12px 2px;background-repeat:repeat-x;opacity:.7}
+.boarding-pass::after{content:"✈  FOGRESCUE · BOARDING PASS FOR YOUR RIGHTS";position:absolute;top:-26px;right:6px;font:700 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.18em;color:rgb(255 255 255/.75)}
+/* Mono flight-code feel for pills/labels */
+[class*="tracking-wide"][class*="uppercase"],[class*="tracking-widest"]{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+/* Inputs */
+textarea,input,select{transition:border-color .2s ease,box-shadow .2s ease}
+textarea:focus,input:focus,select:focus{box-shadow:var(--ring)}
+/* Header glass */
+header{box-shadow:0 8px 32px -16px rgb(11 18 32/.35)}
+/* WhatsApp prominence */
+a[aria-label="Share rights report on WhatsApp"]{box-shadow:0 12px 28px -10px rgb(31 170 85/.65);border-radius:16px!important;padding:14px 22px!important}
+@media(max-width:640px){a[aria-label="Share rights report on WhatsApp"]{width:100%}h1{font-size:2.35rem!important;line-height:1.08!important}}
+/* Progress / trace polish */
+ol[aria-label="Claim progress steps"]{row-gap:1.25rem}
+[aria-label^="Skeptic mode"]{border:1px dashed rgb(242 168 29/.55)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
