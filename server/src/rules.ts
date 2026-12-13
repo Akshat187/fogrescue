@@ -73,8 +73,8 @@ export type Verdict = {
 // Versioned rules: bump RULES_VERSION whenever the table below changes, and
 // re-verify against the official CAR text. Shown on every verdict so a user
 // (or an airline officer) can see exactly which rules produced the answer.
-export const RULES_VERSION = "FogRescue rules v1.3 · DGCA CAR Part IV Rev. 4 (25 Jan 2023) · CAR Part II Rev. 3 (2026)";
-export const RULES_VERIFIED_ON = "12 Dec 2026";
+export const RULES_VERSION = "FogRescue rules v1.4 · DGCA CAR Part IV Rev. 4 (25 Jan 2023) · CAR Part II Rev. 3 (2026) · MoCA fog memo 19 Dec 2025";
+export const RULES_VERIFIED_ON = "13 Dec 2026";
 
 // Printed on every result, claim letter, AirSewa pack, and shareable
 // report. FogRescue's credibility rule: the reader must always be able to
@@ -451,6 +451,15 @@ export function decide(f: Facts): Verdict {
     });
   }
 
+  if (f.reasonCategory === "fog_weather" && f.disruptionType !== "denied_boarding") {
+    items.push({
+      title: "Fog-season duty of care (MoCA memo) — ask firmly, uncertainty remains",
+      detail:
+        "The Ministry of Civil Aviation office memorandum dated 19 Dec 2025 directs mandatory passenger facilitation in fog/low visibility: continuous accurate updates, refreshments/meals for domestic delays of 2 hours or more, alternate travel without extra charge where applicable, hotel where delay extends overnight beyond prescribed limits, and full refund or re-routing at passenger choice for short-notice cancellations. This sits alongside CAR para 3.4.4, which softens delay facilities in extraordinary circumstances — so FogRescue shows this as uncertain, not guaranteed. It never creates cash compensation for proven fog.",
+      clause: "MoCA OM 19 Dec 2025; CAR Part IV para 3.4.4",
+      status: "uncertain",
+    });
+  }
   items.push({
     title: "Refund timeline",
     detail: refundTimelineText(f),

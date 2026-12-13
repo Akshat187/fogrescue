@@ -20,3 +20,7 @@ NOT YET PRODUCTION READY (operations + verification gaps; code core strong).
 
 ## Roadmap
 Phase1: contrast live-verify, CI workflow, schema drift fix, reset email provider, backup account+restore drill, Railway Hobby. Phase2: DGCA legal audit 50 scenarios. Phase3: Hindi + screenshot OCR. Phase4: flight/weather provider evaluation (paid, approval). Phase5: notifications, map, admin. Each: branch+PR+CI, no direct main (note: current snapshot-push workflow pushes main — change process needs owner decision).
+
+
+## Phase 2 legal audit (13 Dec 2026)
+Sources: DGCA CAR Sec3 Series M Part IV Rev4 25Jan2023 eff15Feb2023; Part II Rev3 24Feb2026 eff26Mar2026 (card7d/cash immediate/agent14wd); MoCA OM F.1245/629/2024-DG(Pt) 19Dec2025 fog facilitation (meals2h+ domestic, alternate, hotel overnight, refund/reroute choice). Conflict: memo mandatory care vs CAR 3.4.4 extraordinary softening -> shown uncertain. No fog cash if proven (1.5/3.3.4). Rules v1.4 verified 13Dec2026. 52 new scenario tests, total 158/158. Professional legal review still required; not legal advice.
