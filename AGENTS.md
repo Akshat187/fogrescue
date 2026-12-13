@@ -59,3 +59,15 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   CI workflow exists locally (.github/workflows/ci.yml) but GitHub App lacks
   workflows permission (403 on push) — owner must grant or add manually;
   local CI-equivalent (typecheck+test+build) is the evidence until then.
+
+- Winter Disruption Assistant (13 Dec 2026): `/delayed` page
+  (client/src/Delayed.tsx) + `winterDisruption` action +
+  server/src/disruption.ts. Rebooking = official manage-booking links
+  only, seatAvailability always "unknown", priceInr always null (no
+  inventory provider — never claim seats/prices). Family ETA message
+  has NO PNR field, free text scrubbed, user presses send themselves
+  (WhatsApp/share/copy). DGCA verdict via decide(); weather context
+  only. Premium dark-navy tower UI (.tower-*) with explicit white text;
+  light dashboard tokens stay forced (contrast fix). Dashboard shows
+  urgent travel first. CI workflow now on GitHub (owner added
+  5d7a956, run green) — pushes trigger CI.

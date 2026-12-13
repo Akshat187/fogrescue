@@ -104,11 +104,15 @@ deployment environment. See `.env.example` for the full list.
 - There is no re-encryption tool yet: rotating the key orphans PNRs
   encrypted under the old key. Keep the old key configured until those
   cases are deleted/purged, or accept losing the PNR field.
-- Honest limit: the claim-letter draft and pasted evidence text are
-  stored as written and may contain the PNR the user typed. Treat the
-  DB file and its backups as sensitive regardless of PNR encryption.
-- Legacy rows with a plaintext `pnr` (pre-Phase-2) still read through
-  the same helper; they are not migrated automatically.
+- Only `cases.pnr_enc` holds the full PNR (13 Dec 2026 verification):
+  evidence text, the stored claim letter, notes and events are scrubbed
+  of the PNR at rest (`scrubPnr`, any case); the owner's letter is
+  rehydrated on read so it stays sendable, and privacy export scrubs
+  title/reason/events/notifications too. Still treat the DB file and
+  its backups as sensitive (names, contacts, evidence).
+- Legacy rows are upgraded in place on owner open: plaintext access
+  tokens become SHA-256 hashes and legacy plaintext PNR fields in
+  evidence/letter are scrubbed; `pnr_enc` remains the only full-PNR store.
 
 ### Access model — accounts + guest checker
 
@@ -284,3 +288,12 @@ file.
   `drizzle/0008_users_sessions.sql` exactly (including
   `idx_sessions_user`); `tests/phase1-foundation.test.ts` compares the
   Drizzle definitions against a freshly migrated database.
+
+## Winter Disruption Assistant (`/delayed`)
+
+Delayed-flight page: official airline manage-booking links only (seat
+availability always `unknown`, no prices shown — no inventory provider),
+PNR-free family ETA message the passenger sends themselves (WhatsApp /
+share / copy), origin weather as context only, deterministic DGCA verdict.
+No new env vars; live flight status still needs the optional FlightAware
+key and fails closed without it.

@@ -39,6 +39,7 @@ X,
 import { api, setAdminToken, type ApiResponse } from "./api";
 import { ocrScreenshot, validateScreenshotFile } from "./ocr";
 import heroImg from "./assets/fog-runway-hero.svg";
+import { DelayedPage } from "./Delayed";
 
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
   return (
@@ -94,7 +95,7 @@ type Verdict = ApiResponse<typeof api, "checkRights">["verdict"];
 type CaseDetail = ApiResponse<typeof api, "getCase">;
 type Readiness = ApiResponse<typeof api, "checkRights">["readiness"];
 type CaseSummary = ApiResponse<typeof api, "listCases">["cases"][number];
-type View = "home" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "weather" | "login" | "register" | "forgot" | "reset" | "account";
+type View = "home" | "delayed" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "weather" | "login" | "register" | "forgot" | "reset" | "account";
 type AuthUser={id:number;email:string;name:string};
 async function authCall(path:string,body?:unknown){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error??"Request failed.");return j;}
 function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-[#0b1220] shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
@@ -122,6 +123,16 @@ function AccountPage({user,go,onLogout,onDeleted}:{user:AuthUser|null;go:(v:View
     setDeleteOpen(false);onDeleted();
   }catch(e){setPrivacyErr(e instanceof Error?e.message:"Account deletion failed.");}finally{setDeleting(false);}};
   return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6"><h1 className="font-display text-3xl font-semibold sm:text-4xl">Namaste, {user.name||user.email}</h1><p className="mt-1 text-[var(--dim)]">{user.email}</p>
+  <section className="tower-card mt-6 p-5 sm:p-6" aria-label="Urgent travel help">
+    <p className="text-xs font-extrabold tracking-widest uppercase text-amber-300">Urgent travel first</p>
+    <h2 className="mt-1 text-2xl font-extrabold text-white">Flight delayed or cancelled today?</h2>
+    <p className="mt-1 text-slate-300">Rebooking channels, family ETA and DGCA rights in one place — before deadlines and cases below.</p>
+    <div className="mt-4 flex flex-wrap gap-3">
+      <button type="button" onClick={()=>go("delayed")} className="rounded-2xl bg-gradient-to-b from-[#ffb52e] to-[#f2a81d] px-5 py-3 font-extrabold text-[#1a1205]">My flight is delayed →</button>
+      <button type="button" onClick={()=>go("weather")} className="rounded-2xl border border-slate-500 px-5 py-3 font-bold text-white">Fog watch map</button>
+      <button type="button" onClick={()=>go("check")} className="rounded-2xl border border-slate-500 px-5 py-3 font-bold text-white">Check rights</button>
+    </div>
+  </section>
   <div className="mt-6 grid gap-4 sm:grid-cols-3">
     <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Next action</p><p className="mt-2 font-bold">{next?next.title:"No urgent deadline"}</p><p className="mt-1 text-sm text-[var(--dim)]">{next?next.message:"Start a rights check when a flight is disrupted."}</p></section>
     <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">My cases</p><p className="font-display mt-2 text-4xl font-semibold">{cases.isLoading?"…":cases.data?.cases.length??0}</p><button onClick={()=>go("cases")} className="mt-2 font-semibold text-[var(--accent)]">Open cases →</button></section>
@@ -688,7 +699,7 @@ export function App() {
   // Account state: logged-in user, guest, or owner mode (admin token).
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
   const ownerMode = !!account.data?.ownerMode;
-  const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
+  const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["delayed","check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
   const [view, setView] = useState<View>(() => pathView());
   const [navDepth, setNavDepth] = useState(0);
   useEffect(()=>{const onPop=()=>{setView(pathView());setNavDepth(d=>Math.max(0,d-1));};window.addEventListener("popstate",onPop);return ()=>window.removeEventListener("popstate",onPop);},[]);
@@ -741,7 +752,7 @@ export function App() {
         "rounded-full px-2.5 py-2 text-[13px] font-semibold whitespace-nowrap transition sm:px-4 sm:text-sm",
         view === v || (v === "cases" && view === "case")
           ? "bg-[var(--accent-strong)] text-[var(--on-accent)]"
-          : "text-[var(--dim)] hover:text-[var(--text)]",
+          : "text-slate-300 hover:text-white",
       )}
     >
       <span className="sm:hidden">{short ?? label}</span>
@@ -753,13 +764,14 @@ export function App() {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
-      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/90 pt-safe backdrop-blur">
+      <header className="tower-header sticky top-0 z-40 border-b border-slate-700/60 pt-safe backdrop-blur">
         <nav aria-label="FogRescue sections" className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-3 py-2.5 sm:px-6">
-          <span className="mr-1 flex shrink-0 items-center gap-1.5 font-bold text-[var(--text)]">
+          <span className="mr-1 flex shrink-0 items-center gap-1.5 font-bold text-white">
             <CloudFog className="h-5 w-5 text-[var(--accent)]" aria-hidden />
             <span className="hidden sm:inline">FogRescue</span>
           </span>
           {navBtn("home", "Home")}
+          {navBtn("delayed", "My flight is delayed", "Delayed")}
           {navBtn("check", "Check my rights", "Check rights")}
           {navBtn("cases", "My cases", "Cases")}
           {navBtn("weather", "Fog watch", "Fog")}
@@ -798,11 +810,14 @@ export function App() {
             setExtractionNotes([]);
             go("check");
           }}
+          onDelayed={() => go("delayed")}
+          onWeather={() => go("weather")}
           onRights={() => go("rights")}
           onCases={() => go("cases")}
           caseCount={caseCount}
         />
       ) : null}
+      {view === "delayed" ? <DelayedPage onCheck={() => go("check")} onWeather={() => go("weather")} /> : null}
       {view === "check" ? (
         <CheckRights
           facts={facts}
@@ -825,8 +840,8 @@ export function App() {
       {view === "rights" ? <RightsLibrary onCheck={() => go("check")} /> : null}
       {view === "privacy" || view === "terms" || view === "disclaimer" ? <LegalPage section={view} /> : null}
 
-      <nav aria-label="Mobile" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-4 rounded-3xl border border-[var(--border)] bg-white/95 p-1.5 shadow-2xl backdrop-blur sm:hidden">
-        {([["home","Home",House],["check","Check",SearchCheck],["cases","Cases",FolderOpen],[account.data?.user?"account":"login",account.data?.user?"Account":"Log in",UserRound]] as const).map(([v,label,Icon])=>(
+      <nav aria-label="Mobile" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 rounded-3xl border border-[var(--border)] bg-white/95 p-1.5 shadow-2xl backdrop-blur sm:hidden">
+        {([["home","Home",House],["delayed","Delayed",Plane],["check","Check",SearchCheck],["cases","Cases",FolderOpen],[account.data?.user?"account":"login",account.data?.user?"Account":"Log in",UserRound]] as const).map(([v,label,Icon])=>(
           <button key={label} type="button" onClick={()=>go(v as View)} aria-current={view===v?"page":undefined} className={cx("flex flex-col items-center gap-0.5 rounded-2xl px-2 py-2 text-[11px] font-bold",view===v?"bg-[var(--accent-strong)] text-[var(--on-accent)]":"text-[var(--dim)]")}><Icon className="h-5 w-5" aria-hidden/>{label}</button>))}
       </nav>
       <footer className="border-t border-[var(--border)] px-4 py-10 pb-28 sm:pb-10">
@@ -918,12 +933,16 @@ function ReportIssue() {
 
 function Home({
   onExtracted,
+  onDelayed,
+  onWeather,
   onCheck,
   onRights,
   onCases,
   caseCount,
 }: {
   onExtracted: (f: Facts, evidence: string, pnr: string, notes: string[]) => void;
+  onDelayed: () => void;
+  onWeather: () => void;
   onCheck: () => void;
   onRights: () => void;
   onCases: () => void;
@@ -1048,9 +1067,9 @@ function Home({
               <CloudFog className="h-4 w-4" aria-hidden /> India · Winter fog season
             </p>
             <h1 className="font-display mt-5 text-4xl leading-[1.05] font-semibold text-white sm:text-5xl">
-              Flight cancelled in the fog?
+              Your journey doesn't stop at a delay.
               <br />
-              <span className="text-amber-300">Know exactly what the airline owes you.</span>
+              <span className="text-amber-300">Track options. Know your rights. Tell family.</span>
             </h1>
             <p className="mt-4 max-w-2xl text-lg leading-relaxed text-slate-200">
               Paste the airline's message. FogRescue reads it, checks the official DGCA rules clause by clause, drafts your claim,
@@ -1112,6 +1131,11 @@ function Home({
             <li className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-amber-300" aria-hidden /> Honest about fog: no fake compensation promises</li>
             <li className="flex items-center gap-1.5"><ReceiptText className="h-4 w-4 text-amber-300" aria-hidden /> Claim draft + AirSewa pack included</li>
           </ul>
+          <div className="mt-8 grid max-w-3xl gap-3 sm:grid-cols-3">
+            <button type="button" onClick={onDelayed} className="tower-tool text-left"><Plane className="h-6 w-6 text-amber-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">My flight is delayed</span><span className="mt-1 block text-sm text-slate-300">Rebooking options + family ETA + rights</span></button>
+            <button type="button" onClick={onWeather} className="tower-tool text-left"><CloudFog className="h-6 w-6 text-sky-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">Winter fog alerts</span><span className="mt-1 block text-sm text-slate-300">Airport visibility map across India</span></button>
+            <button type="button" onClick={onCheck} className="tower-tool text-left"><Scale className="h-6 w-6 text-emerald-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">Check my rights</span><span className="mt-1 block text-sm text-slate-300">DGCA verdict with clauses cited</span></button>
+          </div>
         </div>
       </section>
 

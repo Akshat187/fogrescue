@@ -145,3 +145,16 @@ ol[aria-label="Claim progress steps"]{row-gap:1.25rem}
 :root{color-scheme:light;--bg:#f4f6fa;--surface:#ffffff;--surface-2:#eef2f8;--text:#0b1220;--dim:#43566e;--border:#cbd8e6;--accent:#9a6508;--accent-strong:#f2a81d;--on-accent:#1a1205;--ink:#0b1220;--good:#146c43;--good-bg:#e2f3e9;--bad:#a93226;--bad-bg:#fae7e4;--warn:#7d5606;--warn-bg:#fbf0d3}
 body{color:var(--text)}
 @media(max-width:640px){main{padding-bottom:5.5rem}}
+
+/* Premium aviation control tower (13 Dec 2026): dark navy surfaces are
+   explicit components with white text; light dashboard tokens above stay
+   forced for readable forms/verdicts (contrast fix preserved). */
+.tower-header{background:linear-gradient(90deg,#060d1a,#0b1a30 55%,#0d2242);box-shadow:0 10px 36px -14px rgb(6 13 26/.8)}
+.tower-bg{background:radial-gradient(1000px 480px at 85% -10%,rgb(242 168 29/.16),transparent 60%),radial-gradient(900px 520px at -10% 10%,rgb(56 130 246/.18),transparent 55%),linear-gradient(180deg,#060d1a,#0a1830 45%,#0b1220)}
+.tower-card{border-radius:28px;border:1px solid rgb(100 140 190/.35);background:linear-gradient(160deg,rgb(18 38 66/.92),rgb(10 24 46/.94));box-shadow:0 24px 56px -20px rgb(0 0 0/.75),inset 0 1px 0 rgb(255 255 255/.08);color:#eef3f8}
+.tower-tool{border-radius:24px;border:1px solid rgb(255 255 255/.18);background:rgb(8 20 40/.72);padding:18px;backdrop-filter:blur(8px);transition:transform .2s ease,border-color .2s ease}
+.tower-tool:hover{transform:translateY(-3px);border-color:rgb(242 168 29/.65)}
+.boarding-pass-dark{position:relative;overflow:hidden}
+.boarding-pass-dark::after{content:"FOGRESCUE · DISRUPTION PASS";position:absolute;top:14px;right:16px;font:700 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.18em;color:rgb(255 255 255/.45)}
+.route-line{display:inline-block;height:2px;flex:1;min-width:36px;background-image:linear-gradient(90deg,rgb(242 168 29/.9) 55%,transparent 45%);background-size:12px 2px;background-repeat:repeat-x}
+@media(max-width:640px){main{padding-bottom:5.5rem}}

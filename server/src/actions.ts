@@ -11,6 +11,7 @@ import { buildIcs, caseCalendarEvents } from "./calendar.js";
 import { AIRPORTS, flightProviderConfig, getAirportWeather, getAllAirportWeather, getFlightStatus } from "./intelligence.js";
 import { backupScheduleConfig } from "./scheduler.js";
 import { mailerConfigFromEnv } from "./mailer.js";
+import { familyEtaMessage, rebookingOptions, whatsappShareUrl } from "./disruption.js";
 
 // ---- Phase 1 hardening -----------------------------------------------------
 // Case ownership: every case carries an unguessable access token, generated
@@ -1411,6 +1412,48 @@ export const Actions = {
     async handler(ctx, args) {
       await logEvent(ctx, "flight_status");
       return getFlightStatus(args.flightNumber, args.date);
+    },
+  }),
+
+  winterDisruption: defineAction({
+    description: "Winter Disruption Assistant: fail-closed flight status, origin weather (context only), deterministic DGCA verdict, official rebooking channels (availability unknown, no invented prices), PNR-free family ETA message user sends themselves. No PNR field.",
+    request: z.object({ ...factsShape, familyName: z.string().trim().max(60).default(""), etaText: z.string().trim().max(80).default("") }),
+    response: z.object({
+      flight: z.object({ configured: z.boolean(), status: z.string(), message: z.string(), estimatedArrival: z.string().nullable(), estimatedDeparture: z.string().nullable(), delayMinutes: z.number().nullable(), fetchedAt: z.string() }),
+      weather: z.object({ airport: z.string(), city: z.string(), fogRisk: z.string(), visibilityM: z.number().nullable(), condition: z.string(), source: z.string(), freshness: z.string(), disclaimer: z.string() }).nullable(),
+      verdict: verdictSchema,
+      rebooking: z.object({ disclaimer: z.string(), options: z.array(z.object({ airline: z.string(), label: z.string(), url: z.string(), kind: z.string(), seatAvailability: z.string(), priceInr: z.null(), note: z.string() })) }),
+      family: z.object({ message: z.string(), etaAvailable: z.boolean(), whatsappUrl: z.string() }),
+    }),
+    async handler(ctx, args) {
+      await logEvent(ctx, "winter_disruption");
+      const facts: Facts = args;
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(args.flightDate) ? args.flightDate : new Date().toISOString().slice(0, 10);
+      const flight = args.flightNumber.trim().length >= 3
+        ? await getFlightStatus(args.flightNumber.trim(), date)
+        : { configured: false, status: "unknown", message: "Enter your flight number to check live status. Nothing is guessed.", estimatedArrival: null, estimatedDeparture: null, delayMinutes: null, fetchedAt: new Date().toISOString() };
+      let weather = null;
+      const originCode = args.origin.trim().toUpperCase().slice(0, 4);
+      if (/^[A-Z]{3,4}$/.test(originCode) && AIRPORTS.some((a) => a.iata === originCode || a.icao === originCode)) {
+        try {
+          const w = ctx.weatherProviders ? await getAirportWeather(originCode, ctx.weatherProviders) : await getAirportWeather(originCode);
+          weather = { airport: w.airport.iata, city: w.airport.city, fogRisk: w.fogRisk, visibilityM: w.visibilityM, condition: w.condition, source: w.source, freshness: w.freshness, disclaimer: w.disclaimer };
+        } catch { weather = null; }
+      }
+      const verdict = decide(facts);
+      const eta = args.etaText.trim() || flight.estimatedArrival || null;
+      const fam = familyEtaMessage({
+        familyName: args.familyName, airline: args.airline, flightNumber: args.flightNumber,
+        origin: args.origin, destination: args.destination, etaText: eta,
+        statusText: flight.configured ? flight.status : (args.disruptionType === "cancelled" ? "Flight cancelled (as told by airline)" : args.disruptionType === "delayed" ? "Flight delayed (as told by airline)" : "Denied boarding (as reported)"),
+        updatedAt: new Date(flight.fetchedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + " IST",
+        trackingUrl: "https://fogrescue-production.up.railway.app/delayed",
+      });
+      return {
+        flight: { configured: flight.configured, status: flight.status, message: flight.message, estimatedArrival: flight.estimatedArrival, estimatedDeparture: flight.estimatedDeparture, delayMinutes: flight.delayMinutes, fetchedAt: flight.fetchedAt },
+        weather, verdict, rebooking: rebookingOptions(args.airline),
+        family: { ...fam, whatsappUrl: whatsappShareUrl(fam.message) },
+      };
     },
   }),
 
