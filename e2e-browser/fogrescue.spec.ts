@@ -14,7 +14,8 @@ test("home renders hero, paste box and honest fog rule", async ({ page }) => {
 
 test("sample message flows to the confirmation/rights screen", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Try a sample message/ }).click();
+  await page.getByRole("button", { name: /Try a DEMO sample message/ }).click();
+  await expect(page.locator("main")).toContainText(/DEMO example — not your flight/);
   await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
   // Extraction (deterministic fallback) lands on the check screen with
   // facts to confirm before any verdict is trusted.
@@ -27,6 +28,13 @@ test("delayed page: honest no-fake-status copy and form", async ({ page }) => {
   await expect(page.getByRole("heading", { name: /My flight is delayed/ })).toBeVisible();
   await expect(page.locator("main")).toContainText(/No fake seats, no fake prices/);
   await expect(page.getByLabel("Flight number")).toBeVisible();
+  // No misleading defaults: airline/flight/date/origin start empty.
+  await expect(page.getByLabel("Airline", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Flight number")).toHaveValue("");
+  await expect(page.getByLabel("Flight date")).toHaveValue("");
+  await expect(page.getByLabel("Origin airport code")).toHaveValue("");
+  await page.getByRole("button", { name: "Show my options" }).click();
+  await expect(page.locator("main")).toContainText(/Enter your own airline, flight number and flight date/);
 });
 
 test("dashboard renders copilot, preferences prompt and unverified community panel", async ({ page }) => {
@@ -131,7 +139,7 @@ test("weather: indicator label, legend, filter, keyboard map dot, manual refresh
   await page.goto("/weather");
   await expect(page.getByRole("heading", { name: /Fog watch/ })).toBeVisible();
   await expect(page.locator("main")).toContainText("not an official IMD, DGCA or airport warning");
-  await expect(page.locator("main")).toContainText("Last successful update");
+  await expect(page.locator("main")).toContainText("Last successful provider fetch");
   await expect(page.locator("main")).toContainText("Auto-refreshes every 10 minutes while this tab is visible");
   await expect(page.getByLabel("FogRescue fog-risk indicator legend")).toContainText("below 550 m");
   await expect(page.locator("main")).toContainText("Showing 3 of 3 airports");
@@ -139,12 +147,18 @@ test("weather: indicator label, legend, filter, keyboard map dot, manual refresh
   await page.getByRole("button", { name: /^Severe \(1\)$/ }).click();
   await expect(page.locator("main")).toContainText("Showing 1 of 3 airports in the severe band");
   await page.getByRole("button", { name: "All airports" }).click();
+  // Airport search narrows the list; clearing restores it.
+  await page.getByLabel("Search airports").fill("Mum");
+  await expect(page.locator("main")).toContainText('Showing 1 of 3 airports matching “Mum”');
+  await page.getByLabel("Search airports").fill("");
+  await expect(page.locator("main")).toContainText("Showing 3 of 3 airports");
   // Keyboard: focus the Delhi map dot and activate with Enter.
   const dot = page.getByRole("button", { name: /Delhi DEL, FogRescue fog-risk indicator: severe/ });
   await dot.focus();
   await expect(dot).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: /Delhi \(DEL/ })).toBeVisible();
+  await expect(page.getByLabel("Selected airport detail")).toContainText(/Visibility/);
   // Manual refresh sends forceRefresh.
   const before = batchCalls;
   await page.getByRole("button", { name: "Refresh now" }).click();

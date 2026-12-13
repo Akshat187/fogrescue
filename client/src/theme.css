@@ -163,3 +163,24 @@ body{color:var(--text)}
 .weather-map-dot { outline: none; }
 .weather-map-dot:focus-visible circle { stroke: #0b1220; stroke-width: 3; }
 .weather-map-dot:hover circle { stroke: #0b1220; }
+
+/* ===== Cockpit UI round (13 Dec 2026): navy/amber identity, mono flight
+   data, 44px touch targets, sticky mobile action, safe-area insets.
+   Light dashboard tokens above stay forced (contrast fix preserved);
+   dark navy surfaces remain explicit components with white text. ===== */
+:root{--cockpit-navy:#0a1830;--cockpit-amber:#f2a81d}
+.flight-data{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+@layer base{
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.75rem}
+}
+.trust-strip{display:flex;flex-wrap:wrap;gap:.5rem}
+.trust-strip li{display:inline-flex;align-items:center;gap:.45rem;border:1px solid rgb(255 255 255/.28);background:rgb(6 13 26/.55);color:#eef3f8;border-radius:999px;padding:.55rem .9rem;font-size:.85rem;font-weight:700;backdrop-filter:blur(6px)}
+.demo-badge{display:inline-flex;align-items:center;gap:.4rem;border:1.5px dashed #b45309;background:#fbf0d3;color:#7d5606;border-radius:999px;padding:.3rem .75rem;font-size:.75rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.visibility-bar{height:12px;border-radius:999px;background:linear-gradient(90deg,#b91c1c 0 23%,#c2410c 23% 32%,#b45309 32% 55%,#15803d 55% 100%);position:relative;overflow:visible}
+.visibility-bar-marker{position:absolute;top:-4px;width:4px;height:20px;border-radius:2px;background:#0b1220;box-shadow:0 0 0 2px #fff;transform:translateX(-50%)}
+.bottom-nav-safe{bottom:calc(.75rem + env(safe-area-inset-bottom));padding-bottom:calc(.375rem + env(safe-area-inset-bottom))}
+@media(max-width:639px){
+  .sticky-action{position:sticky;bottom:calc(5.75rem + env(safe-area-inset-bottom));z-index:30}
+  .sticky-action>button{width:100%;box-shadow:0 16px 36px -10px rgb(242 168 29/.8)}
+  main{padding-bottom:calc(6rem + env(safe-area-inset-bottom))}
+}

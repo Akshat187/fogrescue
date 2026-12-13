@@ -123,3 +123,15 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   stale/throttle/DB-down healthz+readyz 503 minimal). Turnstile docs:
   implemented all-or-none fail-closed (not a swap point); AI caps
   10/device/hr, 30/feature/hr, 200/day, challenge 15, paste 3000.
+
+- Cockpit UI round (13 Dec 2026): navy/amber identity, `.flight-data`
+  monospace for flight numbers/times/visibility/METAR, 44px touch targets,
+  sticky mobile primary action (`.sticky-action`), safe-area bottom nav
+  (`.bottom-nav-safe`). Home: prominent paste hero, trust strip (DGCA cited,
+  no fake data, PNR encrypted, Hindi), clear 3-step how-it-works, sample
+  labelled "DEMO example — not your flight". Delayed: 60:40 layout
+  (options main / rights side, sticky on desktop), NO prefilled
+  airline/flight/date/origin (empty + "Example:" placeholders + guard
+  message). Weather: airport search (`searchWeatherEntries`), selected-
+  airport detail panel, visibility bar (`visibilityBarPct`, sqrt scale,
+  null = no bar drawn). Tests: tests/ui.test.ts + Playwright updates.

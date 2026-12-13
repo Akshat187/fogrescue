@@ -92,3 +92,17 @@ export function indiaOutlinePath(): string {
     return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(" ") + " Z";
 }
+
+/** Airport search: matches city, IATA/ICAO code or airport name (case-insensitive). Empty query returns all. */
+export function searchWeatherEntries<T extends { airport: { iata: string; icao?: string; city: string; name?: string } }>(entries: T[], query: string): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...entries];
+  return entries.filter((e) => [e.airport.city, e.airport.iata, e.airport.icao ?? "", e.airport.name ?? ""].some((s) => s.toLowerCase().includes(q)));
+}
+
+/** Visibility bar fill % on a square-root scale capped at 10 km, so fog
+ * values (100-1,000 m) stay visible next to clear-sky 10 km+. Null = no bar. */
+export function visibilityBarPct(visibilityM: number | null | undefined): number | null {
+  if (visibilityM == null || !Number.isFinite(visibilityM) || visibilityM < 0) return null;
+  return Math.min(100, Math.round(Math.sqrt(Math.min(visibilityM, 10000) / 10000) * 100));
+}
