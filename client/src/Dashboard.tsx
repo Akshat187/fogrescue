@@ -104,10 +104,10 @@ function CellList({ title, cells }: { title: string; cells: Array<{ label: strin
 export function CommunityPanel() {
   const q = useQuery({ queryKey: ["community"], queryFn: () => api.communityAnalytics({}), staleTime: 300_000 });
   return (
-    <section aria-labelledby="community-heading" className="rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6">
+    <section aria-labelledby="community-heading" className="panel p-5 sm:p-6">
       <p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">Community · unverified</p>
       <h2 id="community-heading" className="font-display mt-1 text-2xl font-semibold">What passengers are reporting</h2>
-      {q.isPending ? <p className="mt-2 text-sm text-[var(--dim)]">Loading community figures…</p> : null}
+      {q.isPending ? <div role="status" aria-label="Loading community figures"><p className="mt-2 text-sm text-[var(--dim)]">Loading community figures…</p><div className="skeleton mt-3 h-20" aria-hidden /></div> : null}
       {q.isError ? <p role="alert" className="mt-2 text-sm font-semibold text-[var(--bad)]">Community figures could not be loaded.</p> : null}
       {q.data ? (
         <>
@@ -190,7 +190,7 @@ export function DocumentsPanel({ caseId, accessToken }: { caseId: number; access
   });
 
   return (
-    <section aria-labelledby="documents-heading" className="rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6">
+    <section aria-labelledby="documents-heading" className="panel p-5 sm:p-6">
       <h2 id="documents-heading" className="font-display text-2xl font-semibold">Evidence documents</h2>
       <p className="mt-1 text-sm text-[var(--dim)]">
         Attach your ticket, cancellation SMS screenshot, boarding pass, airline reply, refund proof or bills
@@ -219,7 +219,7 @@ export function DocumentsPanel({ caseId, accessToken }: { caseId: number; access
           </p>
           <p className="mt-1 text-xs text-[var(--dim)]">{q.data.evidence.note}</p>
           {q.data.documents.length === 0 ? (
-            <p className="mt-3 text-sm text-[var(--dim)]">No evidence attached yet.</p>
+            <p className="empty-state mt-3 text-sm font-semibold text-[var(--dim)]">No evidence attached yet. Add your ticket or airline message above.</p>
           ) : (
             <ul className="mt-3 divide-y divide-[var(--border)]">
               {q.data.documents.map((d) => (
@@ -283,9 +283,10 @@ export function DashboardPage({
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <h1 className="font-display text-3xl font-semibold sm:text-4xl">Your dashboard</h1>
+      <p className="eyebrow eyebrow-dark">Passenger control tower</p>
+      <h1 className="font-display mt-2 text-3xl font-semibold sm:text-4xl">Your dashboard</h1>
       <p className="mt-1 text-[var(--dim)]">Urgent deadlines first, then your copilot's next steps. Nothing is ever sent on your behalf.</p>
-      {q.isPending ? <p className="mt-6 text-sm text-[var(--dim)]">Loading your dashboard…</p> : null}
+      {q.isPending ? <div className="mt-6 grid gap-3" role="status" aria-label="Loading your dashboard"><p className="text-sm text-[var(--dim)]">Loading your dashboard…</p><div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-hidden><div className="skeleton h-24" /><div className="skeleton h-24" /><div className="skeleton h-24" /><div className="skeleton h-24" /></div><div className="skeleton h-32" aria-hidden /></div> : null}
       {q.isError ? <p role="alert" className="mt-6 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">Dashboard could not be loaded. Please refresh.</p> : null}
       {q.data ? (
         <>
@@ -296,55 +297,55 @@ export function DashboardPage({
               ["Evidence files", q.data.documentsTotal],
               ["Unread notifications", q.data.unreadNotifications],
             ].map(([label, value]) => (
-              <div key={label} role="listitem" className="rounded-3xl border border-[var(--border)] bg-white p-4">
-                <p className="text-3xl font-extrabold">{value}</p>
+              <div key={label} role="listitem" className="panel stat-card p-4 pt-5">
+                <p className="stat-num text-4xl font-extrabold">{value}</p>
                 <p className="text-sm font-semibold text-[var(--dim)]">{label}</p>
               </div>
             ))}
           </div>
 
           {q.data.urgent.length ? (
-            <section aria-labelledby="urgent-heading" className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6">
+            <section aria-labelledby="urgent-heading" className="panel mt-6 p-5 sm:p-6">
               <h2 id="urgent-heading" className="font-display text-2xl font-semibold">Urgent deadlines</h2>
               <ul className="mt-3 space-y-3">
                 {q.data.urgent.map((u, i) => (
                   <li key={`${u.caseId}-${u.kind}-${i}`} className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-extrabold ${u.overdue ? "bg-[var(--bad-bg)] text-[var(--bad)]" : "bg-[var(--warn-bg)] text-[var(--warn)]"}`}>
+                    <span className={`status-chip ${u.overdue ? "chip-bad" : "chip-warn"}`}>
                       {u.overdue ? "Overdue" : "Due"} {new Date(u.dueAt).toLocaleDateString("en-IN", { timeZone: IST_TIME_ZONE })}
                     </span>
                     <span><strong>{u.title}</strong> — {u.message}</span>
-                    <button type="button" onClick={() => onOpenCase(u.caseId)} className="ml-auto rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-bold">Open case</button>
+                    <button type="button" onClick={() => onOpenCase(u.caseId)} className="tap ml-auto rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-xs font-bold">Open case</button>
                   </li>
                 ))}
               </ul>
             </section>
           ) : null}
 
-          <section aria-labelledby="copilot-heading" className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6">
+          <section aria-labelledby="copilot-heading" className="panel mt-6 p-5 sm:p-6">
             <h2 id="copilot-heading" className="font-display text-2xl font-semibold">Copilot — your next steps</h2>
             <p className="mt-1 text-sm text-[var(--dim)]">Deterministic guidance from your case status and DGCA deadlines. You review and send everything yourself.</p>
             {q.data.copilot.length === 0 ? (
-              <p className="mt-3 text-sm text-[var(--dim)]">
+              <div className="empty-state mt-4 text-sm text-[var(--dim)]">
                 {q.data.totalCases === 0
                   ? <>No saved cases yet. <button type="button" onClick={onCheck} className="font-bold text-[var(--accent)] underline">Check your rights</button> to start one.</>
                   : "Nothing needs action right now. Deadlines are being tracked for you."}
-              </p>
+              </div>
             ) : (
-              <ol className="mt-3 space-y-3">
-                {q.data.copilot.map((step) => (
-                  <li key={step.caseId} className="flex flex-wrap items-start gap-2 text-sm">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-extrabold uppercase ${step.urgency === "now" ? "bg-[var(--bad-bg)] text-[var(--bad)]" : step.urgency === "soon" ? "bg-[var(--warn-bg)] text-[var(--warn)]" : "bg-[var(--surface-2)] text-[var(--dim)]"}`}>
+              <ol className="timeline mt-4">
+                {q.data.copilot.map((step, idx) => (
+                  <li key={step.caseId} className="timeline-item text-sm"><span className="timeline-node" aria-hidden>{idx + 1}</span><div className="flex flex-wrap items-start gap-2 rounded-2xl bg-[var(--surface-2)] p-3.5">
+                    <span className={`status-chip uppercase ${step.urgency === "now" ? "chip-bad" : step.urgency === "soon" ? "chip-warn" : "chip-neutral"}`}>
                       {step.urgency}
                     </span>
                     <span className="min-w-0 flex-1"><strong>{step.action}</strong> · {step.title}<br /><span className="text-[var(--dim)]">{step.why}</span></span>
-                    <button type="button" onClick={() => onOpenCase(step.caseId)} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-bold">Open case</button>
-                  </li>
+                    <button type="button" onClick={() => onOpenCase(step.caseId)} className="tap rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-xs font-bold">Open case</button>
+                  </div></li>
                 ))}
               </ol>
             )}
           </section>
 
-          <section aria-labelledby="prefs-heading" className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6">
+          <section aria-labelledby="prefs-heading" className="panel mt-6 p-5 sm:p-6">
             <h2 id="prefs-heading" className="font-display text-2xl font-semibold">Notification preferences</h2>
             <p className="mt-1 text-sm text-[var(--dim)]">In-app notifications only — FogRescue does not email or push you.</p>
             {!q.data.signedIn ? (

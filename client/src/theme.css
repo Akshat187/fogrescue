@@ -180,10 +180,107 @@ body{color:var(--text)}
 .visibility-bar-marker{position:absolute;top:-4px;width:4px;height:20px;border-radius:2px;background:#0b1220;box-shadow:0 0 0 2px #fff;transform:translateX(-50%)}
 .bottom-nav-safe{bottom:calc(.75rem + env(safe-area-inset-bottom));padding-bottom:calc(.375rem + env(safe-area-inset-bottom))}
 @media(max-width:639px){
-  .sticky-action{position:sticky;bottom:calc(5.75rem + env(safe-area-inset-bottom));z-index:30}
-  .sticky-action>button{width:100%;box-shadow:0 16px 36px -10px rgb(242 168 29/.8)}
+  /* Static full-width CTA: a sticky-bottom button overlayed the first
+     form inputs on /delayed at 375px (screenshot-verified 13 Dec). */
+  .sticky-action>button{width:100%;min-height:52px;box-shadow:0 16px 36px -10px rgb(242 168 29/.8)}
   main{padding-bottom:calc(6rem + env(safe-area-inset-bottom))}
 }
 
 /* Polish: no page-level horizontal scrollbar (nav wraps instead). */
 html,body{overflow-x:clip}
+
+/* ===== Tower Premium v2 (13 Dec 2026): control-tower refinement =====
+   UI only. Light tokens above stay forced (contrast fix); dark navy
+   surfaces stay explicit with white text. All motion is disabled by the
+   existing prefers-reduced-motion:reduce kill-switch above. */
+:root{--tower-line:rgb(242 168 29/.55);--panel-shadow:0 1px 2px rgb(11 18 32/.05),0 18px 44px -18px rgb(11 18 32/.28),inset 0 1px 0 rgb(255 255 255/.9);--panel-shadow-dark:0 28px 64px -24px rgb(0 0 0/.85),inset 0 1px 0 rgb(255 255 255/.1)}
+h1,h2,h3{text-wrap:balance}
+p,li{text-wrap:pretty}
+.eyebrow{display:inline-flex;align-items:center;gap:.5rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.72rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+.eyebrow::before{content:"";width:1.6rem;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--accent-strong),transparent)}
+.eyebrow-light{color:#f2c14e}
+.eyebrow-dark{color:var(--accent)}
+.panel{border-radius:28px;border:1px solid var(--border);background:linear-gradient(180deg,#fff,#fbfcfe);box-shadow:var(--panel-shadow)}
+.panel-dark{box-shadow:var(--panel-shadow-dark)}
+/* Status chips: dot + label, never colour alone (label text stays). */
+.status-chip{display:inline-flex;align-items:center;gap:.45rem;border-radius:999px;border:1px solid transparent;padding:.32rem .75rem;font-size:.78rem;font-weight:800;letter-spacing:.01em;white-space:nowrap}
+.status-chip::before{content:"";width:.5rem;height:.5rem;border-radius:999px;background:currentColor;flex-shrink:0}
+.chip-good{background:var(--good-bg);color:var(--good);border-color:rgb(20 108 67/.25)}
+.chip-warn{background:var(--warn-bg);color:var(--warn);border-color:rgb(125 86 6/.3)}
+.chip-bad{background:var(--bad-bg);color:var(--bad);border-color:rgb(169 50 38/.28)}
+.chip-info{background:#e3edfb;color:#1d4e89;border-color:rgb(29 78 137/.25)}
+.chip-neutral{background:var(--surface-2);color:var(--dim);border-color:var(--border)}
+.chip-dark{background:rgb(242 168 29/.14);color:#f2c14e;border-color:rgb(242 168 29/.45)}
+.chip-dark-good{background:rgb(76 195 138/.16);color:#7fe3ae;border-color:rgb(76 195 138/.45)}
+.chip-dark-bad{background:rgb(240 138 128/.16);color:#ffb3a7;border-color:rgb(240 138 128/.5)}
+.chip-dark-neutral{background:rgb(255 255 255/.08);color:#cbd8e6;border-color:rgb(255 255 255/.25)}
+@media (prefers-reduced-motion:no-preference){
+  .status-chip-live::before{animation:chip-pulse 2.2s ease-in-out infinite}
+  @keyframes chip-pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgb(242 168 29/.45)}50%{opacity:.65;box-shadow:0 0 0 5px rgb(242 168 29/0)}}
+  .skeleton{background-image:linear-gradient(100deg,rgb(11 18 32/.07) 40%,rgb(11 18 32/.14) 50%,rgb(11 18 32/.07) 60%);background-size:200% 100%;animation:skeleton-sheen 1.6s ease-in-out infinite}
+  .skeleton-dark{background-image:linear-gradient(100deg,rgb(255 255 255/.07) 40%,rgb(255 255 255/.16) 50%,rgb(255 255 255/.07) 60%);background-size:200% 100%;animation:skeleton-sheen 1.6s ease-in-out infinite}
+  @keyframes skeleton-sheen{from{background-position:120% 0}to{background-position:-80% 0}}
+  .route-plane{animation:route-glide 3.2s ease-in-out infinite alternate}
+  @keyframes route-glide{from{transform:translate(calc(-50% - 5px),-50%)}to{transform:translate(calc(-50% + 5px),-50%)}}
+}
+.skeleton,.skeleton-dark{border-radius:14px;background-color:rgb(11 18 32/.07);min-height:1rem}
+.skeleton-dark{background-color:rgb(255 255 255/.08)}
+.empty-state{border:1.5px dashed var(--border);border-radius:24px;background:linear-gradient(180deg,var(--surface),var(--surface-2));padding:1.4rem;text-align:center}
+.empty-state-dark{border:1.5px dashed rgb(255 255 255/.28);border-radius:24px;background:rgb(255 255 255/.04);padding:1.4rem;text-align:center;color:#cbd8e6}
+/* Route visual: endpoint nodes + dashed airway. */
+.route-visual{display:flex;align-items:center;gap:.7rem}
+.route-node{display:flex;flex-direction:column;align-items:center;gap:.3rem;min-width:3.2rem}
+.route-node-dot{width:.72rem;height:.72rem;border-radius:999px;border:3px solid var(--accent-strong);background:#0b1220;box-shadow:0 0 0 4px rgb(242 168 29/.18)}
+.route-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:1.55rem;font-weight:800;letter-spacing:.04em;line-height:1;color:#fff}
+.route-city{font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9db0c4}
+.route-airway{position:relative;flex:1;height:2px;min-width:3rem;background-image:linear-gradient(90deg,rgb(242 168 29/.95) 55%,transparent 45%);background-size:13px 2px;background-repeat:repeat-x}
+.route-plane{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#f2c14e;background:#13294d;border:1px solid rgb(242 168 29/.55);border-radius:999px;padding:.38rem;width:1.9rem;height:1.9rem}
+/* Timeline (what-to-do / copilot / escalation). */
+.timeline{position:relative;display:grid;gap:.85rem}
+.timeline-item{position:relative;display:grid;grid-template-columns:2.2rem 1fr;gap:.85rem;align-items:start}
+.timeline-item::before{content:"";position:absolute;left:calc(1.1rem - 1px);top:2.4rem;bottom:-.85rem;width:2px;background-image:linear-gradient(180deg,rgb(242 168 29/.7) 55%,transparent 45%);background-size:2px 10px;background-repeat:repeat-y}
+.timeline-item:last-child::before{display:none}
+.timeline-node{z-index:1;display:flex;align-items:center;justify-content:center;width:2.2rem;height:2.2rem;border-radius:999px;background:linear-gradient(180deg,#ffb52e,#f2a81d);color:#1a1205;font-weight:900;font-size:.9rem;box-shadow:0 8px 20px -8px rgb(242 168 29/.9)}
+.timeline-node-dark{background:rgb(242 168 29/.16);color:#f2c14e;border:1px solid rgb(242 168 29/.55);box-shadow:none}
+/* Metric tiles + stat cards. */
+.metric-tile{border-radius:20px;border:1px solid var(--border);background:linear-gradient(180deg,#fff,var(--surface-2));padding:.95rem 1rem;box-shadow:inset 0 1px 0 #fff}
+.stat-card{position:relative;overflow:hidden}
+.stat-card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,var(--accent-strong),rgb(56 130 246/.75))}
+.stat-num{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+/* Runway edge lights strip (decorative). */
+.runway-strip{height:10px;background-image:radial-gradient(circle at 5px 5px,#f2c14e 3px,rgb(242 193 78/.25) 4px,transparent 5px);background-size:34px 10px;background-repeat:repeat-x;opacity:.85}
+/* Header + nav refinement. */
+.tower-header{border-bottom:1px solid var(--tower-line)!important}
+.tower-header nav button{border-radius:999px}
+.tower-header nav button:hover{background:rgb(255 255 255/.09)}
+.tower-header nav button[aria-current="page"]{box-shadow:0 8px 22px -8px rgb(242 168 29/.95)}
+.brand-mark{display:inline-flex;align-items:center;gap:.55rem}
+.brand-badge{display:inline-flex;align-items:center;justify-content:center;width:2.1rem;height:2.1rem;border-radius:.8rem;background:linear-gradient(160deg,#ffb52e,#d98a06);color:#1a1205;box-shadow:0 10px 24px -10px rgb(242 168 29/.95)}
+/* Mobile bottom nav: navy glass tower bar. */
+.bottom-nav{background:linear-gradient(180deg,rgb(13 31 60/.96),rgb(6 13 26/.97));border:1px solid rgb(242 168 29/.4);box-shadow:0 24px 48px -16px rgb(6 13 26/.75);backdrop-filter:blur(14px)}
+.bottom-nav button{color:#cbd8e6;min-height:52px}
+.bottom-nav button[aria-current="page"]{background:linear-gradient(180deg,#ffb52e,#f2a81d);color:#1a1205;box-shadow:0 10px 24px -10px rgb(242 168 29/.95)}
+/* Focus: double ring, visible on light and navy. */
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px;box-shadow:0 0 0 5px rgb(242 168 29/.28)}
+/* 44px targets for chip/link-style controls. */
+.tap{min-height:44px;display:inline-flex;align-items:center}
+footer a,footer button{min-height:44px;display:inline-flex;align-items:center}
+/* Weather list rows + selected detail. */
+.weather-row{transition:border-color .18s ease,background-color .18s ease,transform .18s ease}
+@media(hover:hover){.weather-row:hover{transform:translateX(2px);border-color:var(--accent)}}
+.weather-row[aria-pressed="true"]{box-shadow:inset 4px 0 0 var(--accent-strong),var(--shadow-card)}
+.risk-chip{display:inline-flex;align-items:center;gap:.4rem;border-radius:999px;padding:.28rem .7rem;font-size:.74rem;font-weight:900;letter-spacing:.05em;text-transform:uppercase;border:1px solid currentColor;background:#fff}
+.map-frame{background:radial-gradient(420px 260px at 50% 0%,rgb(56 130 246/.14),transparent 65%),linear-gradient(180deg,#eef3fa,#e2ebf6);border:1px solid var(--border)}
+/* Tower cards: amber hairline top edge + deeper gradient. */
+.tower-card{position:relative}
+.tower-card::before{content:"";position:absolute;inset:0 1.4rem auto 1.4rem;height:1px;background:linear-gradient(90deg,transparent,var(--tower-line),transparent);pointer-events:none}
+.tower-tool{box-shadow:inset 0 1px 0 rgb(255 255 255/.1)}
+.tower-tool:focus-visible{border-color:var(--accent-strong)}
+/* How-it-works connector on desktop. */
+@media(min-width:640px){.steps-connector{position:relative}.steps-connector::before{content:"";position:absolute;left:12%;right:12%;top:2.6rem;height:2px;background-image:linear-gradient(90deg,rgb(185 122 10/.65) 55%,transparent 45%);background-size:13px 2px;background-repeat:repeat-x}}
+.step-num{display:inline-flex;align-items:center;justify-content:center;width:2.6rem;height:2.6rem;border-radius:999px;background:#0b1220;color:#f2c14e;font-family:ui-monospace,Menlo,monospace;font-weight:900;box-shadow:0 12px 26px -12px rgb(11 18 32/.8)}
+@media(max-width:640px){
+  .route-code{font-size:1.3rem}
+  .tower-card{border-radius:22px}
+  .panel{border-radius:22px}
+}

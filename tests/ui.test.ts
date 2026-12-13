@@ -80,3 +80,50 @@ test("polish: single Dashboard nav, wrapping nav, truncated chip, boarding label
   assert.match(css, /\.boarding-pass-dark::after\{[^}]*rgb\(255 255 255\/\.82\)/);
   assert.match(css, /html,body\{overflow-x:clip\}/);
 });
+
+test("tower premium v2: chips, route visual, timeline, skeletons, empty states, focus, reduced motion", () => {
+  const css = read("../client/src/theme.css");
+  for (const marker of [".status-chip", ".chip-good", ".chip-dark-bad", ".route-visual", ".route-airway",
+    ".timeline-item", ".timeline-node", ".skeleton", ".skeleton-dark", ".empty-state", ".empty-state-dark",
+    ".metric-tile", ".stat-card", ".runway-strip", ".bottom-nav", ".brand-badge", ".eyebrow",
+    ".weather-row", ".risk-chip", ".map-frame", ".steps-connector"]) {
+    assert.ok(css.includes(marker), `missing ${marker}`);
+  }
+  // Motion only under no-preference; global reduced-motion kill-switch stays.
+  assert.match(css, /@media \(prefers-reduced-motion:no-preference\)\{[^}]*\.status-chip-live/);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\*\{animation:none!important;transition:none!important\}\}/);
+  // 44px targets + strong focus ring.
+  assert.match(css, /\.tap\{min-height:44px/);
+  assert.match(css, /footer a,footer button\{min-height:44px/);
+  assert.match(css, /:focus-visible\{outline:2px solid var\(--accent-strong\);outline-offset:2px;box-shadow:0 0 0 5px/);
+  assert.match(css, /\.bottom-nav button\{color:#cbd8e6;min-height:52px\}/);
+  // Light-token contrast fix still forced.
+  assert.match(css, /color-scheme:light;--bg:#f4f6fa;--surface:#ffffff;--surface-2:#eef2f8;--text:#0b1220/);
+});
+
+test("tower premium v2 surfaces: home/delayed/family/weather/dashboard use new components, no fake defaults", () => {
+  const app = read("../client/src/App.tsx");
+  const delayed = read("../client/src/Delayed.tsx");
+  const dash = read("../client/src/Dashboard.tsx");
+  assert.match(app, /brand-badge/);
+  assert.match(app, /runway-strip/);
+  assert.match(app, /steps-connector/);
+  assert.match(app, /status-chip", tone/);
+  assert.match(app, /weather-row/);
+  assert.match(app, /metric-tile/);
+  assert.match(app, /aria-label="Loading all airports"/);
+  assert.match(delayed, /route-visual/);
+  assert.match(delayed, /status-chip chip-dark status-chip-live/);
+  assert.match(delayed, /timeline-item/);
+  assert.match(delayed, /empty-state-dark/);
+  assert.match(delayed, /skeleton-dark/);
+  // Family status chip is driven by the reported watch status, not invented.
+  assert.match(delayed, /r\.watch\.status==="cancelled"\?"chip-dark-bad"/);
+  assert.match(dash, /stat-card/);
+  assert.match(dash, /aria-label="Loading your dashboard"/);
+  assert.match(dash, /timeline-item/);
+  assert.match(dash, /empty-state mt-4/);
+  // Still no prefilled flight on delayed.
+  assert.doesNotMatch(delayed, /useState\("IndiGo"\)/);
+  assert.doesNotMatch(delayed, /useState\("DEL"\)/);
+});
