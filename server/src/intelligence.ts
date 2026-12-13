@@ -505,7 +505,9 @@ export async function getAllAirportWeather(
   const okFetched = entries.filter((e) => e.status === "ok")
     .map((e) => Date.parse(e.fetchedAt)).filter((t) => Number.isFinite(t));
   return {
-    generatedAt: new Date(now).toISOString(),
+    // Assembly finishes after the fetches it contains, so never stamp it
+    // earlier than the newest ok fetch (now is the request start).
+    generatedAt: new Date(Math.max(now, ...okFetched)).toISOString(),
     lastSuccessfulFetchAt: okFetched.length ? new Date(Math.max(...okFetched)).toISOString() : null,
     oldestSuccessfulFetchAt: okFetched.length ? new Date(Math.min(...okFetched)).toISOString() : null,
     label: DISRUPTION_LABEL,
