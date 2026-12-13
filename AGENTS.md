@@ -71,3 +71,25 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   light dashboard tokens stay forced (contrast fix). Dashboard shows
   urgent travel first. CI workflow now on GitHub (owner added
   5d7a956, run green) — pushes trigger CI.
+
+- Master round (13 Dec 2026): Playwright+axe browser tests (e2e-browser/,
+  playwright.config.ts; Chromium download worked, 14/14 desktop+375px;
+  test-results/ gitignored), Turnstile all-or-none fail-closed
+  (server/src/turnstile.ts, widget in Dashboard.tsx, CSP frame/script
+  challenges.cloudflare.com; partial config refuses AI actions),
+  structured PII-scrubbed JSON logs (server/src/logger.ts; http_request
+  lines = method/path-template/action/status/ms only), migration
+  rollback/idempotency tests, load script extended
+  (community/dashboard), dashboard+deterministic copilot+notification
+  prefs (migration 0012 user_preferences; prefs gate notification
+  materialisation/display + copilot), document intelligence
+  (server/src/documents.ts + case_documents metadata-only: magic-byte
+  validation, 1.5MB cap, sha256 unique duplicate guard, categorise,
+  evidence score/timeline, delete; bytes discarded, NO public URL;
+  body cap raised to 2.2MB only for this), community analytics
+  (aggregate-only, k>=5 suppression, verified:false unverified label,
+  minimised projection), docs/ full set (AUDIT, ISSUE_REGISTER,
+  ARCHITECTURE, ROADMAP, SECURITY, DEPLOYMENT, TESTING, API, PRIVACY,
+  OPERATIONS_RUNBOOK, CHANGELOG, UI_DESIGN_SYSTEM,
+  WINTER_DISRUPTION_ASSISTANT). Axe found+fixed nav
+  label-content-name-mismatch (aria-label removed from navBtn).

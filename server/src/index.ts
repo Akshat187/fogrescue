@@ -10,6 +10,8 @@ import type { WeatherProvider } from "./intelligence.js";
 import { clearCookie, createSession, destroySession, loginUser, registerUser, requestReset, resetPassword, sessionCookie, userFromCookie } from "./auth.js";
 import { runBackup } from "./backup.js";
 import { allowAttempt, AUTH_LIMITS } from "./ratelimit.js";
+import { logger } from "./logger.js";
+import { turnstileStatus } from "./turnstile.js";
 import { startScheduler, type SchedulerStatus } from "./scheduler.js";
 import {
   createActionContext,
@@ -19,7 +21,9 @@ import {
   type StandaloneDatabase,
 } from "./runtime.js";
 
-const MAX_BODY_BYTES = 64 * 1024;
+// 2.2 MB ceiling exists only so one evidence document (<=1.5 MB file,
+// base64) fits; every other action is zod-capped far below this.
+const MAX_BODY_BYTES = 2_200_000;
 const MIME: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -47,7 +51,7 @@ const SECURITY_HEADERS = {
   "x-frame-options": "DENY",
   "referrer-policy": "strict-origin-when-cross-origin",
   "permissions-policy": "camera=(), microphone=(), geolocation=()",
-  "content-security-policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+  "content-security-policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 };
 function sendJson(response: ServerResponse, status: number, payload: unknown, extra: Record<string,string> = {}): void {
   response.writeHead(status, {
@@ -96,6 +100,17 @@ export function createFogRescueServer(
   opts: { weatherProviders?: WeatherProvider[] } = {},
 ) {
   const server = createServer(async (request, response) => {
+    const startedAt = Date.now();
+    let actionName: string | undefined;
+    response.on("finish", () => {
+      // Structured, PII-scrubbed: method, path template, status, timing,
+      // action NAME only — never bodies, headers, cookies, or query strings.
+      const path = (request.url ?? "/").split("?")[0] ?? "/";
+      logger.info("http_request", {
+        method: request.method, path: path === "/actions" || path.startsWith("/auth/") || path.startsWith("/account/") || path === "/healthz" || path === "/readyz" || path === "/metrics" ? path : "static",
+        action: actionName, status: response.statusCode, ms: Date.now() - startedAt,
+      });
+    });
     try {
       const url = new URL(request.url ?? "/", "http://localhost");
       if (url.pathname === "/healthz") {
@@ -202,6 +217,7 @@ export function createFogRescueServer(
           return;
         }
         const body = (await readJsonBody(request)) as { action?: unknown; args?: unknown };
+        if (typeof body.action === "string") actionName = body.action.slice(0, 60);
         if (typeof body.action !== "string") {
           sendJson(response, 400, { error: "Missing action name." });
           return;
@@ -232,7 +248,7 @@ export function createFogRescueServer(
           : message.includes("site owner only")
             ? 403
             : 500;
-      if (status === 500) console.error(error);
+      if (status === 500) logger.error("http_error", { error, action: actionName });
       sendJson(response, status, { error: message });
     }
   });
@@ -245,14 +261,12 @@ if (isMain) {
   const port = Number(process.env.PORT ?? 8787);
   const host = process.env.HOST ?? "0.0.0.0";
   const pnrStatus = pnrKeyStatus();
-  if (pnrStatus === "disabled")
-    console.warn(
-      "FOGRESCUE_PNR_KEY is not set: PNRs will NOT be stored (cases save without a PNR). Generate one with `openssl rand -base64 32` — see DEPLOY.md.",
-    );
-  else if (pnrStatus === "invalid")
-    console.warn("FOGRESCUE_PNR_KEY is set but is not base64 for exactly 32 bytes: PNRs will NOT be stored.");
+  if (pnrStatus !== "enabled")
+    logger.warn("pnr_key_not_enabled", { status: pnrStatus, hint: "PNRs will NOT be stored; see DEPLOY.md" });
   if (!process.env.FOGRESCUE_ADMIN_TOKEN)
-    console.warn("FOGRESCUE_ADMIN_TOKEN is not set: owner mode / site health is disabled (guest token model only).");
+    logger.warn("admin_token_not_set", { hint: "owner mode / site health disabled (guest token model only)" });
+  if (turnstileStatus() === "misconfigured")
+    logger.warn("turnstile_misconfigured", { hint: "set BOTH FOGRESCUE_TURNSTILE_SITE_KEY and FOGRESCUE_TURNSTILE_SECRET_KEY or neither; AI actions fail closed until fixed" });
   const database = createDatabase();
   const scheduler = startScheduler({
     runBackup: () => runBackup(),
@@ -262,7 +276,7 @@ if (isMain) {
     },
   });
   const server = createFogRescueServer(database, scheduler.status).listen(port, host, () => {
-    console.log(`FogRescue listening on http://${host}:${port}`);
+    logger.info("listening", { host, port });
   });
   // Graceful shutdown: stop scheduler timers (incl. first-run timeouts)
   // and close HTTP + DB so Railway deploys never kill a backup mid-write
@@ -271,7 +285,7 @@ if (isMain) {
   const shutdown = (signal: string) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.log(`FogRescue ${signal}: stopping scheduler and closing server.`);
+    logger.info("shutdown", { signal });
     scheduler.stop();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 10_000).unref();

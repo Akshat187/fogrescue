@@ -9,6 +9,8 @@
         "zod": "4.4.3"
     },
     "devDependencies": {
+        "@axe-core/playwright": "^4.14.1",
+        "@playwright/test": "^1.66.0",
         "@tailwindcss/vite": "4.3.5",
         "@types/node": "24.19.5",
         "@types/react": "19.2.14",
@@ -36,7 +38,8 @@
         "test": "tsx --test tests/*.test.ts",
         "typecheck": "tsc --noEmit -p client/tsconfig.json && tsc --noEmit -p server/tsconfig.json",
         "backup": "node server/dist/backup.js",
-        "loadtest": "node scripts/load-test.mjs"
+        "loadtest": "node scripts/load-test.mjs",
+        "test:browser": "playwright test"
     },
     "type": "module",
     "version": "1.0.0"

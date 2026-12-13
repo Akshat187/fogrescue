@@ -12,6 +12,9 @@ import { AIRPORTS, flightProviderConfig, getAirportWeather, getAllAirportWeather
 import { backupScheduleConfig } from "./scheduler.js";
 import { mailerConfigFromEnv } from "./mailer.js";
 import { familyEtaMessage, rebookingOptions, whatsappShareUrl } from "./disruption.js";
+import { categoryLabel, documentEvidenceScore, MAX_DOCUMENTS_PER_CASE, validateDocument } from "./documents.js";
+import { communityAnalytics as buildCommunityAnalytics, copilotSteps, notificationAllowed, rowToPreferences, type Preferences } from "./master.js";
+import { requireTurnstile, turnstileSiteKey, turnstileStatus } from "./turnstile.js";
 
 // ---- Phase 1 hardening -----------------------------------------------------
 // Case ownership: every case carries an unguessable access token, generated
@@ -85,7 +88,12 @@ async function guardAiCall(
   kind: "extract" | "reply",
   challenge?: { id: string; answer: number },
   clientId?: string,
+  turnstileToken?: string,
 ): Promise<void> {
+  // Turnstile (when configured) is verified first and supersedes the
+  // arithmetic burst challenge; partial config fails closed (turnstile.ts).
+  await requireTurnstile(turnstileToken);
+  const turnstileOn = turnstileStatus() === "enabled";
   const limits = aiLimits();
   const effectiveClientId = clientId?.trim() || "no-device";
   const now = Date.now();
@@ -114,7 +122,7 @@ async function guardAiCall(
     );
     if (hourCount >= limits.featureHourly)
       throw new Error("Lots of people are using the AI reader right now. Please wait a few minutes and try again — or enter the details manually below.");
-    if (hourCount >= limits.challengeThreshold) {
+    if (!turnstileOn && hourCount >= limits.challengeThreshold) {
       let ok = false;
       if (challenge) {
         const row = sqlite.prepare("SELECT answer, expires_at, used_at FROM challenges WHERE id=?").get(challenge.id) as
@@ -158,7 +166,7 @@ async function guardAiCall(
     throw new Error("You've used the AI reader a lot in the last hour from this device. Please wait a few minutes and try again — entering the details manually is always free and unlimited.");
   if (hourRows.length >= limits.featureHourly)
     throw new Error("Lots of people are using the AI reader right now. Please wait a few minutes and try again — or enter the details manually below.");
-  if (hourRows.length >= limits.challengeThreshold) {
+  if (!turnstileOn && hourRows.length >= limits.challengeThreshold) {
     const ok = challenge ? await consumeChallenge(ctx, challenge.id, challenge.answer) : false;
     if (!ok)
       throw new Error(
@@ -184,6 +192,16 @@ async function guardAiCall(
 // every ownership check below already funnels through ownerId(ctx).
 function ownerId(ctx: ActionContext): string | null {
   return ctx.ownerId;
+}
+
+/** Stored preferences for the caller, or defaults for guests/new accounts. */
+async function getPreferencesFor(ctx: ActionContext): Promise<Preferences> {
+  const oid = ownerId(ctx);
+  if (!oid) return rowToPreferences(undefined);
+  const db = ctx.db<typeof schema>();
+  const [row] = await db.select().from(schema.userPreferences)
+    .where(eq(schema.userPreferences.ownerId, oid)).limit(1);
+  return rowToPreferences(row);
 }
 
 // ---- Phase 2: PNR encryption at rest ---------------------------------------
@@ -532,6 +550,7 @@ export const Actions = {
       text: z.string().trim().min(10).max(3000),
       challenge: z.object({ id: z.string().min(1).max(80), answer: z.number().int().min(0).max(999) }).optional(),
       clientId: z.string().trim().max(80).optional(),
+      turnstileToken: z.string().max(4096).optional(),
     }),
     response: z.object({
       airline: z.string().nullable(),
@@ -557,7 +576,7 @@ export const Actions = {
       uncertainFields: z.array(z.string()),
     }),
     async handler(ctx, args) {
-      await guardAiCall(ctx, "extract", args.challenge, args.clientId);
+      await guardAiCall(ctx, "extract", args.challenge, args.clientId, args.turnstileToken);
       await logEvent(ctx, "extract");
       // Round 4 privacy: PNR/name/phone/email are masked locally before
       // any AI call; the PNR is extracted by local regex and re-attached
@@ -710,7 +729,7 @@ export const Actions = {
         eventDate: new Date().toISOString().slice(0, 10),
       });
       const oid = ownerId(ctx);
-      if (oid) await db.insert(schema.notifications).values({ ownerId: oid, caseId: row.id, kind: "case_created", title: "Case saved", message: `${title} — your claim letter and deadlines are ready in My cases.`, dedupeKey: `case_created:${row.id}`, createdAt: Date.now() }).onConflictDoNothing();
+      if (oid && (await getPreferencesFor(ctx)).caseUpdates) await db.insert(schema.notifications).values({ ownerId: oid, caseId: row.id, kind: "case_created", title: "Case saved", message: `${title} — your claim letter and deadlines are ready in My cases.`, dedupeKey: `case_created:${row.id}`, createdAt: Date.now() }).onConflictDoNothing();
       await logEvent(ctx, "case_created");
       ctx.invalidateQueries();
       return { id: row.id, accessToken };
@@ -945,6 +964,7 @@ export const Actions = {
       replyText: z.string().trim().min(10).max(3000),
       challenge: z.object({ id: z.string().min(1).max(80), answer: z.number().int().min(0).max(999) }).optional(),
       clientId: z.string().trim().max(80).optional(),
+      turnstileToken: z.string().max(4096).optional(),
     }),
     response: z.object({
       assessment: z.enum(["resolved", "partial", "incomplete", "rejected", "unclear"]),
@@ -956,7 +976,7 @@ export const Actions = {
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const row = await loadOwnedCase(ctx, args.id, args.accessToken);
-      await guardAiCall(ctx, "reply", args.challenge, args.clientId);
+      await guardAiCall(ctx, "reply", args.challenge, args.clientId, args.turnstileToken);
       await logEvent(ctx, "reply_check");
       const verdict = parseVerdict(row.verdictJson);
       const entitled = verdict.items.filter((i) => i.status === "entitled");
@@ -1154,6 +1174,7 @@ export const Actions = {
       config: z.object({
         adminConfigured: z.boolean(), backupConfigured: z.boolean(), purgeScheduleEnabled: z.boolean(),
         mailConfigured: z.boolean(), flightProviderConfigured: z.boolean(), inferenceConfigured: z.boolean(),
+        turnstile: z.enum(["enabled", "disabled", "misconfigured"]), documentsTotal: z.number(),
         pnrEncryption: z.enum(["enabled", "disabled", "invalid"]),
       }),
     }),
@@ -1219,6 +1240,8 @@ export const Actions = {
           mailConfigured: mailerConfigFromEnv().status === "configured",
           flightProviderConfigured: flightProviderConfig() !== null,
           inferenceConfigured: Boolean(process.env.INFERENCE_API_KEY?.trim() && process.env.INFERENCE_MODEL?.trim()),
+          turnstile: turnstileStatus(),
+          documentsTotal: (await db.select({ id: schema.caseDocuments.id }).from(schema.caseDocuments)).length,
           pnrEncryption: pnrKeyStatus(),
         },
       };
@@ -1250,6 +1273,8 @@ export const Actions = {
           .where(eq(schema.caseEvents.caseId, s.id));
         deletedEvents += evs.length;
         await db.batch([
+          db.delete(schema.caseDocuments).where(eq(schema.caseDocuments.caseId, s.id)),
+          db.delete(schema.notifications).where(eq(schema.notifications.caseId, s.id)),
           db.delete(schema.caseEvents).where(eq(schema.caseEvents.caseId, s.id)),
           db.delete(schema.cases).where(eq(schema.cases.id, s.id)),
         ]);
@@ -1468,15 +1493,20 @@ export const Actions = {
       const oid = ownerId(ctx);
       if (!oid) return { notifications: [], unread: 0 };
       const db = ctx.db<typeof schema>();
-      // Materialise deadline reminders for owned cases (dedupe by case+kind+due date).
-      const rows = await db.select().from(schema.cases).where(eq(schema.cases.ownerId, oid)).orderBy(desc(schema.cases.updatedAt)).limit(100);
+      const prefs = await getPreferencesFor(ctx);
+      // Materialise deadline reminders for owned cases (dedupe by case+kind+due date),
+      // only when the user has deadline reminders switched on.
+      const rows = prefs.deadlineReminders
+        ? await db.select().from(schema.cases).where(eq(schema.cases.ownerId, oid)).orderBy(desc(schema.cases.updatedAt)).limit(100)
+        : [];
       const now = new Date();
       for (const r of rows) {
         for (const rem of caseReminders({ status: r.status, sentAt: r.sentAt, bookingChannel: r.bookingChannel, paymentMethod: r.paymentMethod, updatedAt: r.updatedAt }, now)) {
           await db.insert(schema.notifications).values({ ownerId: oid, caseId: r.id, kind: rem.kind, title: ({refund_due:'Refund deadline',follow_up:'Follow up with airline',escalate:'Escalate to AirSewa',auto_delete:'Case auto-delete soon'} as Record<string,string>)[rem.kind] ?? 'Case reminder', message: `${r.title}: ${rem.message}`, dedupeKey: `rem:${r.id}:${rem.kind}:${rem.dueAt.slice(0, 10)}`, createdAt: Date.now() }).onConflictDoNothing();
         }
       }
-      const items = await db.select().from(schema.notifications).where(eq(schema.notifications.ownerId, oid)).orderBy(desc(schema.notifications.id)).limit(50);
+      const allItems = await db.select().from(schema.notifications).where(eq(schema.notifications.ownerId, oid)).orderBy(desc(schema.notifications.id)).limit(50);
+      const items = allItems.filter((n) => notificationAllowed(n.kind, prefs));
       return {
         notifications: items.map((n) => ({ id: n.id, caseId: n.caseId, kind: n.kind, title: n.title, message: n.message, read: n.readAt != null, createdAt: new Date(n.createdAt).toISOString() })),
         unread: items.filter((n) => n.readAt == null).length,
@@ -1500,6 +1530,259 @@ export const Actions = {
   }),
 
 
+
+  getPublicConfig: defineAction({
+    description: "Public client configuration: the Turnstile site key when (and only when) Turnstile is fully configured server-side, else null. Never exposes any secret.",
+    request: z.object({}),
+    response: z.object({ turnstileSiteKey: z.string().nullable() }),
+    async handler() {
+      return { turnstileSiteKey: turnstileSiteKey() };
+    },
+  }),
+
+  getPreferences: defineAction({
+    description: "Notification/copilot/language preferences for the signed-in user (defaults for guests). In-app only — nothing is emailed or pushed.",
+    request: z.object({}),
+    response: z.object({
+      signedIn: z.boolean(),
+      preferences: z.object({
+        language: z.enum(["en", "hi"]), deadlineReminders: z.boolean(),
+        caseUpdates: z.boolean(), weatherAlerts: z.boolean(), copilotEnabled: z.boolean(),
+      }),
+    }),
+    async handler(ctx) {
+      return { signedIn: Boolean(ownerId(ctx)), preferences: await getPreferencesFor(ctx) };
+    },
+  }),
+
+  updatePreferences: defineAction({
+    description: "Saves notification/copilot/language preferences for the signed-in user. Guests cannot store preferences server-side.",
+    request: z.object({
+      language: z.enum(["en", "hi"]),
+      deadlineReminders: z.boolean(), caseUpdates: z.boolean(),
+      weatherAlerts: z.boolean(), copilotEnabled: z.boolean(),
+    }),
+    response: z.object({ ok: z.literal(true) }),
+    async handler(ctx, args) {
+      const oid = ownerId(ctx);
+      if (!oid) throw new Error("Please log in to save preferences.");
+      const db = ctx.db<typeof schema>();
+      const values = {
+        ownerId: oid, language: args.language,
+        deadlineReminders: args.deadlineReminders ? 1 : 0,
+        caseUpdates: args.caseUpdates ? 1 : 0,
+        weatherAlerts: args.weatherAlerts ? 1 : 0,
+        copilotEnabled: args.copilotEnabled ? 1 : 0,
+        updatedAt: Date.now(),
+      };
+      await db.insert(schema.userPreferences).values(values)
+        .onConflictDoUpdate({ target: schema.userPreferences.ownerId, set: values });
+      ctx.invalidateQueries();
+      return { ok: true as const };
+    },
+  }),
+
+  getDashboard: defineAction({
+    description: "Passenger dashboard: urgent travel first — case counts by status, overdue/upcoming deadline reminders, unread notifications, evidence documents count, and deterministic copilot next-best-actions (rules over status+deadlines; no model, nothing sent on the user's behalf).",
+    request: z.object({ accessTokens: z.array(z.string().max(200)).max(200).default([]) }),
+    response: z.object({
+      signedIn: z.boolean(),
+      totalCases: z.number(), openCases: z.number(), documentsTotal: z.number(), unreadNotifications: z.number(),
+      casesByStatus: z.array(z.object({ status: z.string(), count: z.number() })),
+      urgent: z.array(z.object({ caseId: z.number(), title: z.string(), kind: z.string(), dueAt: z.string(), overdue: z.boolean(), message: z.string() })),
+      copilot: z.array(z.object({ caseId: z.number(), title: z.string(), urgency: z.enum(["now", "soon", "later"]), action: z.string(), why: z.string(), dueAt: z.string().nullable() })),
+      preferences: z.object({
+        language: z.enum(["en", "hi"]), deadlineReminders: z.boolean(),
+        caseUpdates: z.boolean(), weatherAlerts: z.boolean(), copilotEnabled: z.boolean(),
+      }),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const prefs = await getPreferencesFor(ctx);
+      const tokens = [...new Set(args.accessTokens.filter(Boolean))];
+      const vid = ownerId(ctx);
+      const conditions = [...(await tokenConditions(tokens)), ...(vid ? [eq(schema.cases.ownerId, vid)] : [])];
+      const rows = conditions.length === 0 ? [] : await db.select().from(schema.cases)
+        .where(or(...conditions)).orderBy(desc(schema.cases.updatedAt)).limit(100);
+      const now = new Date();
+      const reminders = rows.flatMap((r) => caseReminders(
+        { status: r.status, sentAt: r.sentAt, bookingChannel: r.bookingChannel, paymentMethod: r.paymentMethod, updatedAt: r.updatedAt }, now,
+      ).map((rem) => ({ caseId: r.id, title: r.title, ...rem })))
+        .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.dueAt.localeCompare(b.dueAt));
+      const byStatus = new Map<string, number>();
+      for (const r of rows) byStatus.set(r.status, (byStatus.get(r.status) ?? 0) + 1);
+      let documentsTotal = 0;
+      if (rows.length > 0) {
+        const docs = await db.select({ id: schema.caseDocuments.id }).from(schema.caseDocuments)
+          .where(inArray(schema.caseDocuments.caseId, rows.map((r) => r.id)));
+        documentsTotal = docs.length;
+      }
+      let unreadNotifications = 0;
+      if (vid) {
+        const notifs = await db.select().from(schema.notifications)
+          .where(eq(schema.notifications.ownerId, vid)).orderBy(desc(schema.notifications.id)).limit(50);
+        unreadNotifications = notifs.filter((n) => n.readAt == null && notificationAllowed(n.kind, prefs)).length;
+      }
+      return {
+        signedIn: Boolean(vid),
+        totalCases: rows.length,
+        openCases: rows.filter((r) => r.status !== "resolved" && r.status !== "closed").length,
+        documentsTotal, unreadNotifications,
+        casesByStatus: [...byStatus.entries()].map(([status, count]) => ({ status, count })),
+        urgent: reminders.slice(0, 10),
+        copilot: prefs.copilotEnabled
+          ? copilotSteps(rows.map((r) => ({ id: r.id, title: r.title, status: r.status, sentAt: r.sentAt, updatedAt: r.updatedAt })), reminders, now)
+          : [],
+        preferences: prefs,
+      };
+    },
+  }),
+
+  addDocument: defineAction({
+    description: "Attaches evidence to a case you own. The file is validated in memory (real type by magic bytes, size cap, SHA-256 duplicate check), categorised, and then DISCARDED — only metadata and PII-masked extracted text are stored. No file is kept, no public URL exists. Duplicate files are refused.",
+    request: z.object({
+      id: z.number().int().positive(), accessToken: z.string().max(200).default(""),
+      fileName: z.string().trim().min(1).max(180),
+      contentBase64: z.string().min(4).max(2_100_000),
+      extractedText: z.string().max(8000).default(""),
+    }),
+    response: z.object({
+      document: z.object({
+        id: z.number(), category: z.string(), categoryLabel: z.string(), fileName: z.string(),
+        mimeType: z.string(), sizeBytes: z.number(), sha256: z.string(), createdAt: z.string(),
+      }),
+      evidence: z.object({ score: z.number(), level: z.enum(["strong", "medium", "weak"]), present: z.array(z.string()), missing: z.array(z.string()), note: z.string() }),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const row = await loadOwnedCase(ctx, args.id, args.accessToken);
+      const existing = await db.select().from(schema.caseDocuments)
+        .where(eq(schema.caseDocuments.caseId, args.id));
+      if (existing.length >= MAX_DOCUMENTS_PER_CASE)
+        throw new Error(`This case already has ${MAX_DOCUMENTS_PER_CASE} evidence files. Delete one before adding another.`);
+      const validated = validateDocument({
+        fileName: args.fileName, contentBase64: args.contentBase64,
+        extractedText: args.extractedText, pnr: readPnr(row),
+      });
+      if (existing.some((d) => d.sha256 === validated.sha256))
+        throw new Error("That exact file is already attached to this case (duplicate detected by file fingerprint).");
+      let inserted;
+      try {
+        [inserted] = await db.insert(schema.caseDocuments).values({
+          caseId: args.id, ownerId: ownerId(ctx), category: validated.category,
+          fileName: validated.safeFileName, mimeType: validated.mimeType,
+          sizeBytes: validated.sizeBytes, sha256: validated.sha256,
+          extractedText: validated.storedText, createdAt: Date.now(),
+        }).returning();
+      } catch {
+        // Unique (case_id, sha256): a concurrent duplicate upload lost the race.
+        throw new Error("That exact file is already attached to this case (duplicate detected by file fingerprint).");
+      }
+      if (!inserted) throw new Error("Could not attach that file. Please try again.");
+      await db.insert(schema.caseEvents).values({
+        caseId: args.id, kind: "document",
+        title: `Evidence attached: ${categoryLabel(validated.category)}`,
+        detail: `${validated.safeFileName} (${validated.mimeType}, ${validated.sizeBytes} bytes). File itself is not stored — keep your original.`,
+        eventDate: new Date().toISOString().slice(0, 10),
+      });
+      await logEvent(ctx, "document_added");
+      ctx.invalidateQueries();
+      return {
+        document: {
+          id: inserted.id, category: inserted.category, categoryLabel: categoryLabel(inserted.category),
+          fileName: inserted.fileName, mimeType: inserted.mimeType, sizeBytes: inserted.sizeBytes,
+          sha256: inserted.sha256, createdAt: new Date(inserted.createdAt).toISOString(),
+        },
+        evidence: documentEvidenceScore([...existing.map((d) => d.category), validated.category]),
+      };
+    },
+  }),
+
+  listDocuments: defineAction({
+    description: "Lists evidence metadata for a case you own, with the evidence timeline (documents + case events) and evidence score. Metadata only — files are never stored or served.",
+    request: z.object({ id: z.number().int().positive(), accessToken: z.string().max(200).default("") }),
+    response: z.object({
+      documents: z.array(z.object({
+        id: z.number(), category: z.string(), categoryLabel: z.string(), fileName: z.string(),
+        mimeType: z.string(), sizeBytes: z.number(), sha256: z.string(),
+        extractedText: z.string(), createdAt: z.string(),
+      })),
+      evidence: z.object({ score: z.number(), level: z.enum(["strong", "medium", "weak"]), present: z.array(z.string()), missing: z.array(z.string()), note: z.string() }),
+      timeline: z.array(z.object({ at: z.string(), kind: z.string(), label: z.string() })),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      await loadOwnedCase(ctx, args.id, args.accessToken);
+      const docs = await db.select().from(schema.caseDocuments)
+        .where(eq(schema.caseDocuments.caseId, args.id)).orderBy(asc(schema.caseDocuments.id));
+      const events = await db.select().from(schema.caseEvents)
+        .where(eq(schema.caseEvents.caseId, args.id)).orderBy(asc(schema.caseEvents.id));
+      const timeline = [
+        ...events.map((e) => ({ at: e.createdAt.toISOString(), kind: e.kind, label: e.title })),
+        ...docs.map((d) => ({ at: new Date(d.createdAt).toISOString(), kind: "document", label: `${categoryLabel(d.category)}: ${d.fileName}` })),
+      ].sort((a, b) => a.at.localeCompare(b.at));
+      return {
+        documents: docs.map((d) => ({
+          id: d.id, category: d.category, categoryLabel: categoryLabel(d.category),
+          fileName: d.fileName, mimeType: d.mimeType, sizeBytes: d.sizeBytes,
+          sha256: d.sha256, extractedText: d.extractedText,
+          createdAt: new Date(d.createdAt).toISOString(),
+        })),
+        evidence: documentEvidenceScore(docs.map((d) => d.category)),
+        timeline,
+      };
+    },
+  }),
+
+  deleteDocument: defineAction({
+    description: "Deletes one evidence metadata record from a case you own. (The file itself was never stored.)",
+    request: z.object({
+      id: z.number().int().positive(), accessToken: z.string().max(200).default(""),
+      documentId: z.number().int().positive(),
+    }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      await loadOwnedCase(ctx, args.id, args.accessToken);
+      const deleted = await db.delete(schema.caseDocuments)
+        .where(and(eq(schema.caseDocuments.id, args.documentId), eq(schema.caseDocuments.caseId, args.id)))
+        .returning();
+      if (deleted.length === 0) throw new Error("That evidence file no longer exists on this case.");
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  communityAnalytics: defineAction({
+    description: "Anonymised community analytics: aggregate counts only over passenger-reported (UNVERIFIED) cases, small groups suppressed, no names/PNRs/emails/case ids/free text, dates no finer than a month.",
+    request: z.object({}),
+    response: z.object({
+      generatedAt: z.string(), verified: z.literal(false), disclaimer: z.string(),
+      minCellSize: z.number(), totalCases: z.number().nullable(),
+      byAirline: z.array(z.object({ label: z.string(), count: z.number() })),
+      byOrigin: z.array(z.object({ label: z.string(), count: z.number() })),
+      byDisruption: z.array(z.object({ label: z.string(), count: z.number() })),
+      byReason: z.array(z.object({ label: z.string(), count: z.number() })),
+      byStatus: z.array(z.object({ label: z.string(), count: z.number() })),
+      byMonth: z.array(z.object({ label: z.string(), count: z.number() })),
+    }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      // Minimised projection only: no PII columns are ever selected here.
+      const rows = await db.select({
+        airline: schema.cases.airline, origin: schema.cases.origin,
+        disruptionType: schema.cases.disruptionType, reasonCategory: schema.cases.reasonCategory,
+        status: schema.cases.status, createdAt: schema.cases.createdAt,
+      }).from(schema.cases).limit(5000);
+      await logEvent(ctx, "community_analytics");
+      return buildCommunityAnalytics(rows.map((r) => ({
+        airline: r.airline, origin: r.origin, disruptionType: r.disruptionType,
+        reasonCategory: r.reasonCategory, status: r.status,
+        month: r.createdAt.toISOString().slice(0, 7),
+      })));
+    },
+  }),
+
   deleteCase: defineAction({
     description: "Permanently deletes a case and its timeline, including any stored PNR and evidence text.",
     request: z.object({ id: z.number().int().positive(), accessToken: z.string().max(200).default("") }),
@@ -1508,6 +1791,7 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       await loadOwnedCase(ctx, args.id, args.accessToken);
       await db.batch([
+        db.delete(schema.caseDocuments).where(eq(schema.caseDocuments.caseId, args.id)),
         db.delete(schema.caseEvents).where(eq(schema.caseEvents.caseId, args.id)),
         db.delete(schema.notifications).where(eq(schema.notifications.caseId, args.id)),
         db.delete(schema.cases).where(eq(schema.cases.id, args.id)),

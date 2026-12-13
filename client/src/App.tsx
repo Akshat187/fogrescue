@@ -40,6 +40,7 @@ import { api, setAdminToken, type ApiResponse } from "./api";
 import { ocrScreenshot, validateScreenshotFile } from "./ocr";
 import heroImg from "./assets/fog-runway-hero.svg";
 import { DelayedPage } from "./Delayed";
+import { DashboardPage, DocumentsPanel, TurnstileWidget } from "./Dashboard";
 
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
   return (
@@ -95,7 +96,7 @@ type Verdict = ApiResponse<typeof api, "checkRights">["verdict"];
 type CaseDetail = ApiResponse<typeof api, "getCase">;
 type Readiness = ApiResponse<typeof api, "checkRights">["readiness"];
 type CaseSummary = ApiResponse<typeof api, "listCases">["cases"][number];
-type View = "home" | "delayed" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "weather" | "login" | "register" | "forgot" | "reset" | "account";
+type View = "home" | "dashboard" | "delayed" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "weather" | "login" | "register" | "forgot" | "reset" | "account";
 type AuthUser={id:number;email:string;name:string};
 async function authCall(path:string,body?:unknown){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error??"Request failed.");return j;}
 function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-[#0b1220] shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
@@ -699,7 +700,7 @@ export function App() {
   // Account state: logged-in user, guest, or owner mode (admin token).
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
   const ownerMode = !!account.data?.ownerMode;
-  const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["delayed","check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
+  const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["dashboard","delayed","check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
   const [view, setView] = useState<View>(() => pathView());
   const [navDepth, setNavDepth] = useState(0);
   useEffect(()=>{const onPop=()=>{setView(pathView());setNavDepth(d=>Math.max(0,d-1));};window.addEventListener("popstate",onPop);return ()=>window.removeEventListener("popstate",onPop);},[]);
@@ -745,7 +746,6 @@ export function App() {
   const navBtn = (v: View, label: string, short?: string) => (
     <button
       type="button"
-      aria-label={label}
       onClick={() => go(v)}
       aria-current={view === v || (v === "cases" && view === "case") ? "page" : undefined}
       className={cx(
@@ -763,6 +763,7 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-[var(--accent-strong)] focus:px-4 focus:py-2 focus:font-bold focus:text-[var(--on-accent)]">Skip to main content</a>
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <header className="tower-header sticky top-0 z-40 border-b border-slate-700/60 pt-safe backdrop-blur">
         <nav aria-label="FogRescue sections" className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-3 py-2.5 sm:px-6">
@@ -774,6 +775,7 @@ export function App() {
           {navBtn("delayed", "My flight is delayed", "Delayed")}
           {navBtn("check", "Check my rights", "Check rights")}
           {navBtn("cases", "My cases", "Cases")}
+          {navBtn("dashboard", "Dashboard", "Dash")}
           {navBtn("weather", "Fog watch", "Fog")}
           {navBtn("rights", "DGCA rights", "DGCA")}
           {account.data?.user ? navBtn("account", "Dashboard", "Account") : navBtn("login", "Log in", "Log in")}
@@ -795,6 +797,7 @@ export function App() {
           </a>
         </nav>
       </header>
+      <div id="main-content">
       {view !== "home" ? <BackBar label={view} onBack={back} /> : null}
 
       {view === "home" ? (
@@ -817,6 +820,7 @@ export function App() {
           caseCount={caseCount}
         />
       ) : null}
+      {view === "dashboard" ? <DashboardPage accessTokens={Object.values(loadCaseTokens())} onOpenCase={openCase} onCheck={() => go("check")} onLogin={() => go("login")} /> : null}
       {view === "delayed" ? <DelayedPage onCheck={() => go("check")} onWeather={() => go("weather")} /> : null}
       {view === "check" ? (
         <CheckRights
@@ -840,6 +844,7 @@ export function App() {
       {view === "rights" ? <RightsLibrary onCheck={() => go("check")} /> : null}
       {view === "privacy" || view === "terms" || view === "disclaimer" ? <LegalPage section={view} /> : null}
 
+      </div>
       <nav aria-label="Mobile" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 rounded-3xl border border-[var(--border)] bg-white/95 p-1.5 shadow-2xl backdrop-blur sm:hidden">
         {([["home","Home",House],["delayed","Delayed",Plane],["check","Check",SearchCheck],["cases","Cases",FolderOpen],[account.data?.user?"account":"login",account.data?.user?"Account":"Log in",UserRound]] as const).map(([v,label,Icon])=>(
           <button key={label} type="button" onClick={()=>go(v as View)} aria-current={view===v?"page":undefined} className={cx("flex flex-col items-center gap-0.5 rounded-2xl px-2 py-2 text-[11px] font-bold",view===v?"bg-[var(--accent-strong)] text-[var(--on-accent)]":"text-[var(--dim)]")}><Icon className="h-5 w-5" aria-hidden/>{label}</button>))}
@@ -976,11 +981,13 @@ function Home({
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Could not start the human check. Please try again."),
   });
+  const [turnstileToken, setTurnstileToken] = useState("");
   const extract = useMutation({
     mutationFn: (t: string) =>
       api.extractEvidence({
         text: t,
         clientId: getClientId(),
+        ...(turnstileToken ? { turnstileToken } : {}),
         ...(challenge && challengeAnswer.trim() !== ""
           ? { challenge: { id: challenge.id, answer: Number(challengeAnswer) } }
           : {}),
@@ -1094,6 +1101,7 @@ function Home({
                 {error}
               </p>
             ) : null}
+            <TurnstileWidget onToken={setTurnstileToken} />
             {challenge ? (
               <HumanCheck challenge={challenge} answer={challengeAnswer} setAnswer={setChallengeAnswer} onRetry={submit} busy={extract.isPending} />
             ) : null}
@@ -1958,6 +1966,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     },
     onError: fail,
   });
+  const [replyTurnstileToken, setReplyTurnstileToken] = useState("");
   const analyse = useMutation({
     mutationFn: () =>
       api.analyseReply({
@@ -1965,6 +1974,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
         accessToken: token,
         replyText: reply.trim(),
         clientId: getClientId(),
+        ...(replyTurnstileToken ? { turnstileToken: replyTurnstileToken } : {}),
         ...(replyChallenge && replyChallengeAnswer.trim() !== ""
           ? { challenge: { id: replyChallenge.id, answer: Number(replyChallengeAnswer) } }
           : {}),
@@ -2306,6 +2316,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
             >
               {analyse.isPending ? "Checking reply…" : "Check this reply"}
             </button>
+            <TurnstileWidget onToken={setReplyTurnstileToken} />
             {replyChallenge ? (
               <HumanCheck
                 challenge={replyChallenge}
@@ -2353,6 +2364,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
             ) : null}
           </section>
 
+          <DocumentsPanel caseId={id} accessToken={token} />
           <section aria-label="AirSewa escalation" className="rounded-3xl border border-[var(--border)] bg-[var(--ink)] p-5 text-white sm:p-6">
             <h2 className="flex items-center gap-2 font-bold">
               <Landmark className="h-5 w-5 text-amber-300" aria-hidden /> Escalate to AirSewa

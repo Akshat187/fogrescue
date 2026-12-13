@@ -1,0 +1,6 @@
+# FogRescue Operations Runbook
+Health: /healthz (process+DB, minimal), /readyz (DB probe), /metrics + getStats (owner token; counts/config booleans only). Logs: one JSON object per line (ts, level, event, scrubbed fields); http_request lines carry method/path-template/action/status/ms only.
+Incidents: site down -> check Railway deploy/volume, /readyz, recent structured logs (event=http_error). AI reader paused -> caps or Turnstile misconfiguration (log event=turnstile_misconfigured; set both keys or neither). PNR unreadable -> FOGRESCUE_PNR_KEY changed/lost; restore original key (cases otherwise intact). Weather stale -> provider freshness labels; never override with invented data.
+Backups: encrypted scheduler q6h when configured; `npm run backup` CLI with --verify/--restore (refuses overwrite). Restore drill: restore to a scratch path, boot with FOGRESCUE_DB_PATH pointed there, check /readyz + case counts. Migration failure at boot rolls back that migration transactionally and refuses to start — fix forward or restore pre-deploy backup; never hand-edit the ledger.
+Retention: daily in-server purge (FOGRESCUE_PURGE_SCHEDULE=off disables) or `npm run purge`. Graceful shutdown on SIGTERM/SIGINT stops scheduler timers first.
+Owner-only actions (never from code tasks): prod env changes, billing, account creation, domain/DNS.

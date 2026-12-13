@@ -1,4 +1,4 @@
-import { index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const cases = sqliteTable("cases", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -234,3 +234,38 @@ export const authAttempts = sqliteTable(
   },
   (table) => [index("idx_auth_attempts_bucket_created").on(table.bucketHash, table.createdAt)],
 );
+
+// Document intelligence (migration 0012): metadata only — file bytes are
+// validated in memory and discarded; no path, no public URL. extracted_text
+// is PII-masked before storage. Unique (case_id, sha256) = duplicate guard.
+export const caseDocuments = sqliteTable(
+  "case_documents",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    caseId: integer("case_id").notNull(),
+    ownerId: text("owner_id"),
+    category: text("category").notNull().default("other"),
+    fileName: text("file_name").notNull().default(""),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    extractedText: text("extracted_text").notNull().default(""),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("idx_case_documents_case_sha").on(table.caseId, table.sha256),
+    index("idx_case_documents_case").on(table.caseId, table.createdAt),
+  ],
+);
+
+// Notification/copilot/language preferences (migration 0012), keyed by the
+// same owner identity cases use. In-app only; nothing is emailed/pushed.
+export const userPreferences = sqliteTable("user_preferences", {
+  ownerId: text("owner_id").primaryKey(),
+  language: text("language").notNull().default("en"),
+  deadlineReminders: integer("deadline_reminders").notNull().default(1),
+  caseUpdates: integer("case_updates").notNull().default(1),
+  weatherAlerts: integer("weather_alerts").notNull().default(0),
+  copilotEnabled: integer("copilot_enabled").notNull().default(1),
+  updatedAt: integer("updated_at").notNull(),
+});

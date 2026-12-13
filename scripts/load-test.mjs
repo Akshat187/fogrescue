@@ -1,4 +1,5 @@
-// Phase 1 load test: N concurrent users hitting the real HTTP server.
+// Load/concurrency test: N concurrent users hitting the real HTTP server
+// (checkRights, healthz, communityAnalytics, getDashboard, capped AI extract).
 // Usage: npm run build && npm run loadtest -- [users=50] [rounds=4]
 // Boots the built server on a scratch DB (workspace TMPDIR), fires
 // concurrent checkRights + extractEvidence (deterministic fallback, no AI
@@ -51,6 +52,10 @@ try {
       await timed("checkRights", () => fetch(`${base}/actions`, { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "checkRights", args: { ...facts, evidenceText: "", pnr: "" } }) }), out);
       await timed("healthz", () => fetch(`${base}/healthz`), out);
+      await timed("communityAnalytics", () => fetch(`${base}/actions`, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "communityAnalytics", args: {} }) }), out);
+      await timed("getDashboard", () => fetch(`${base}/actions`, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "getDashboard", args: { accessTokens: [] } }) }), out);
       if (round === 0) await timed("extractEvidence", () => fetch(`${base}/actions`, { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "extractEvidence", args: { text: "IndiGo 6E-2134 Delhi to Mumbai on 20 Dec 2026 cancelled due to dense fog. PNR ABC123.", clientId: `load-${u}` } }) }), out);
     }

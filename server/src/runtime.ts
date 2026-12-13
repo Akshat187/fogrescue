@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { drizzle, type SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
 import { z } from "zod";
+import { logger } from "./logger.js";
 
 export { z };
 
@@ -261,7 +262,7 @@ async function inferenceComplete<T>(prompt: string, options: InferenceOptions<T>
     return options.schema.parse(JSON.parse(content));
   } catch (error) {
     if (options.fallback) {
-      console.error("Inference failed; using deterministic fallback.", error);
+      logger.error("inference_failed_fallback", { error });
       return options.fallback();
     }
     throw error;

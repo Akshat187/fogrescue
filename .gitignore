@@ -12,3 +12,5 @@ data/
 **/.tsbuildinfo.*
 .DS_Store
 .fogrescue-test-*/
+test-results/
+playwright-report/

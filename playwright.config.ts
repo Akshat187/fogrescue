@@ -1,0 +1,50 @@
+// Playwright browser tests (13 Dec 2026). Boots the BUILT server on a
+// scratch database — run `npm run build` first, then `npm run test:browser`.
+// First time only: `npx playwright install chromium` (downloads Chromium).
+// In CI/sandboxes where the browser download is blocked, the HTTP E2E
+// suite (tests/e2e.test.ts, part of `npm test`) still covers the flows;
+// see docs/TESTING.md. Set PLAYWRIGHT_BROWSERS_PATH to keep the browser
+// under TMPDIR on shared machines.
+import { defineConfig, devices } from "@playwright/test";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+const PORT = 18788;
+const dbPath = join(process.env.TMPDIR ?? tmpdir(), `fogrescue-playwright-${process.pid}.db`);
+
+export default defineConfig({
+  testDir: "./e2e-browser",
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  fullyParallel: false,
+  workers: 1,
+  reporter: [["list"]],
+  use: {
+    baseURL: `http://127.0.0.1:${PORT}`,
+    trace: "retain-on-failure",
+  },
+  projects: [
+    { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "mobile-375",
+      use: { ...devices["Pixel 7"], viewport: { width: 375, height: 812 } },
+    },
+  ],
+  webServer: {
+    command: "node server/dist/index.js",
+    url: `http://127.0.0.1:${PORT}/healthz`,
+    reuseExistingServer: false,
+    timeout: 60_000,
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      HOST: "127.0.0.1",
+      FOGRESCUE_DB_PATH: dbPath,
+      FOGRESCUE_BACKUP_SCHEDULE: "off",
+      FOGRESCUE_PURGE_SCHEDULE: "off",
+      // Deterministic fallback extraction in tests: no AI spend, no keys.
+      INFERENCE_API_KEY: "",
+      INFERENCE_MODEL: "",
+    },
+  },
+});

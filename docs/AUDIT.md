@@ -1,0 +1,8 @@
+# FogRescue Audit
+Updated 13 Dec 2026 (master round). Companion: ISSUE_REGISTER.md (status per item), FOGRESCUE_COMPLETE_AUDIT.md (Phase 0 snapshot, historical).
+## Verdict
+Code core is production-grade for a single-replica deployment; remaining blockers are owner accounts/payments/legal review, not code (see ISSUE_REGISTER "Owner blockers").
+## Verified in code + tests (13 Dec 2026)
+Deterministic DGCA rules (fog never = cash compensation; claimed cause = uncertain), PNR AES-256-GCM fail-closed + scrubbed secondary fields, hashed case tokens + lockout, scrypt accounts + HttpOnly sessions, atomic auth/AI rate limits, Turnstile all-or-none fail-closed (arithmetic challenge fallback), structured JSON logs with PII scrub, document intelligence (magic-byte validation, duplicate hash, categorisation, evidence score/timeline, metadata-only storage, no public URLs), dashboard + deterministic copilot + notification preferences, anonymised community analytics (aggregate-only, small-cell suppression, unverified label), Winter Disruption Assistant (no fake seats/prices/status), weather METAR/Open-Meteo with freshness, in-app notifications, export/delete account, encrypted backups + restore, scheduler, /healthz /readyz /metrics, Playwright browser + axe tests, HTTP E2E, load/concurrency script, migration rollback tests.
+## Known limits
+Single SQLite replica (WAL); App.tsx monolith; no paid flight/inventory provider; reset email/backup storage/uptime alerts/Turnstile keys/Railway payment/custom domain are owner-configured; professional legal + DPDP review pending; community data is passenger-reported and unverified by design.

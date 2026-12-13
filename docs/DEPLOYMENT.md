@@ -1,0 +1,5 @@
+# FogRescue Deployment
+Canonical operator guide: ../DEPLOY.md (env vars, Railway, backups, scheduler). Summary: build with `npm ci && npm run build`, run `npm start` (PORT/HOST env), DB at FOGRESCUE_DB_PATH on a persistent volume, migrations auto-apply transactionally at boot.
+Required env for production: FOGRESCUE_PNR_KEY (base64 32 bytes), FOGRESCUE_ADMIN_TOKEN. Optional all-or-none groups (partial = fail-closed): Resend mail (3 vars), backup S3 (4 vars + FOGRESCUE_BACKUP_KEY), Turnstile (FOGRESCUE_TURNSTILE_SITE_KEY + FOGRESCUE_TURNSTILE_SECRET_KEY), FlightAware (FOGRESCUE_FLIGHT_PROVIDER=flightaware + FOGRESCUE_FLIGHT_API_KEY), inference (INFERENCE_API_KEY + INFERENCE_MODEL).
+Rollback: redeploy the previous image/commit; DB migrations are forward-only — restore the pre-deploy encrypted backup if a migration must be undone (see OPERATIONS_RUNBOOK.md). Never edit prod env/billing from code tasks.
+CI: .github/workflows/ci.yml (typecheck+test+build on push/PR). Browser tests are run locally/optionally (`npm run test:browser`) because they download Chromium.

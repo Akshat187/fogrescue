@@ -82,6 +82,11 @@ export function exportMyData(sqlite: DatabaseSync, user: SessionUser) {
         kind: e.kind, title: scrub(String(e.title ?? ""), pnr), detail: scrub(String(e.detail ?? ""), pnr),
         eventDate: e.event_date, createdAt: iso(e.created_at),
       })),
+      // Document metadata only (files were never stored); text already
+      // PII-masked at upload, scrubbed again here for the case PNR.
+      documents: (sqlite.prepare("SELECT category,file_name,mime_type,size_bytes,sha256,extracted_text,created_at FROM case_documents WHERE case_id=? ORDER BY id ASC").all(r.id) as any[])
+        .map((d) => ({ category: d.category, fileName: scrub(String(d.file_name ?? ""), pnr), mimeType: d.mime_type,
+          sizeBytes: d.size_bytes, sha256: d.sha256, extractedText: scrub(String(d.extracted_text ?? ""), pnr), createdAt: iso(d.created_at) })),
     };
   });
   const allPnrs = caseRows.map((r) => plainPnr(r)).filter(Boolean);
@@ -103,6 +108,9 @@ export function exportMyData(sqlite: DatabaseSync, user: SessionUser) {
     profile: { id: profile.id, email: profile.email, name: profile.name, createdAt: iso(profile.created_at) },
     cases,
     notifications,
+    preferences: (() => { const pr = sqlite.prepare("SELECT language,deadline_reminders,case_updates,weather_alerts,copilot_enabled,updated_at FROM user_preferences WHERE owner_id=?").get(ownerId) as any;
+      return pr ? { language: pr.language, deadlineReminders: pr.deadline_reminders === 1, caseUpdates: pr.case_updates === 1,
+        weatherAlerts: pr.weather_alerts === 1, copilotEnabled: pr.copilot_enabled === 1, updatedAt: iso(pr.updated_at) } : null; })(),
     // Issue reports are stored without any account link (kind + airline +
     // PII-masked detail only), so they cannot be attributed to a user and
     // are honestly reported as not exportable rather than guessed at.
@@ -132,11 +140,13 @@ export function deleteMyAccount(
   sqlite.exec("BEGIN");
   try {
     for (const caseId of caseIds) {
+      sqlite.prepare("DELETE FROM case_documents WHERE case_id=?").run(caseId);
       sqlite.prepare("DELETE FROM case_events WHERE case_id=?").run(caseId);
       sqlite.prepare("DELETE FROM access_attempts WHERE case_id=?").run(caseId);
       sqlite.prepare("DELETE FROM notifications WHERE case_id=?").run(caseId);
     }
     sqlite.prepare("DELETE FROM notifications WHERE owner_id=?").run(ownerId);
+    sqlite.prepare("DELETE FROM user_preferences WHERE owner_id=?").run(ownerId);
     sqlite.prepare("DELETE FROM cases WHERE owner_id=?").run(ownerId);
     sqlite.prepare("DELETE FROM sessions WHERE user_id=?").run(user.id);
     sqlite.prepare("DELETE FROM password_resets WHERE user_id=?").run(user.id);
