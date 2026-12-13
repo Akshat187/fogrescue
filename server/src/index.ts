@@ -9,6 +9,7 @@ import { BACKUP_RETENTION_CAVEAT, deleteMyAccount, exportMyData } from "./privac
 import type { WeatherProvider } from "./intelligence.js";
 import { clearCookie, createSession, destroySession, loginUser, registerUser, requestReset, resetPassword, sessionCookie, userFromCookie } from "./auth.js";
 import { runBackup } from "./backup.js";
+import { allowAttempt, AUTH_LIMITS } from "./ratelimit.js";
 import { startScheduler, type SchedulerStatus } from "./scheduler.js";
 import {
   createActionContext,
@@ -139,16 +140,36 @@ export function createFogRescueServer(
         }
         if (request.method !== "POST") { sendJson(response, 405, { error: "Use POST." }); return; }
         const body = await readJsonBody(request) as any;
+        // Atomic rate limits (ratelimit.ts). IP = first XFF hop (Railway
+        // proxy) else socket address. Forgot stays enumeration-safe:
+        // limited requests get the same generic 200, just no token/email.
+        const ip = String(request.headers["x-forwarded-for"] ?? "").split(",")[0]!.trim() || request.socket.remoteAddress || "unknown";
+        const email = String(body?.email ?? "").trim().toLowerCase();
+        const tooMany = () => sendJson(response, 429, { error: "Too many attempts. Please wait a few minutes and try again." });
         try {
-          if (url.pathname === "/auth/register" || url.pathname === "/auth/login") {
-            const user = url.pathname.endsWith("register") ? registerUser(database.sqlite, body) : loginUser(database.sqlite, body);
+          if (url.pathname === "/auth/register") {
+            if (!allowAttempt(database.sqlite, "register_ip", ip, AUTH_LIMITS.registerPerIp.limit, AUTH_LIMITS.registerPerIp.windowMs)) { tooMany(); return; }
+            const user = registerUser(database.sqlite, body);
+            sendJson(response, 200, { user }, { "set-cookie": sessionCookie(createSession(database.sqlite, user.id), secure) });
+          } else if (url.pathname === "/auth/login") {
+            const okIp = allowAttempt(database.sqlite, "login_ip", ip, AUTH_LIMITS.loginPerIp.limit, AUTH_LIMITS.loginPerIp.windowMs);
+            const okPair = allowAttempt(database.sqlite, "login_email_ip", `${email}|${ip}`, AUTH_LIMITS.loginPerEmailIp.limit, AUTH_LIMITS.loginPerEmailIp.windowMs);
+            if (!okIp || !okPair) { tooMany(); return; }
+            const user = loginUser(database.sqlite, body);
             sendJson(response, 200, { user }, { "set-cookie": sessionCookie(createSession(database.sqlite, user.id), secure) });
           } else if (url.pathname === "/auth/logout") {
             destroySession(database.sqlite, cookie);
             sendJson(response, 200, { ok: true }, { "set-cookie": clearCookie(secure) });
           } else if (url.pathname === "/auth/forgot") {
+            const okEmail = allowAttempt(database.sqlite, "forgot_email", email, AUTH_LIMITS.forgotPerEmail.limit, AUTH_LIMITS.forgotPerEmail.windowMs);
+            const okIp = allowAttempt(database.sqlite, "forgot_ip", ip, AUTH_LIMITS.forgotPerIp.limit, AUTH_LIMITS.forgotPerIp.windowMs);
+            if (!okEmail || !okIp) {
+              sendJson(response, 200, { message: "If an account exists for that email, password reset instructions have been sent." });
+              return;
+            }
             sendJson(response, 200, await requestReset(database.sqlite, body));
           } else if (url.pathname === "/auth/reset") {
+            if (!allowAttempt(database.sqlite, "reset_ip", ip, AUTH_LIMITS.resetPerIp.limit, AUTH_LIMITS.resetPerIp.windowMs)) { tooMany(); return; }
             resetPassword(database.sqlite, body); sendJson(response, 200, { ok: true });
           } else sendJson(response, 404, { error: "Unknown auth route." });
         } catch (e) { sendJson(response, 400, { error: e instanceof Error ? e.message : "Auth failed." }); }
@@ -240,7 +261,21 @@ if (isMain) {
       return dispatchAction(Actions, context, "purgeOldCases", {});
     },
   });
-  createFogRescueServer(database, scheduler.status).listen(port, host, () => {
+  const server = createFogRescueServer(database, scheduler.status).listen(port, host, () => {
     console.log(`FogRescue listening on http://${host}:${port}`);
   });
+  // Graceful shutdown: stop scheduler timers (incl. first-run timeouts)
+  // and close HTTP + DB so Railway deploys never kill a backup mid-write
+  // via a timer firing during teardown.
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`FogRescue ${signal}: stopping scheduler and closing server.`);
+    scheduler.stop();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 10_000).unref();
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 }

@@ -58,3 +58,13 @@ export function maskPii(text: string): MaskedText {
   sub(/\b\d{3}-?\d{10}\b/g, "[ticket masked]");
   return { masked: text, pnr, maskedCount: count };
 }
+
+/** Replace every occurrence of a known PNR (any case) with its masked form.
+ * Used so evidence text / stored letters / exports never carry the full
+ * PNR in plaintext secondary fields; the only stored copy is pnr_enc. */
+export function scrubPnr(text: string, pnr: string | null | undefined): string {
+  if (!text || !pnr || pnr.trim().length < 4) return text;
+  const clean = pnr.trim();
+  const masked = clean.slice(0, 2).toUpperCase() + "•".repeat(Math.max(2, clean.length - 2));
+  return text.replace(new RegExp(clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), masked);
+}

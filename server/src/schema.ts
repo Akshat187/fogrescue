@@ -222,3 +222,15 @@ export const notifications = sqliteTable(
   },
   (table) => [index("idx_notifications_owner").on(table.ownerId, table.readAt, table.createdAt)],
 );
+
+// Atomic auth rate limiting (migration 0011): hashed buckets only.
+export const authAttempts = sqliteTable(
+  "auth_attempts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    bucketHash: text("bucket_hash").notNull(),
+    kind: text("kind").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [index("idx_auth_attempts_bucket_created").on(table.bucketHash, table.createdAt)],
+);

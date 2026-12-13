@@ -27,7 +27,9 @@ that way:
    `npm run backup`, or any external cron with volume access). A
    backup that lives only on the same volume protects against nothing.
    Restore-test any snapshot without touching the live DB:
-   `npm run backup -- --verify <file>` (decrypts + integrity-checks).
+   `npm run backup -- --verify <file>` (decrypts + integrity-checks), or
+   a full restore with `npm run backup -- --restore <file> <dest.db>`
+   (decrypts, verifies, writes mode 0600, refuses to overwrite).
 2. **Encryption-key backup, stored separately.** `FOGRESCUE_PNR_KEY` and
    `FOGRESCUE_ADMIN_TOKEN` live in Railway environment variables; export
    copies once into the owner's password manager, never next to the DB

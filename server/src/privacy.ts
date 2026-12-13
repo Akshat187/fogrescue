@@ -17,6 +17,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { decryptPnr, maskPnr } from "./actions.js";
 import { verifyUserPassword, type SessionUser } from "./auth.js";
+import { scrubPnr } from "./pii.js";
 
 export const BACKUP_RETENTION_CAVEAT =
   "Deleting your account removes your data from the live FogRescue database immediately. Encrypted backups taken before deletion may still contain a copy until those backups rotate or expire under the operator's backup retention; FogRescue cannot reach into an already-taken backup to erase one account. If an old backup is ever restored, your deletion would need to be applied again.";
@@ -32,8 +33,7 @@ function plainPnr(row: any): string {
   return row.pnr ?? "";
 }
 function scrub(text: string, pnr: string): string {
-  if (!pnr || pnr.length < 4) return text;
-  return text.split(pnr).join(maskPnr(pnr));
+  return scrubPnr(text, pnr);
 }
 const iso = (ms: number | null | undefined) => (ms == null ? null : new Date(ms).toISOString());
 
@@ -57,12 +57,12 @@ export function exportMyData(sqlite: DatabaseSync, user: SessionUser) {
     }
     return {
       id: r.id,
-      title: r.title,
+      title: scrub(String(r.title ?? ""), pnr),
       status: r.status,
       facts: {
         airline: r.airline, flightNumber: r.flight_number, origin: r.origin, destination: r.destination,
         flightDate: r.flight_date, departureTime: r.departure_time, disruptionType: r.disruption_type,
-        reasonCategory: r.reason_category, reasonText: r.reason_text, noticeTiming: r.notice_timing,
+        reasonCategory: r.reason_category, reasonText: scrub(String(r.reason_text ?? ""), pnr), noticeTiming: r.notice_timing,
         blockTimeHours: r.block_time_hours, delayHours: r.delay_hours,
         checkedIn: r.checked_in == null ? null : r.checked_in === 1,
         contactProvided: r.contact_provided == null ? null : r.contact_provided === 1,
@@ -79,17 +79,19 @@ export function exportMyData(sqlite: DatabaseSync, user: SessionUser) {
       createdAt: iso(r.created_at),
       updatedAt: iso(r.updated_at),
       events: events.map((e) => ({
-        kind: e.kind, title: e.title, detail: scrub(String(e.detail ?? ""), pnr),
+        kind: e.kind, title: scrub(String(e.title ?? ""), pnr), detail: scrub(String(e.detail ?? ""), pnr),
         eventDate: e.event_date, createdAt: iso(e.created_at),
       })),
     };
   });
+  const allPnrs = caseRows.map((r) => plainPnr(r)).filter(Boolean);
+  const scrubAll = (s: string) => allPnrs.reduce((acc, p) => scrub(acc, p), s);
   const notifications = (
     sqlite
       .prepare("SELECT id,case_id,kind,title,message,read_at,created_at FROM notifications WHERE owner_id=? ORDER BY id ASC")
       .all(ownerId) as any[]
   ).map((n) => ({
-    id: n.id, caseId: n.case_id, kind: n.kind, title: n.title, message: n.message,
+    id: n.id, caseId: n.case_id, kind: n.kind, title: scrubAll(String(n.title ?? "")), message: scrubAll(String(n.message ?? "")),
     readAt: iso(n.read_at), createdAt: iso(n.created_at),
   }));
   try {

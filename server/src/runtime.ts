@@ -29,6 +29,10 @@ export interface ActionContext {
   /** Injectable weather providers (tests stub these; production leaves unset
    * so the real METAR/Open-Meteo providers run — no fake weather in prod). */
   weatherProviders?: import("./intelligence.js").WeatherProvider[];
+  /** Raw sync SQLite handle for atomic check-and-record operations
+   * (AI rate-limit guard). Synchronous = no await between check and
+   * insert, so concurrent requests cannot race past a cap. */
+  sqlite?: DatabaseSync;
   inference: {
     complete<T>(prompt: string, options: InferenceOptions<T>): Promise<T>;
   };
@@ -301,6 +305,7 @@ export function createActionContext(
     ownerId: auth.user ? `user:${auth.user.id}` : auth.ownerId,
     user: auth.user ?? null,
     weatherProviders: opts.weatherProviders,
+    sqlite: database.sqlite,
     db: database.db,
     inference: { complete: inferenceComplete },
     // The standalone client owns React Query invalidation after mutations.

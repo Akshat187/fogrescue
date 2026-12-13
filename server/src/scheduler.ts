@@ -53,6 +53,9 @@ export function startScheduler(opts: {
   runPurge: () => Promise<unknown>;
   env?: NodeJS.ProcessEnv;
   log?: (msg: string) => void;
+  /** Test seam only; production defaults 60s/120s. */
+  firstBackupDelayMs?: number;
+  firstPurgeDelayMs?: number;
 }): { status: () => SchedulerStatus; stop: () => void } {
   const env = opts.env ?? process.env;
   const log = opts.log ?? console.log;
@@ -65,6 +68,8 @@ export function startScheduler(opts: {
   log(`FogRescue backup schedule: ${cfg.enabled ? cfg.reason : `OFF — ${cfg.reason}`}.`);
   log(`FogRescue retention purge schedule: ${purgeEnabled ? "daily" : "OFF (FOGRESCUE_PURGE_SCHEDULE=off)"}.`);
   const timers: ReturnType<typeof setInterval>[] = [];
+  const timeouts: ReturnType<typeof setTimeout>[] = [];
+  let stopped = false;
   let backupBusy = false;
   let purgeBusy = false;
   const tickBackup = async () => {
@@ -96,18 +101,20 @@ export function startScheduler(opts: {
   };
   if (cfg.enabled) {
     // First run shortly after boot (catches up after deploys), then q6h.
-    const first = setTimeout(() => void tickBackup(), 60_000);
+    const first = setTimeout(() => { if (!stopped) void tickBackup(); }, opts.firstBackupDelayMs ?? 60_000);
     first.unref?.();
+    timeouts.push(first);
     const t = setInterval(() => void tickBackup(), cfg.intervalHours * 3_600_000);
     t.unref?.();
     timers.push(t);
   }
   if (purgeEnabled) {
-    const first = setTimeout(() => void tickPurge(), 120_000);
+    const first = setTimeout(() => { if (!stopped) void tickPurge(); }, opts.firstPurgeDelayMs ?? 120_000);
     first.unref?.();
+    timeouts.push(first);
     const t = setInterval(() => void tickPurge(), 24 * 3_600_000);
     t.unref?.();
     timers.push(t);
   }
-  return { status: () => status, stop: () => timers.forEach(clearInterval) };
+  return { status: () => status, stop: () => { stopped = true; timers.forEach(clearInterval); timeouts.forEach(clearTimeout); } };
 }

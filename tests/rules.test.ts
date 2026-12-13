@@ -65,7 +65,9 @@ describe("fog cancellation", () => {
   });
   test("compensation wording is conditional on proven fog cause, not absolute", () => {
     const comp = item(base, "Cash compensation");
-    expect(comp?.status).toBe("not_entitled");
+    // Claimed fog is unverified until the airline proves it for THIS
+    // flight, so compensation is uncertain — never decided either way.
+    expect(comp?.status).toBe("uncertain");
     expect(comp?.title).toContain("proven cause");
     expect(comp?.detail).toContain("clearly attributable");
   });

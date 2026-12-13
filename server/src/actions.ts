@@ -5,7 +5,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
 import * as schema from "./schema.js";
 import { airSewaPack, claimLetter, decide, evidenceReadiness, missingEvidence, rightsReport, RULES_VERSION, type Facts, type Verdict } from "./rules.js";
 import { caseReminders, purgeDateFor, retentionDays } from "./deadlines.js";
-import { maskPii } from "./pii.js";
+import { maskPii, scrubPnr } from "./pii.js";
 import { AIRLINE_CONTACTS, contactsForAirline, contactsNextVerifyDue, contactsStale, mailtoLink } from "./nodal.js";
 import { buildIcs, caseCalendarEvents } from "./calendar.js";
 import { AIRPORTS, flightProviderConfig, getAirportWeather, getAllAirportWeather, getFlightStatus } from "./intelligence.js";
@@ -85,10 +85,60 @@ async function guardAiCall(
   challenge?: { id: string; answer: number },
   clientId?: string,
 ): Promise<void> {
-  const db = ctx.db<typeof schema>();
+  const limits = aiLimits();
+  const effectiveClientId = clientId?.trim() || "no-device";
   const now = Date.now();
-  const hourAgo = new Date(now - 3_600_000);
-  const dayAgo = new Date(now - 86_400_000);
+  const hourAgoMs = now - 3_600_000;
+  const dayAgoMs = now - 86_400_000;
+  // ATOMIC path (standalone): counts + challenge consumption + insert in
+  // one synchronous block on the raw SQLite handle — no await between
+  // check and record, so N concurrent requests cannot all read
+  // "under cap" and then all insert (the previous check-then-insert race).
+  if (ctx.sqlite) {
+    const sqlite = ctx.sqlite;
+    const count = (sql: string, ...params: unknown[]) =>
+      (sqlite.prepare(sql).get(...(params as never[])) as { n: number }).n;
+    const dayCount = count("SELECT COUNT(*) AS n FROM ai_calls WHERE created_at>=?", dayAgoMs);
+    if (dayCount >= limits.dailyTotal)
+      throw new Error("The AI reader is paused for today (daily safety limit reached). You can still enter the details manually — the rights check itself is free and unlimited.");
+    const mine = count(
+      "SELECT COUNT(*) AS n FROM ai_calls WHERE client_id=? AND created_at>=?",
+      effectiveClientId, hourAgoMs,
+    );
+    if (mine >= limits.clientHourly)
+      throw new Error("You've used the AI reader a lot in the last hour from this device. Please wait a few minutes and try again — entering the details manually is always free and unlimited.");
+    const hourCount = count(
+      "SELECT COUNT(*) AS n FROM ai_calls WHERE kind=? AND created_at>=?",
+      kind, hourAgoMs,
+    );
+    if (hourCount >= limits.featureHourly)
+      throw new Error("Lots of people are using the AI reader right now. Please wait a few minutes and try again — or enter the details manually below.");
+    if (hourCount >= limits.challengeThreshold) {
+      let ok = false;
+      if (challenge) {
+        const row = sqlite.prepare("SELECT answer, expires_at, used_at FROM challenges WHERE id=?").get(challenge.id) as
+          | { answer: number; expires_at: number; used_at: number | null }
+          | undefined;
+        if (row && row.used_at == null && row.expires_at >= now && row.answer === challenge.answer) {
+          // Single-use even under concurrency: only the first updater wins.
+          const r = sqlite
+            .prepare("UPDATE challenges SET used_at=? WHERE id=? AND used_at IS NULL")
+            .run(now, challenge.id);
+          ok = Number(r.changes) === 1;
+        }
+      }
+      if (!ok)
+        throw new Error(
+          "Human check needed: the AI reader is very busy, so please answer the quick human-check question and try again. (This keeps automated abuse from running up costs for everyone.)",
+        );
+    }
+    sqlite.prepare("INSERT INTO ai_calls(kind, client_id, created_at) VALUES(?,?,?)").run(kind, effectiveClientId, now);
+    return;
+  }
+  // Fallback (hosted artifact ctx without raw handle): previous logic.
+  const db = ctx.db<typeof schema>();
+  const hourAgo = new Date(hourAgoMs);
+  const dayAgo = new Date(dayAgoMs);
   const hourRows = await db
     .select({ id: schema.aiCalls.id })
     .from(schema.aiCalls)
@@ -97,24 +147,16 @@ async function guardAiCall(
     .select({ id: schema.aiCalls.id })
     .from(schema.aiCalls)
     .where(gte(schema.aiCalls.createdAt, dayAgo));
-  const limits = aiLimits();
   if (dayRows.length >= limits.dailyTotal)
     throw new Error("The AI reader is paused for today (daily safety limit reached). You can still enter the details manually — the rights check itself is free and unlimited.");
-  const effectiveClientId = clientId?.trim() || "no-device";
-  {
-    const mine = await db
-      .select({ id: schema.aiCalls.id })
-      .from(schema.aiCalls)
-      .where(and(eq(schema.aiCalls.clientId, effectiveClientId), gte(schema.aiCalls.createdAt, hourAgo)));
-    if (mine.length >= limits.clientHourly)
-      throw new Error("You've used the AI reader a lot in the last hour from this device. Please wait a few minutes and try again — entering the details manually is always free and unlimited.");
-  }
+  const mine = await db
+    .select({ id: schema.aiCalls.id })
+    .from(schema.aiCalls)
+    .where(and(eq(schema.aiCalls.clientId, effectiveClientId), gte(schema.aiCalls.createdAt, hourAgo)));
+  if (mine.length >= limits.clientHourly)
+    throw new Error("You've used the AI reader a lot in the last hour from this device. Please wait a few minutes and try again — entering the details manually is always free and unlimited.");
   if (hourRows.length >= limits.featureHourly)
     throw new Error("Lots of people are using the AI reader right now. Please wait a few minutes and try again — or enter the details manually below.");
-  // CAPTCHA-ready burst gate: once usage passes a soft threshold, each
-  // further AI call must carry a solved one-time human check. On the public
-  // deployment this same gate verifies a Cloudflare Turnstile token instead
-  // (see DEPLOY.md); the client flow is identical.
   if (hourRows.length >= limits.challengeThreshold) {
     const ok = challenge ? await consumeChallenge(ctx, challenge.id, challenge.answer) : false;
     if (!ok)
@@ -245,8 +287,9 @@ async function consumeChallenge(ctx: ActionContext, id: string, answer: number):
   const db = ctx.db<typeof schema>();
   const [row] = await db.select().from(schema.challenges).where(eq(schema.challenges.id, id)).limit(1);
   if (!row || row.usedAt != null || row.expiresAt < Date.now() || row.answer !== answer) return false;
-  await db.update(schema.challenges).set({ usedAt: Date.now() }).where(eq(schema.challenges.id, id));
-  return true;
+  const updated = await db.update(schema.challenges).set({ usedAt: Date.now() })
+    .where(and(eq(schema.challenges.id, id), isNull(schema.challenges.usedAt))).returning();
+  return updated.length === 1;
 }
 
 // Loads a case only if the caller owns it: either they present its access
@@ -603,12 +646,16 @@ export const Actions = {
       if (!ctx.user && !ctx.isAdmin) throw new Error("Please log in to save your case. Checking rights is free without an account.");
       const facts: Facts = args;
       const verdict = decide(facts);
-      const letter = claimLetter(facts, verdict, {
+      // PNR at rest: only pnr_enc holds the full PNR. Evidence and the
+      // stored letter are scrubbed to the masked form; getCase rehydrates
+      // the letter for the owner from the decrypted PNR.
+      const storedEvidence = scrubPnr(args.evidenceText, args.pnr);
+      const letter = scrubPnr(claimLetter(facts, verdict, {
         passengerName: args.passengerName,
         pnr: args.pnr,
         contactEmail: args.contactEmail,
-        evidenceText: args.evidenceText,
-      });
+        evidenceText: storedEvidence,
+      }), args.pnr);
       const title =
         [args.airline, args.flightNumber, [args.origin, args.destination].filter(Boolean).join(" → ")]
           .filter(Boolean)
@@ -647,7 +694,7 @@ export const Actions = {
           pnr: null,
           passengerName: args.passengerName,
           contactEmail: args.contactEmail,
-          evidenceText: args.evidenceText,
+          evidenceText: storedEvidence,
           verdictJson: JSON.stringify(verdict),
           claimLetter: letter,
           status: "claim_ready",
@@ -756,6 +803,19 @@ export const Actions = {
         .orderBy(asc(schema.caseEvents.id));
       const facts = rowToFacts(row);
       const plainPnr = readPnr(row, true);
+      // Legacy rows stored evidence/letter with the full PNR in plaintext:
+      // scrub in place on first owner open (same pattern as token upgrade).
+      const cleanEvidence = scrubPnr(row.evidenceText, plainPnr);
+      const cleanLetter = scrubPnr(row.claimLetter, plainPnr);
+      if (plainPnr && (cleanEvidence !== row.evidenceText || cleanLetter !== row.claimLetter)) {
+        await db.update(schema.cases)
+          .set({ evidenceText: cleanEvidence, claimLetter: cleanLetter })
+          .where(eq(schema.cases.id, row.id));
+      }
+      const maskedPnr = maskPnr(plainPnr);
+      const ownerLetter = plainPnr && maskedPnr
+        ? cleanLetter.split(maskedPnr).join(plainPnr)
+        : cleanLetter;
       const purge = purgeDateFor(row);
       return {
         id: row.id,
@@ -764,12 +824,12 @@ export const Actions = {
         pnrMasked: maskPnr(plainPnr),
         passengerName: row.passengerName,
         contactEmail: row.contactEmail,
-        evidenceText: row.evidenceText,
+        evidenceText: cleanEvidence,
         verdict: (() => { const v = parseVerdict(row.verdictJson); const fresh = decide(facts); if (!v.skeptic.note) { v.skeptic = fresh.skeptic; v.ruleTrace = fresh.ruleTrace; } if (!v.hindi.headline) v.hindi = fresh.hindi; return v; })(),
-        missing: missingEvidence({ ...facts, evidenceText: row.evidenceText, pnr: plainPnr }),
-        readiness: evidenceReadiness({ ...facts, evidenceText: row.evidenceText, pnr: plainPnr, passengerName: row.passengerName, contactEmail: row.contactEmail, hasAirlineReply: events.some((e) => /reply/i.test(e.kind + " " + e.title)) }),
-        claimLetter: row.claimLetter,
-        claimLetterHindi: claimLetter(facts, decide(facts), { passengerName: row.passengerName, pnr: plainPnr, contactEmail: row.contactEmail, evidenceText: row.evidenceText, language: "hi" }),
+        missing: missingEvidence({ ...facts, evidenceText: cleanEvidence, pnr: plainPnr }),
+        readiness: evidenceReadiness({ ...facts, evidenceText: cleanEvidence, pnr: plainPnr, passengerName: row.passengerName, contactEmail: row.contactEmail, hasAirlineReply: events.some((e) => /reply/i.test(e.kind + " " + e.title)) }),
+        claimLetter: ownerLetter,
+        claimLetterHindi: claimLetter(facts, decide(facts), { passengerName: row.passengerName, pnr: plainPnr, contactEmail: row.contactEmail, evidenceText: cleanEvidence, language: "hi" }),
         status: row.status,
         sentAt: row.sentAt ? row.sentAt.toISOString() : null,
         purgeAt: purge ? purge.toISOString() : null,
@@ -778,8 +838,8 @@ export const Actions = {
         events: events.map((e) => ({
           id: e.id,
           kind: e.kind,
-          title: e.title,
-          detail: e.detail,
+          title: scrubPnr(e.title, plainPnr),
+          detail: scrubPnr(e.detail, plainPnr),
           eventDate: e.eventDate,
           createdAt: e.createdAt.toISOString(),
         })),
@@ -824,7 +884,7 @@ export const Actions = {
         caseId: args.id,
         kind: "status",
         title: labels[args.status] ?? args.status,
-        detail: args.note,
+        detail: scrubPnr(args.note, readPnr(row)),
         eventDate: args.date || new Date().toISOString().slice(0, 10),
       });
       if (args.status === "sent") await logEvent(ctx, "claim_marked_sent");
@@ -845,12 +905,12 @@ export const Actions = {
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
-      await loadOwnedCase(ctx, args.id, args.accessToken);
+      const ownedNote = await loadOwnedCase(ctx, args.id, args.accessToken);
       await db.insert(schema.caseEvents).values({
         caseId: args.id,
         kind: "note",
-        title: args.title,
-        detail: args.detail,
+        title: scrubPnr(args.title, readPnr(ownedNote)),
+        detail: scrubPnr(args.detail, readPnr(ownedNote)),
         eventDate: args.date || new Date().toISOString().slice(0, 10),
       });
       await db.update(schema.cases).set({ updatedAt: new Date() }).where(eq(schema.cases.id, args.id));
@@ -865,10 +925,10 @@ export const Actions = {
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
-      await loadOwnedCase(ctx, args.id, args.accessToken);
+      const owned = await loadOwnedCase(ctx, args.id, args.accessToken);
       await db
         .update(schema.cases)
-        .set({ claimLetter: args.letter, updatedAt: new Date() })
+        .set({ claimLetter: scrubPnr(args.letter, readPnr(owned)), updatedAt: new Date() })
         .where(eq(schema.cases.id, args.id));
       ctx.invalidateQueries();
       return { ok: true };
@@ -956,7 +1016,7 @@ export const Actions = {
         passengerName: row.passengerName,
         pnr: readPnr(row, true),
         contactEmail: row.contactEmail,
-        evidenceText: row.evidenceText,
+        evidenceText: scrubPnr(row.evidenceText, readPnr(row, true)),
         status: row.status,
         events: events.map((e) => ({ title: e.title, detail: e.detail, eventDate: e.eventDate })),
       });

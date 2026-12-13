@@ -273,11 +273,11 @@ export function decide(f: Facts): Verdict {
     const lateNotice = f.noticeTiming === "under_24h" || f.noticeTiming === "at_airport";
     if (extraordinary) {
       items.push({
-        title: "Cash compensation: not payable when fog/weather is the proven cause",
+        title: "Cash compensation: not payable IF fog/weather is the proven cause — still unverified",
         detail:
-          "Airlines are not liable to pay compensation for cancellations clearly attributable to meteorological conditions, ATC, or security risks — so if fog genuinely caused your cancellation, no compensation money is owed, whatever anyone promises you. Your money rights here are the alternate flight or the full refund above.",
+          "Airlines are not liable to pay compensation for cancellations clearly attributable to meteorological conditions, ATC, or security risks. Fog is only the claimed cause here — it is not yet verified for THIS flight, so compensation stays uncertain, not decided: if fog genuinely caused your cancellation no compensation is owed; if the recorded cause was crew, rotation or operations, the normal late-notice compensation (para 3.3.2) applies. Your alternate flight or full refund applies either way.",
         clause: "CAR Part IV, para 1.5 and 3.3.4",
-        status: "not_entitled",
+        status: "uncertain",
       });
       items.push({
         title: "Make the airline state the cause in writing",

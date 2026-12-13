@@ -41,3 +41,21 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   never stubbed in production. Export/delete account in server/src/privacy.ts
   (signed-in only, PNR masked+scrubbed in export, password+typed DELETE,
   cascade, backup-retention caveat). HTTP E2E in tests/e2e.test.ts.
+
+- Code-level verification (13 Dec 2026): backup config validated BEFORE any
+  plaintext snapshot; plaintext removed in finally on every encrypted path
+  (dir 0700, files 0600, random temp names). PNR: only pnr_enc holds the full
+  PNR — evidence/stored letter/notes/events scrubbed via scrubPnr (any-case),
+  legacy rows scrubbed on owner open, owner letter rehydrated on read, export
+  scrubs title/reason/events/notifications too. Auth rate limits atomic
+  (server/src/ratelimit.ts, migration 0011, hashed buckets, INSERT..SELECT
+  WHERE count<limit): login 10/15min per email+IP + 60/IP, register 10/hr/IP,
+  forgot 5/hr/email + 20/hr/IP (generic 200, no token when limited), reset
+  10/15min/IP. AI guard atomic via ctx.sqlite sync block (counts+challenge+
+  insert, no await); challenge single-use via conditional update. Fog/ATC/
+  security compensation = uncertain until cause verified for THIS flight
+  (never entitled, never decided not_entitled on a claim). Scheduler stop()
+  clears first-run timeouts too; SIGTERM/SIGINT graceful shutdown in index.ts.
+  CI workflow exists locally (.github/workflows/ci.yml) but GitHub App lacks
+  workflows permission (403 on push) — owner must grant or add manually;
+  local CI-equivalent (typecheck+test+build) is the evidence until then.

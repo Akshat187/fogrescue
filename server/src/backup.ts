@@ -18,7 +18,7 @@
 //   in the backup directory are pruned after a successful run.
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -134,44 +134,59 @@ export type BackupResult = { file: string; encrypted: boolean; uploadedTo: strin
 export async function runBackup(opts: { dbPath?: string; dir?: string; now?: Date } = {}): Promise<BackupResult> {
   const dbPath = opts.dbPath ?? process.env.FOGRESCUE_DB_PATH ?? "data/fogrescue.db";
   if (!existsSync(dbPath)) throw new Error(`Database not found at ${dbPath} — nothing to back up.`);
-  const dir = resolve(opts.dir ?? process.env.FOGRESCUE_BACKUP_DIR ?? "backups");
-  mkdirSync(dir, { recursive: true });
-  const stamp = (opts.now ?? new Date()).toISOString().replace(/[:.]/g, "-");
-  const plainPath = join(dir, `fogrescue-${stamp}.db`);
-
-  const db = new DatabaseSync(dbPath, { readOnly: true });
-  try {
-    db.exec("PRAGMA busy_timeout = 5000;");
-    db.prepare("VACUUM INTO ?").run(plainPath);
-  } finally {
-    db.close();
-  }
-  // Prove the snapshot restores before anything else happens.
-  const verified = verifySnapshotFile(plainPath);
-
+  // Validate ALL config before any plaintext snapshot exists on disk:
+  // a bad key / partial S3 / upload-without-key must fail with zero files.
   const key = backupKey();
   const s3 = s3ConfigFromEnv();
   if (s3 && !key)
     throw new Error(
       "Refusing to upload an unencrypted backup containing passenger data. Set FOGRESCUE_BACKUP_KEY (openssl rand -base64 32) first.",
     );
-
+  const dir = resolve(opts.dir ?? process.env.FOGRESCUE_BACKUP_DIR ?? "backups");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try { chmodSync(dir, 0o700); } catch { /* best effort on exotic fs */ }
+  const stamp = (opts.now ?? new Date()).toISOString().replace(/[:.]/g, "-");
+  const plainPath = join(dir, `fogrescue-${stamp}.db`);
   let file = plainPath;
   let encrypted = false;
-  if (key) {
-    const encPath = `${plainPath}.enc`;
-    writeFileSync(encPath, encryptSnapshot(readFileSync(plainPath), key), { mode: 0o600 });
-    // Restore-test the encrypted copy too: decrypt and re-verify.
-    const roundTrip = join(dir, `.verify-${stamp}.db`);
+  let verified: { integrity: string; cases: number; events: number };
+  try {
+    const db = new DatabaseSync(dbPath, { readOnly: true });
     try {
-      writeFileSync(roundTrip, decryptSnapshot(readFileSync(encPath), key), { mode: 0o600 });
-      verifySnapshotFile(roundTrip);
+      db.exec("PRAGMA busy_timeout = 5000;");
+      db.prepare("VACUUM INTO ?").run(plainPath);
     } finally {
-      rmSync(roundTrip, { force: true });
+      db.close();
     }
-    rmSync(plainPath, { force: true });
-    file = encPath;
-    encrypted = true;
+    try { chmodSync(plainPath, 0o600); } catch { /* best effort */ }
+    // Prove the snapshot restores before anything else happens.
+    verified = verifySnapshotFile(plainPath);
+    if (key) {
+      const encPath = `${plainPath}.enc`;
+      try {
+        writeFileSync(encPath, encryptSnapshot(readFileSync(plainPath), key), { mode: 0o600 });
+        // Restore-test the encrypted copy too: decrypt and re-verify.
+        const roundTrip = join(dir, `.verify-${stamp}-${randomBytes(6).toString("hex")}.db`);
+        try {
+          writeFileSync(roundTrip, decryptSnapshot(readFileSync(encPath), key), { mode: 0o600 });
+          verifySnapshotFile(roundTrip);
+        } finally {
+          rmSync(roundTrip, { force: true });
+        }
+      } catch (e) {
+        // A failed encrypt/verify must not leave a partial or unverified
+        // .enc behind for an operator (or the scheduler) to trust later.
+        rmSync(encPath, { force: true });
+        throw e;
+      }
+      file = encPath;
+      encrypted = true;
+    }
+  } finally {
+    // Plaintext cleanup on EVERY path when encryption is configured —
+    // success, verify failure, encrypt failure alike. (No key = the
+    // plaintext file IS the deliberate local backup, mode 0600 above.)
+    if (key) rmSync(plainPath, { force: true });
   }
 
   let uploadedTo: string | null = null;
@@ -182,7 +197,7 @@ export async function runBackup(opts: { dbPath?: string; dir?: string; now?: Dat
   if (Number.isFinite(keepDays) && keepDays > 0) {
     const cutoff = Date.now() - keepDays * 86_400_000;
     for (const name of readdirSync(dir)) {
-      if (!name.startsWith("fogrescue-")) continue;
+      if (!name.startsWith("fogrescue-") && !name.startsWith(".verify-") && !name.startsWith(".restore-test-")) continue;
       const p = join(dir, name);
       if (p !== file && statSync(p).mtimeMs < cutoff) {
         rmSync(p, { force: true });
@@ -202,7 +217,7 @@ export function verifyBackup(path: string): { cases: number; events: number; enc
   }
   const key = backupKey();
   if (!key) throw new Error("Encrypted backup: set FOGRESCUE_BACKUP_KEY to verify/restore it.");
-  const tmp = join(dirname(resolve(path)), `.restore-test-${Date.now()}.db`);
+  const tmp = join(dirname(resolve(path)), `.restore-test-${randomBytes(8).toString("hex")}.db`);
   try {
     writeFileSync(tmp, decryptSnapshot(readFileSync(path), key), { mode: 0o600 });
     const v = verifySnapshotFile(tmp);
@@ -212,11 +227,50 @@ export function verifyBackup(path: string): { cases: number; events: number; enc
   }
 }
 
+/**
+ * Full restore (code-level verification, 13 Dec 2026): decrypt if needed,
+ * verify integrity, and write the database to `destPath` (mode 0600).
+ * Refuses to overwrite an existing file — restoring over a live DB is an
+ * operator decision made explicitly, never a default. Returns the same
+ * counts verifyBackup reports, proven against the restored file itself.
+ */
+export function restoreBackupTo(path: string, destPath: string): { cases: number; events: number; encrypted: boolean } {
+  if (!existsSync(path)) throw new Error(`Backup file not found: ${path}`);
+  if (existsSync(destPath)) throw new Error(`Refusing to overwrite existing file: ${destPath}`);
+  const encrypted = path.endsWith(".enc");
+  let plain: Buffer;
+  if (encrypted) {
+    const key = backupKey();
+    if (!key) throw new Error("Encrypted backup: set FOGRESCUE_BACKUP_KEY to restore it.");
+    plain = decryptSnapshot(readFileSync(path), key);
+  } else {
+    plain = readFileSync(path);
+  }
+  writeFileSync(destPath, plain, { mode: 0o600 });
+  try {
+    const v = verifySnapshotFile(destPath);
+    return { cases: v.cases, events: v.events, encrypted };
+  } catch (e) {
+    // Never leave a corrupt restore behind.
+    rmSync(destPath, { force: true });
+    throw e;
+  }
+}
+
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const verifyIdx = process.argv.indexOf("--verify");
+  const restoreIdx = process.argv.indexOf("--restore");
   const work =
-    verifyIdx >= 0
+    restoreIdx >= 0
+      ? Promise.resolve().then(() => {
+          const target = process.argv[restoreIdx + 1];
+          const dest = process.argv[restoreIdx + 2];
+          if (!target || !dest) throw new Error("Usage: npm run backup -- --restore <backup-file> <dest-db-path>");
+          const r = restoreBackupTo(target, dest);
+          console.log(`Restore OK: ${target} -> ${dest} (${r.encrypted ? "encrypted, " : ""}${r.cases} case(s), ${r.events} timeline event(s), integrity ok).`);
+        })
+      : verifyIdx >= 0
       ? Promise.resolve().then(() => {
           const target = process.argv[verifyIdx + 1];
           if (!target) throw new Error("Usage: npm run backup -- --verify <backup-file>");
