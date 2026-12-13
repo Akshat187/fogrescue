@@ -44,7 +44,7 @@ test("standalone actions extract, decide, save, analyse, and delete a case", asy
   const dir = tempDir();
   const dbPath = join(dir, "test.db");
   const database = createDatabase(dbPath);
-  const context = createActionContext(database);
+  const context = createActionContext(database, { isAdmin: false, ownerId: null, user: { id: 1, email: "t@test.in", name: "T" } });
   try {
     const extracted = (await dispatchAction(Actions, context, "extractEvidence", { text: sample })) as any;
     assert.equal(extracted.airline, "IndiGo");
@@ -88,14 +88,14 @@ test("standalone actions extract, decide, save, analyse, and delete a case", asy
     assert.match(row.pnr_enc, /^v1\./);
     assert.doesNotMatch(row.pnr_enc, /X7K2PQ/);
     assert.equal(decryptPnr(row.pnr_enc), "X7K2PQ");
-    assert.equal(row.owner_id, null); // guest case: token-bound only
+    assert.equal(row.owner_id, "user:1"); // bound to signed-in user
     // Round 3: only the SHA-256 hash of the access token is stored.
     assert.equal(row.access_token, null);
     assert.match(row.access_token_hash, /^[0-9a-f]{64}$/);
     assert.notEqual(row.access_token_hash, created.accessToken);
 
     const account = (await dispatchAction(Actions, context, "getAccount", {})) as any;
-    assert.deepEqual(account, { ownerMode: false, accountCases: 0, retentionDays: 180, pnrEncryption: "enabled" });
+    assert.deepEqual(account, { ownerMode: false, user: { id: 1, email: "t@test.in", name: "T" }, accountCases: 1, retentionDays: 180, pnrEncryption: "enabled" });
     await assert.rejects(() => dispatchAction(Actions, context, "getStats", {}), /site owner only/);
     await assert.rejects(() => dispatchAction(Actions, context, "purgeOldCases", {}), /site owner only/);
 
@@ -107,8 +107,8 @@ test("standalone actions extract, decide, save, analyse, and delete a case", asy
 
     const detail = (await dispatchAction(Actions, context, "getCase", { id: created.id, accessToken: created.accessToken })) as any;
     assert.doesNotMatch(detail.pnrMasked, /K2PQ/);
-    await assert.rejects(() => dispatchAction(Actions, context, "getCase", { id: created.id, accessToken: "wrong-token" }));
-    await assert.rejects(() => dispatchAction(Actions, context, "getCase", { id: created.id }));
+    await assert.rejects(() => dispatchAction(Actions, createActionContext(database), "getCase", { id: created.id, accessToken: "wrong-token" }));
+    await assert.rejects(() => dispatchAction(Actions, createActionContext(database), "getCase", { id: created.id }));
     assert.match(detail.claimLetter, /DGCA|CAR Part IV/);
 
     const analysis = (await dispatchAction(Actions, context, "analyseReply", {
@@ -149,8 +149,7 @@ test("standalone HTTP server exposes health, actions, and admin-token owner mode
     assert.equal(health.status, 200);
     const healthBody = (await health.json()) as any;
     assert.equal(healthBody.ok, true);
-    assert.equal(healthBody.db, "ok");
-    assert.equal(healthBody.journalMode, "wal");
+    assert.deepEqual(Object.keys(healthBody), ["ok"]);
 
     const response = await fetch(`${base}/actions`, {
       method: "POST",
@@ -256,7 +255,7 @@ test("owner mode binds cases, serves reminders/stats, and the sweeper purges sta
 test("PNR storage fails closed without a valid FOGRESCUE_PNR_KEY", async () => {
   const dir = tempDir();
   const database = createDatabase(join(dir, "test.db"));
-  const context = createActionContext(database);
+  const context = createActionContext(database, { isAdmin: false, ownerId: null, user: { id: 1, email: "t@test.in", name: "T" } });
   try {
     delete process.env.FOGRESCUE_PNR_KEY;
     await assert.rejects(
@@ -442,20 +441,21 @@ test("migrations 0004/0005 apply to existing databases without losing cases", ()
 test("round 3: wrong-token lockout and per-device AI limit", async () => {
   const dir = tempDir();
   const database = createDatabase(join(dir, "test.db"));
-  const context = createActionContext(database);
+  const context = createActionContext(database, { isAdmin: false, ownerId: null, user: { id: 1, email: "t@test.in", name: "T" } });
   try {
     const created = (await dispatchAction(Actions, context, "createCase", {
       ...facts, evidenceText: "", pnr: "", passengerName: "", contactEmail: "",
     })) as any;
+    const attacker = createActionContext(database);
     for (let i = 0; i < 10; i++) {
       await assert.rejects(
-        () => dispatchAction(Actions, context, "getCase", { id: created.id, accessToken: `wrong-${i}` }),
+        () => dispatchAction(Actions, attacker, "getCase", { id: created.id, accessToken: `wrong-${i}` }),
         /no longer exists/,
       );
     }
     // Even the correct token is now locked for the window.
     await assert.rejects(
-      () => dispatchAction(Actions, context, "getCase", { id: created.id, accessToken: created.accessToken }),
+      () => dispatchAction(Actions, attacker, "getCase", { id: created.id, accessToken: created.accessToken }),
       /Too many wrong access-key attempts/,
     );
 

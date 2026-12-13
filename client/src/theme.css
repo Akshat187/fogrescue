@@ -137,3 +137,7 @@ a[aria-label="Share rights report on WhatsApp"]{box-shadow:0 12px 28px -10px rgb
 ol[aria-label="Claim progress steps"]{row-gap:1.25rem}
 [aria-label^="Skeptic mode"]{border:1px dashed rgb(242 168 29/.55)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Premium light dashboard */
+:root{--bg:#f4f6fa;--surface:#ffffff;--surface-2:#eef2f8;--border:#dde5ef}
+@media(max-width:640px){main{padding-bottom:5.5rem}}

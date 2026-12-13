@@ -23,8 +23,8 @@ export interface ActionContext {
    * these two fields from the verified session instead.
    */
   isAdmin: boolean;
-  /** Env-configured owner identity when isAdmin, else null. */
   ownerId: string | null;
+  user: { id: number; email: string; name: string } | null;
   db<TSchema extends Record<string, unknown> = Record<string, never>>(): SqliteRemoteDatabase<TSchema>;
   inference: {
     complete<T>(prompt: string, options: InferenceOptions<T>): Promise<T>;
@@ -154,6 +154,7 @@ function applyMigrations(sqlite: DatabaseSync): void {
 }
 
 export interface StandaloneDatabase {
+  sqlite: DatabaseSync;
   db<TSchema extends Record<string, unknown> = Record<string, never>>(): SqliteRemoteDatabase<TSchema>;
   /** Round 4 monitoring probe: live SELECT + journal mode, no personal data. */
   health(): { ok: boolean; journalMode: string; cases: number };
@@ -198,6 +199,7 @@ export function createDatabase(path = process.env.FOGRESCUE_DB_PATH ?? "data/fog
   });
 
   return {
+    sqlite,
     db: <TSchema extends Record<string, unknown> = Record<string, never>>() =>
       database as unknown as SqliteRemoteDatabase<TSchema>,
     health: () => {
@@ -262,6 +264,7 @@ async function inferenceComplete<T>(prompt: string, options: InferenceOptions<T>
 export interface AdminAuth {
   isAdmin: boolean;
   ownerId: string | null;
+  user?: { id: number; email: string; name: string } | null;
 }
 
 export const GUEST_AUTH: AdminAuth = { isAdmin: false, ownerId: null };
@@ -288,7 +291,8 @@ export function resolveAdminAuth(presented: string | string[] | undefined): Admi
 export function createActionContext(database: StandaloneDatabase, auth: AdminAuth = GUEST_AUTH): ActionContext {
   return {
     isAdmin: auth.isAdmin,
-    ownerId: auth.ownerId,
+    ownerId: auth.user ? `user:${auth.user.id}` : auth.ownerId,
+    user: auth.user ?? null,
     db: database.db,
     inference: { complete: inferenceComplete },
     // The standalone client owns React Query invalidation after mutations.

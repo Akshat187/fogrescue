@@ -584,6 +584,7 @@ export const Actions = {
     }),
     response: z.object({ id: z.number(), accessToken: z.string() }),
     async handler(ctx, args) {
+      if (!ctx.user && !ctx.isAdmin) throw new Error("Please log in to save your case. Checking rights is free without an account.");
       const facts: Facts = args;
       const verdict = decide(facts);
       const letter = claimLetter(facts, verdict, {
@@ -948,6 +949,7 @@ export const Actions = {
     request: z.object({}),
     response: z.object({
       ownerMode: z.boolean(),
+      user: z.object({ id: z.number(), email: z.string(), name: z.string() }).nullable(),
       accountCases: z.number(),
       retentionDays: z.number(),
       pnrEncryption: z.enum(["enabled", "disabled", "invalid"]),
@@ -965,6 +967,7 @@ export const Actions = {
       }
       return {
         ownerMode: ctx.isAdmin,
+        user: ctx.user,
         accountCases,
         retentionDays: retentionDays(),
         pnrEncryption: pnrKeyStatus(),

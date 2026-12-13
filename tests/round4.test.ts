@@ -144,14 +144,14 @@ test("caseCalendar action requires sent status and token", async () => {
   const dir = tempDir();
   const database = createDatabase(join(dir, "t.db"));
   try {
-    const ctx = createActionContext(database);
+    const ctx = createActionContext(database, { isAdmin: false, ownerId: null, user: { id: 1, email: "t@test.in", name: "T" } });
     const created = (await dispatchAction(Actions, ctx, "createCase", { ...base, evidenceText: "msg", pnr: "X7K2PQ", passengerName: "A", contactEmail: "a@b.c" })) as any;
     await assert.rejects(() => dispatchAction(Actions, ctx, "caseCalendar", { id: created.id, accessToken: created.accessToken }), /Mark the claim as sent/);
     await dispatchAction(Actions, ctx, "updateCaseStatus", { id: created.id, accessToken: created.accessToken, status: "sent", note: "", date: "" });
     const cal = (await dispatchAction(Actions, ctx, "caseCalendar", { id: created.id, accessToken: created.accessToken })) as any;
     assert.equal(cal.eventCount, 3);
     assert.match(cal.content, /BEGIN:VCALENDAR/);
-    await assert.rejects(() => dispatchAction(Actions, ctx, "caseCalendar", { id: created.id, accessToken: "wrong" }));
+    await assert.rejects(() => dispatchAction(Actions, createActionContext(database), "caseCalendar", { id: created.id, accessToken: "wrong" }));
   } finally { database.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -177,7 +177,7 @@ test("backup snapshot verifies; encrypted backup restore-tests; plaintext remove
   const dir = tempDir();
   const dbPath = join(dir, "live.db");
   const database = createDatabase(dbPath);
-  const ctx = createActionContext(database);
+  const ctx = createActionContext(database, { isAdmin: false, ownerId: null, user: { id: 1, email: "t@test.in", name: "T" } });
   await dispatchAction(Actions, ctx, "createCase", { ...base, evidenceText: "msg", pnr: "X7K2PQ", passengerName: "A", contactEmail: "a@b.c" });
   database.close();
   const prevKey = process.env.FOGRESCUE_BACKUP_KEY;

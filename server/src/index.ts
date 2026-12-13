@@ -4,6 +4,7 @@ import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ZodError } from "zod";
 import { Actions, pnrKeyStatus } from "./actions.js";
+import { clearCookie, createSession, destroySession, loginUser, registerUser, requestReset, resetPassword, sessionCookie, userFromCookie } from "./auth.js";
 import { runBackup } from "./backup.js";
 import { startScheduler, type SchedulerStatus } from "./scheduler.js";
 import {
@@ -37,11 +38,18 @@ function clientDistDir(): string {
   return candidates.find((candidate) => existsSync(join(candidate, "index.html"))) ?? candidates[1]!;
 }
 
-function sendJson(response: ServerResponse, status: number, payload: unknown): void {
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+};
+function sendJson(response: ServerResponse, status: number, payload: unknown, extra: Record<string,string> = {}): void {
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
-    "x-content-type-options": "nosniff",
+    ...SECURITY_HEADERS, ...extra,
   });
   response.end(JSON.stringify(payload));
 }
@@ -73,34 +81,44 @@ function serveStatic(response: ServerResponse, pathname: string): void {
   response.writeHead(200, {
     "content-type": MIME[extname(file)] ?? "application/octet-stream",
     "cache-control": file.endsWith("index.html") ? "no-cache" : "public, max-age=31536000, immutable",
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "strict-origin-when-cross-origin",
+    ...SECURITY_HEADERS,
   });
   response.end(readFileSync(file));
 }
 
-export function createFogRescueServer(database: StandaloneDatabase = createDatabase(), schedulerStatus?: () => SchedulerStatus) {
+export function createFogRescueServer(database: StandaloneDatabase = createDatabase(), _schedulerStatus?: () => SchedulerStatus) {
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", "http://localhost");
       if (url.pathname === "/healthz") {
         // Monitoring probe (UptimeRobot/BetterStack): proves the process
         // AND the database answer. No personal data, no case contents.
-        try {
-          const h = database.health();
-          sendJson(response, 200, {
-            ok: h.ok,
-            db: "ok",
-            journalMode: h.journalMode,
-            cases: h.cases,
-            uptimeSeconds: Math.round(process.uptime()),
-            time: new Date().toISOString(),
-            // Phase 1: backup/purge scheduler state (no secrets, no paths).
-            scheduler: schedulerStatus ? schedulerStatus() : null,
-          });
-        } catch {
+        try { database.health(); sendJson(response, 200, { ok: true }); } catch {
           sendJson(response, 503, { ok: false, db: "error" });
         }
+        return;
+      }
+      const secure = request.headers["x-forwarded-proto"] === "https";
+      if (url.pathname.startsWith("/auth/")) {
+        const cookie = request.headers.cookie;
+        if (url.pathname === "/auth/me" && request.method === "GET") {
+          sendJson(response, 200, { user: userFromCookie(database.sqlite, cookie) }); return;
+        }
+        if (request.method !== "POST") { sendJson(response, 405, { error: "Use POST." }); return; }
+        const body = await readJsonBody(request) as any;
+        try {
+          if (url.pathname === "/auth/register" || url.pathname === "/auth/login") {
+            const user = url.pathname.endsWith("register") ? registerUser(database.sqlite, body) : loginUser(database.sqlite, body);
+            sendJson(response, 200, { user }, { "set-cookie": sessionCookie(createSession(database.sqlite, user.id), secure) });
+          } else if (url.pathname === "/auth/logout") {
+            destroySession(database.sqlite, cookie);
+            sendJson(response, 200, { ok: true }, { "set-cookie": clearCookie(secure) });
+          } else if (url.pathname === "/auth/forgot") {
+            sendJson(response, 200, requestReset(database.sqlite, body));
+          } else if (url.pathname === "/auth/reset") {
+            resetPassword(database.sqlite, body); sendJson(response, 200, { ok: true });
+          } else sendJson(response, 404, { error: "Unknown auth route." });
+        } catch (e) { sendJson(response, 400, { error: e instanceof Error ? e.message : "Auth failed." }); }
         return;
       }
       if (url.pathname === "/actions") {
@@ -115,7 +133,8 @@ export function createFogRescueServer(database: StandaloneDatabase = createDatab
         }
         // Owner mode is per-request: only a correct admin-token header
         // unlocks it; everyone else is a guest with per-case tokens.
-        const context = createActionContext(database, resolveAdminAuth(request.headers["x-fogrescue-admin-token"]));
+        const admin = resolveAdminAuth(request.headers["x-fogrescue-admin-token"]);
+        const context = createActionContext(database, { ...admin, user: userFromCookie(database.sqlite, request.headers.cookie) });
         const result = await dispatchAction(Actions, context, body.action, body.args ?? {});
         sendJson(response, 200, { result });
         return;

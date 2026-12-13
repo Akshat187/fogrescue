@@ -133,3 +133,16 @@ runbook: the live Railway deployment and its backup routine, the
 Lightsail scale-up option, PNR-key handling, Turnstile swap point,
 purge scheduling, and the launch checklist. Use persistent storage for `FOGRESCUE_DB_PATH`, and put the
 deployment behind HTTPS (and Turnstile) before sharing a public link.
+
+
+## Accounts (13 Dec 2026)
+Register/login at `/register` and `/login` (scrypt password hash, HttpOnly
+SameSite=Lax session cookie, 30 days). Checking DGCA rights is public for
+guests; saving a case requires login, and cases are owned by `user:<id>`
+(other users cannot list/open them; per-case access token still works for
+magic links). Forgot/reset at `/forgot` + `/reset`: reset tokens are
+single-use, 1-hour, hashed at rest, and revoke all sessions. Production
+email delivery is NOT configured yet — the reset token is never disclosed
+in production; wire a mail provider (Resend/SES) before relying on it.
+`/healthz` returns only `{ok:true}`. Security headers (CSP, frame deny,
+nosniff, referrer/permissions policy) are set on all responses.
