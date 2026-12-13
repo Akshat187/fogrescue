@@ -28,3 +28,4 @@ It must remain buildable from a fresh clone with public npm dependencies only.
 - Do not add local filesystem dependency paths or required binary assets.
 - Before handing off changes, run `npm run typecheck`, `npm test`, and
   `npm run build`.
+- Hindi result/letter is deterministic (`hindiVerdict`/`claimLetterHindi` in rules.ts), never LLM-translated. Screenshot OCR is client-side Tesseract.js (eng+hin, lazy import in `client/src/ocr.ts`); the image never leaves the device, only engine/language data load from jsDelivr (CSP-scoped in index.ts). Downgrade facts (`downgraded`, `ticketCostInr`, migration 0009) feed CAR para 3.5.1.

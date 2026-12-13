@@ -9,6 +9,7 @@ LogOut,
 BadgeCheck,
 BookOpenText,
 CalendarClock,
+Camera,
 Check,
 ChevronDown,
 CircleHelp,
@@ -36,6 +37,7 @@ UtensilsCrossed,
 X,
 } from "lucide-react";
 import { api, setAdminToken, type ApiResponse } from "./api";
+import { ocrScreenshot, validateScreenshotFile } from "./ocr";
 import heroImg from "./assets/fog-runway-hero.svg";
 
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
@@ -172,6 +174,8 @@ type Facts = {
   bookingChannel: "airline_direct" | "agent_portal" | "unknown";
   paymentMethod: "credit_card" | "cash" | "other" | "unknown";
   fareInr: number | null;
+  downgraded: boolean | null;
+  ticketCostInr: number | null;
 };
 
 const EMPTY_FACTS: Facts = {
@@ -195,6 +199,8 @@ const EMPTY_FACTS: Facts = {
   bookingChannel: "unknown",
   paymentMethod: "unknown",
   fareInr: null,
+  downgraded: null,
+  ticketCostInr: null,
 };
 
 const SAMPLE_SMS =
@@ -323,6 +329,8 @@ function StatusPill({ status }: { status: string }) {
 }
 
 function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missing?: string[]; readiness?: Readiness }) {
+  const [lang, setLang] = useState<"en" | "hi">("en");
+  const hindi = verdict.hindi?.headline ? verdict.hindi : null;
   const iconFor = (s: string) =>
     s === "entitled" ? (
       <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--good)]" aria-hidden />
@@ -334,9 +342,22 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
   return (
     <section aria-label="Your DGCA rights verdict" className="overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
       <div className="border-b border-dashed border-[var(--border)] bg-[var(--surface-2)] px-5 py-5 sm:px-7">
-        <p className="text-xs font-bold tracking-widest text-[var(--accent)] uppercase">DGCA verdict · CAR Section 3, Series M, Part IV</p>
-        <h3 className="font-display mt-2 text-2xl leading-snug font-semibold text-[var(--text)] sm:text-3xl">{verdict.headline}</h3>
-        <p className="mt-2 text-base leading-relaxed text-[var(--dim)]">{verdict.summary}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-bold tracking-widest text-[var(--accent)] uppercase">DGCA verdict · CAR Section 3, Series M, Part IV</p>
+          {hindi ? (
+            <div role="group" aria-label="Result language" className="flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
+              <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")} className={cx("rounded-full px-3 py-1 text-sm font-bold", lang === "en" ? "bg-[var(--accent-strong)] text-[var(--on-accent)]" : "text-[var(--dim)]")}>English</button>
+              <button type="button" aria-pressed={lang === "hi"} onClick={() => setLang("hi")} className={cx("rounded-full px-3 py-1 text-sm font-bold", lang === "hi" ? "bg-[var(--accent-strong)] text-[var(--on-accent)]" : "text-[var(--dim)]")}>हिंदी</button>
+            </div>
+          ) : null}
+        </div>
+        <h3 className="font-display mt-2 text-2xl leading-snug font-semibold text-[var(--text)] sm:text-3xl">{lang === "hi" && hindi ? hindi.headline : verdict.headline}</h3>
+        <p className="mt-2 text-base leading-relaxed text-[var(--dim)]">{lang === "hi" && hindi ? hindi.summary : verdict.summary}</p>
+        {lang === "hi" && hindi ? (
+          <ul aria-label="हिंदी परिणाम" className="mt-3 list-disc space-y-1.5 rounded-xl bg-[var(--surface)] px-6 py-3 text-base leading-relaxed">
+            {hindi.lines.map((l) => <li key={l}>{l}</li>)}
+          </ul>
+        ) : null}
         {verdict.statedReason ? (
           <p className="mt-3 rounded-xl bg-[var(--surface)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--dim)]">
             <strong className="text-[var(--text)]">Airline's stated reason:</strong> {verdict.statedReason}
@@ -426,7 +447,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
         {verdict.rulesVersion} · Last verified {verdict.verifiedOn}. Plain-language summary — the official CAR text prevails.
       </p>
       {verdict.disclaimer ? (
-        <p className="border-t border-[var(--border)] px-5 py-3 text-xs leading-relaxed text-[var(--dim)] sm:px-7">{verdict.disclaimer}</p>
+        <p className="border-t border-[var(--border)] px-5 py-3 text-xs leading-relaxed text-[var(--dim)] sm:px-7">{lang === "hi" && hindi ? hindi.disclaimer : verdict.disclaimer}</p>
       ) : null}
       {missing && missing.length > 0 ? (
         <div className="border-t border-[var(--border)] bg-[var(--warn-bg)] px-5 py-4 sm:px-7">
@@ -454,7 +475,7 @@ function ShareReport({ facts }: { facts: Facts }) {
   const [copied, setCopied] = useState(false);
   const q = useQuery({
     queryKey: ["share-report", JSON.stringify(facts)],
-    queryFn: () => api.shareReport({ ...facts }),
+    queryFn: () => api.shareReport({ ...facts, language: "en" }),
   });
   const report = q.data?.report ?? "";
   const copy = async () => {
@@ -749,6 +770,22 @@ function Home({
   const [error, setError] = useState("");
   const [challenge, setChallenge] = useState<{ id: string; question: string } | null>(null);
   const [challengeAnswer, setChallengeAnswer] = useState("");
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState("");
+  const onScreenshot = async (file: File | undefined) => {
+    if (!file) return;
+    const problem = validateScreenshotFile(file);
+    if (problem) { setError(problem); return; }
+    setError(""); setOcrBusy(true); setOcrStatus("Reading screenshot on your device…");
+    try {
+      const textFromImage = await ocrScreenshot(file, (pr) => setOcrStatus(`Reading screenshot on your device… ${Math.round(pr.progress * 100)}%`));
+      setText(textFromImage);
+      setOcrStatus("Text read from screenshot — please check flight number, date and PNR below, then tap Check my rights. The image was not uploaded anywhere.");
+    } catch (e) {
+      setOcrStatus("");
+      setError(e instanceof Error ? e.message : "Could not read that screenshot. Paste the message text instead.");
+    } finally { setOcrBusy(false); }
+  };
   const askChallenge = useMutation({
     mutationFn: () => api.createChallenge({}),
     onSuccess: (r) => {
@@ -892,12 +929,17 @@ function Home({
               >
                 Try a sample message
               </button>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 hover:border-amber-500">
+                <Camera className="h-4 w-4" aria-hidden /> {ocrBusy ? "Reading…" : "Upload screenshot"}
+                <input aria-label="Upload airline message screenshot" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={ocrBusy} onChange={(e) => { void onScreenshot(e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
               <button type="button" onClick={onCheck} className="px-2 py-3 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline">
                 Enter details manually
               </button>
             </div>
+            {ocrStatus ? <p role="status" className="mt-2 text-sm font-semibold text-slate-700">{ocrStatus}</p> : null}
             <p className="mt-3 text-xs leading-relaxed text-slate-500">
-              Your message is read only to fill the form — you confirm every detail before any verdict. Nothing is sent to any airline
+              Screenshot text is read on your device only — the image is never uploaded. Your message is read only to fill the form — you confirm every detail before any verdict. Nothing is sent to any airline
               from here.
             </p>
           </div>
@@ -1120,7 +1162,8 @@ function CheckRights({
   onSaved: (id: number) => void;
 }) {
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
-  const [result, setResult] = useState<{ verdict: Verdict; missing: string[]; readiness: Readiness } | null>(null);
+  const [result, setResult] = useState<{ verdict: Verdict; missing: string[]; readiness: Readiness; hindiLetter: string } | null>(null);
+  const [hindiCopied, setHindiCopied] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
@@ -1316,6 +1359,24 @@ function CheckRights({
             />
           </div>
 
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Segmented
+              label="Downgraded to a lower class without your choice?"
+              value={facts.downgraded == null ? "unknown" : facts.downgraded ? "yes" : "no"}
+              onChange={(v) => set("downgraded", v === "unknown" ? null : v === "yes")}
+              options={[
+                { value: "yes", label: "Yes, downgraded" },
+                { value: "no", label: "No" },
+                { value: "unknown", label: "Not sure" },
+              ]}
+            />
+            {facts.downgraded ? (
+              <Field label="Full ticket cost incl. taxes (₹)" hint="Para 3.5.1 base: domestic reimbursement is 75% of this.">
+                <input aria-label="Full ticket cost including taxes in rupees" type="number" min={0} max={10000000} step={1} inputMode="numeric" className={inputCls} value={facts.ticketCostInr ?? ""} onChange={(e) => set("ticketCostInr", num(e.target.value))} placeholder="e.g. 20000" />
+              </Field>
+            ) : null}
+          </div>
+
           <Field label="Reason in the airline's words" hint="Copy it exactly if you have it — it matters for the weather exception.">
             <input {...FIELDS.checkRights.reasonText} aria-label="Reason in the airline's words" className={inputCls} value={facts.reasonText} onChange={(e) => set("reasonText", e.target.value)} placeholder="e.g. low visibility / fog at Delhi" />
           </Field>
@@ -1338,6 +1399,14 @@ function CheckRights({
             <>
               <VerdictCard verdict={result.verdict} missing={result.missing} readiness={result.readiness} />
               <ShareReport facts={facts} />
+              <section aria-label="Hindi claim letter" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+                <h3 className="font-bold">हिंदी दावा पत्र (Hindi claim letter)</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">Same DGCA clauses, in Hindi. Review it, add your name/contact, and send it yourself — FogRescue never sends it for you.</p>
+                <textarea aria-label="Hindi claim letter text" readOnly rows={10} value={result.hindiLetter} className={cx(inputCls, "mt-3 text-sm leading-relaxed")} />
+                <button type="button" className={cx(btnGhost, "mt-3")} onClick={async () => { try { await navigator.clipboard.writeText(result.hindiLetter); setHindiCopied(true); } catch { setHindiCopied(false); } }}>
+                  <ClipboardCopy className="h-4 w-4" aria-hidden /> {hindiCopied ? "Copied!" : "Copy Hindi letter"}
+                </button>
+              </section>
               <section aria-label="Save as a case" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
                 <h3 className="font-display text-2xl font-semibold">Save this as a case</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
@@ -1636,6 +1705,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     queryFn: () => api.getReminders({ accessTokens: Object.values(loadCaseTokens()) }),
   });
   const [letter, setLetter] = useState<string | null>(null);
+  const [letterLang, setLetterLang] = useState<"en" | "hi">("en");
   const [reply, setReply] = useState("");
   const [analysis, setAnalysis] = useState<ApiResponse<typeof api, "analyseReply"> | null>(null);
   const [noteTitle, setNoteTitle] = useState("");
@@ -1758,7 +1828,8 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   });
 
   const c = q.data;
-  const letterText = letter ?? c?.claimLetter ?? "";
+  const englishLetter = letter ?? c?.claimLetter ?? "";
+  const letterText = letterLang === "hi" ? (c?.claimLetterHindi ?? "") : englishLetter;
   const deadline = useMemo(() => (c ? refundDeadline(c) : null), [c]);
 
   if (q.isPending) return <main className="mx-auto max-w-6xl px-4 py-12 text-[var(--dim)]">Loading case…</main>;
@@ -1781,7 +1852,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     }
   };
 
-  const subject = letterText.split("\n")[0]?.replace(/^Subject:\s*/, "") ?? "Flight disruption claim";
+  const subject = letterText.split("\n")[0]?.replace(/^(Subject|विषय):\s*/, "") ?? "Flight disruption claim";
   const body = letterText.split("\n").slice(2).join("\n");
   const mailto = `mailto:${encodeURIComponent(nodalEmail.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
@@ -1915,7 +1986,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">
           <VerdictCard verdict={c.verdict} missing={c.missing} readiness={c.readiness} />
-          <ShareReport facts={c.facts} />
+          <ShareReport facts={{ ...c.facts, downgraded: c.facts.downgraded ?? null, ticketCostInr: c.facts.ticketCostInr ?? null }} />
           {c.evidenceText ? (
             <section aria-label="Evidence on record" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
               <h2 className="flex items-center gap-2 font-bold">
@@ -1935,12 +2006,17 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               Review and edit freely. Send it to the airline's customer care / Nodal Officer (published on the airline's website,
               para 3.10.4). FogRescue never sends it for you.
             </p>
+            <div role="group" aria-label="Claim letter language" className="mt-3 flex w-fit rounded-full border border-[var(--border)] bg-[var(--surface-2)] p-1">
+              <button type="button" aria-pressed={letterLang === "en"} onClick={() => setLetterLang("en")} className={cx("rounded-full px-3 py-1 text-sm font-bold", letterLang === "en" ? "bg-[var(--accent-strong)] text-[var(--on-accent)]" : "text-[var(--dim)]")}>English letter</button>
+              <button type="button" aria-pressed={letterLang === "hi"} onClick={() => setLetterLang("hi")} className={cx("rounded-full px-3 py-1 text-sm font-bold", letterLang === "hi" ? "bg-[var(--accent-strong)] text-[var(--on-accent)]" : "text-[var(--dim)]")}>हिंदी पत्र</button>
+            </div>
             <textarea
               {...FIELDS.saveClaimLetter.letter} aria-label="Claim letter text"
               className={cx(inputCls, "mt-4 font-mono text-[13px] leading-relaxed")}
               rows={16}
               value={letterText}
-              onChange={(e) => setLetter(e.target.value)}
+              readOnly={letterLang === "hi"}
+              onChange={(e) => { if (letterLang === "en") setLetter(e.target.value); }}
             />
             {contactsQ.data?.contacts ? (
               <div className="mt-3 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed">
@@ -1984,7 +2060,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               <a href={mailto} className={btnGhost}>
                 <Send className="h-4 w-4" aria-hidden /> Open in my mail app
               </a>
-              <button type="button" disabled={saveLetter.isPending || letter == null} onClick={() => saveLetter.mutate(letterText)} className={btnGhost}>
+              <button type="button" disabled={saveLetter.isPending || letter == null} onClick={() => saveLetter.mutate(englishLetter)} className={btnGhost}>
                 Save edits
               </button>
             </div>

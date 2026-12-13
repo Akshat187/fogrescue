@@ -322,6 +322,8 @@ const factsShape = {
   bookingChannel: z.enum(["airline_direct", "agent_portal", "unknown"]).default("unknown"),
   paymentMethod: z.enum(["credit_card", "cash", "other", "unknown"]).default("unknown"),
   fareInr: z.number().int().min(0).max(10000000).nullable().default(null),
+  downgraded: z.boolean().nullable().default(null),
+  ticketCostInr: z.number().int().min(0).max(10000000).nullable().default(null),
 };
 
 const verdictItem = z.object({
@@ -356,6 +358,8 @@ const verdictSchema = z.object({
   ruleTrace: z.array(z.object({ step: z.string(), label: z.string(), detail: z.string() })).default([]),
   rulesVersion: z.string(),
   verifiedOn: z.string(),
+  hindi: z.object({ headline: z.string(), summary: z.string(), lines: z.array(z.string()), disclaimer: z.string() })
+    .default({ headline: "", summary: "", lines: [], disclaimer: "" }),
 });
 const readinessSchema = z.object({ score: z.number().min(0).max(100), level: z.enum(["ready","nearly","not_ready"]), checklist: z.array(z.object({label:z.string(),done:z.boolean(),hint:z.string()})), note: z.string() });
 
@@ -376,7 +380,7 @@ function parseVerdict(json: string): Verdict {
     const v = verdictSchema.parse(JSON.parse(json));
     return v;
   } catch {
-    return { headline: "", summary: "", items: [], nextSteps: [], refundTimeline: "", extraordinary: false, statedReason: "", humanReview: null, disclaimer: "", evidenceStrength: { level: "weak", score: 0, missing: [], note: "" }, skeptic: { causeStatus: "not_stated", airlineClaims: [], dgcaRequires: [], note: "" }, ruleTrace: [], rulesVersion: "", verifiedOn: "" };
+    return { headline: "", summary: "", items: [], nextSteps: [], refundTimeline: "", extraordinary: false, statedReason: "", humanReview: null, disclaimer: "", evidenceStrength: { level: "weak", score: 0, missing: [], note: "" }, skeptic: { causeStatus: "not_stated", airlineClaims: [], dgcaRequires: [], note: "" }, ruleTrace: [], rulesVersion: "", verifiedOn: "", hindi: { headline: "", summary: "", lines: [], disclaimer: "" } };
   }
 }
 
@@ -399,6 +403,8 @@ function rowToFacts(row: typeof schema.cases.$inferSelect): Facts {
     bookingChannel: row.bookingChannel,
     paymentMethod: row.paymentMethod,
     fareInr: row.fareInr,
+    downgraded: row.downgraded == null ? null : row.downgraded === 1,
+    ticketCostInr: row.ticketCostInr,
   };
 }
 
@@ -548,12 +554,14 @@ export const Actions = {
     description:
       "Runs the deterministic DGCA CAR Part IV rules table over disruption facts and returns clause-cited entitlements, non-entitlements, uncertainties, next steps, and missing-evidence flags.",
     request: z.object({ ...factsShape, evidenceText: z.string().max(4000).default(""), pnr: z.string().max(20).default("") }),
-    response: z.object({ verdict: verdictSchema, missing: z.array(z.string()), readiness: readinessSchema }),
+    response: z.object({ verdict: verdictSchema, missing: z.array(z.string()), readiness: readinessSchema, hindiLetter: z.string() }),
     async handler(ctx, args) {
       const facts: Facts = args;
       await logEvent(ctx, "rights_check");
+      const verdict = decide(facts);
       return {
-        verdict: decide(facts),
+        verdict,
+        hindiLetter: claimLetter(facts, verdict, { passengerName: "", pnr: args.pnr, contactEmail: "", evidenceText: args.evidenceText, language: "hi" }),
         missing: missingEvidence({ ...facts, evidenceText: args.evidenceText, pnr: args.pnr }),
         readiness: evidenceReadiness({ ...facts, evidenceText: args.evidenceText, pnr: args.pnr }),
       };
@@ -563,12 +571,17 @@ export const Actions = {
   shareReport: defineAction({
     description:
       "Builds a plain-text shareable summary of a DGCA rights verdict (flight line, headline, entitlements with clauses, open questions, refund timeline, disclaimer) for WhatsApp or any messenger. The request takes flight facts only — it has no PNR, passenger-name, or contact field, so a report can never contain them.",
-    request: z.object({ ...factsShape }),
+    request: z.object({ ...factsShape, language: z.enum(["en", "hi"]).default("en") }),
     response: z.object({ report: z.string() }),
     async handler(ctx, args) {
       const facts: Facts = args;
       await logEvent(ctx, "share_report");
-      return { report: rightsReport(facts, decide(facts)) };
+      const verdict = decide(facts);
+      if (args.language === "hi") {
+        const flightLine = [facts.airline, facts.flightNumber, [facts.origin, facts.destination].filter(Boolean).join(" → "), facts.flightDate].filter(Boolean).join(" · ");
+        return { report: ["मेरे DGCA यात्री अधिकार — FogRescue से जाँचे गए", "", flightLine, "", verdict.hindi.headline, "", ...verdict.hindi.lines.map((l) => `• ${l}`), "", verdict.hindi.disclaimer].join("\n") };
+      }
+      return { report: rightsReport(facts, verdict) };
     },
   }),
 
@@ -626,6 +639,8 @@ export const Actions = {
           bookingChannel: args.bookingChannel,
           paymentMethod: args.paymentMethod,
           fareInr: args.fareInr,
+          downgraded: args.downgraded == null ? null : args.downgraded ? 1 : 0,
+          ticketCostInr: args.ticketCostInr,
           pnr: null,
           passengerName: args.passengerName,
           contactEmail: args.contactEmail,
@@ -709,6 +724,7 @@ export const Actions = {
       missing: z.array(z.string()),
       readiness: readinessSchema,
       claimLetter: z.string(),
+      claimLetterHindi: z.string(),
       status: caseStatus,
       sentAt: z.string().nullable(),
       purgeAt: z.string().nullable(),
@@ -744,10 +760,11 @@ export const Actions = {
         passengerName: row.passengerName,
         contactEmail: row.contactEmail,
         evidenceText: row.evidenceText,
-        verdict: (() => { const v = parseVerdict(row.verdictJson); if (!v.skeptic.note) { const fresh = decide(facts); v.skeptic = fresh.skeptic; v.ruleTrace = fresh.ruleTrace; } return v; })(),
+        verdict: (() => { const v = parseVerdict(row.verdictJson); const fresh = decide(facts); if (!v.skeptic.note) { v.skeptic = fresh.skeptic; v.ruleTrace = fresh.ruleTrace; } if (!v.hindi.headline) v.hindi = fresh.hindi; return v; })(),
         missing: missingEvidence({ ...facts, evidenceText: row.evidenceText, pnr: plainPnr }),
         readiness: evidenceReadiness({ ...facts, evidenceText: row.evidenceText, pnr: plainPnr, passengerName: row.passengerName, contactEmail: row.contactEmail, hasAirlineReply: events.some((e) => /reply/i.test(e.kind + " " + e.title)) }),
         claimLetter: row.claimLetter,
+        claimLetterHindi: claimLetter(facts, decide(facts), { passengerName: row.passengerName, pnr: plainPnr, contactEmail: row.contactEmail, evidenceText: row.evidenceText, language: "hi" }),
         status: row.status,
         sentAt: row.sentAt ? row.sentAt.toISOString() : null,
         purgeAt: purge ? purge.toISOString() : null,

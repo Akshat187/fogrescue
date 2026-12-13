@@ -33,6 +33,12 @@ export type Facts = {
   bookingChannel: "airline_direct" | "agent_portal" | "unknown";
   paymentMethod: "credit_card" | "cash" | "other" | "unknown";
   fareInr: number | null;
+  // Involuntary downgrade (CAR para 3.5.1): carried in a lower class than
+  // ticketed, without the passenger choosing it. Null = not asked/unsure.
+  downgraded?: boolean | null;
+  // Full ticket cost including taxes — the para 3.5.1 base. Different from
+  // fareInr (one-way basic fare + fuel charge, the compensation cap base).
+  ticketCostInr?: number | null;
 };
 
 export type VerdictItem = {
@@ -68,6 +74,9 @@ export type Verdict = {
   ruleTrace: { step: string; label: string; detail: string }[];
   rulesVersion: string;
   verifiedOn: string;
+  // Hindi (Devanagari) plain-language result, generated deterministically
+  // from the same verdict — never machine-translated entitlement text.
+  hindi: { headline: string; summary: string; lines: string[]; disclaimer: string };
 };
 
 // Versioned rules: bump RULES_VERSION whenever the table below changes, and
@@ -192,6 +201,42 @@ export function evidenceReadiness(f: Facts & {evidenceText:string; pnr:string; p
   const level=score>=85?"ready":score>=55?"nearly":"not_ready";
   return {score,level,checklist,note: level==="ready"?"Ready to file: attach ticket, disruption message, airline reply and any expense receipts on AirSewa.":level==="nearly"?"Nearly ready: fill the unchecked items first so AirSewa does not bounce the grievance for missing basics.":"Not ready yet: collect the unchecked basics before filing; keep expense receipts separately."};
 }
+export const HINDI_DISCLAIMER =
+  "अस्वीकरण: FogRescue एक स्वतंत्र जानकारी उपकरण है — यह कोई लॉ फर्म नहीं है, DGCA नहीं है, और किसी एयरलाइन या AirSewa से जुड़ा नहीं है। यह DGCA नियमों का सरल सारांश है; आधिकारिक CAR पाठ ही मान्य है और किसी परिणाम की गारंटी नहीं है।";
+
+function hindiRefundLine(f: Facts): string {
+  if (f.bookingChannel === "agent_portal") return "एजेंट/पोर्टल बुकिंग: एयरलाइन को 14 कार्य-दिवसों के भीतर रिफंड पूरा करना होगा (CAR Part II, Rev. 3)।";
+  if (f.paymentMethod === "credit_card") return "क्रेडिट कार्ड से भुगतान: रद्द होने के 7 दिनों के भीतर कार्ड खाते में रिफंड (CAR Part II, Rev. 3)।";
+  if (f.paymentMethod === "cash") return "नकद भुगतान: टिकट खरीदने वाले एयरलाइन कार्यालय से तुरंत रिफंड (CAR Part II, Rev. 3)।";
+  return "रिफंड की गति भुगतान के तरीके पर निर्भर है: क्रेडिट कार्ड 7 दिन, नकद तुरंत, एजेंट/पोर्टल 14 कार्य-दिवस (CAR Part II, Rev. 3)।";
+}
+
+/** Deterministic Hindi result from the same facts/verdict. No LLM, no
+ *  invented entitlement: every line mirrors an English verdict item. */
+export function hindiVerdict(f: Facts, v: Omit<Verdict, "hindi">): Verdict["hindi"] {
+  const disruption = f.disruptionType === "cancelled" ? "उड़ान रद्द हुई" : f.disruptionType === "delayed" ? "उड़ान में देरी हुई" : "बोर्डिंग से इनकार (denied boarding) हुआ";
+  const headline = v.extraordinary && f.disruptionType === "cancelled"
+    ? "कोहरे से उड़ान रद्द: दूसरी उड़ान या पूरा रिफंड — नकद मुआवज़ा तभी, जब कोहरा असली कारण न हो"
+    : `${disruption}: DGCA के तहत आपके अधिकार`;
+  const summary = v.extraordinary
+    ? "कोहरा/कम दृश्यता आमतौर पर असाधारण परिस्थिति मानी जाती है — यदि सच में कोहरे के कारण उड़ान रद्द हुई, तो नकद मुआवज़ा नहीं मिलता। लेकिन यह छूट अपने-आप लागू नहीं होती: एयरलाइन को आपके उड़ान का दर्ज कारण लिखित में बताना होगा। दूसरी उड़ान या पूरे रिफंड का चुनाव हर हाल में आपका है।"
+    : "नीचे हर अधिकार उसके DGCA अनुच्छेद के साथ दिया गया है। जो तय नहीं है, उसे 'पक्का नहीं' लिखा गया है — अनुमान नहीं लगाया गया है।";
+  const lines: string[] = [];
+  const has = (re: RegExp) => v.items.some((i) => re.test(i.title));
+  if (has(/Alternate flight/)) lines.push("आप दूसरी (alternate) उड़ान ले सकते हैं, यदि आप यात्रा करना चाहते हैं (para 3.3.1)।");
+  if (has(/Full refund/)) lines.push("दूसरी उड़ान न लें तो पूरे टिकट का रिफंड आपका चुनाव है; क्रेडिट शेल/वाउचर आपकी सहमति के बिना नहीं (para 3.3.1)।");
+  if (v.extraordinary) lines.push("सिद्ध कोहरे/मौसम के कारण रद्द उड़ान पर नकद मुआवज़ा नहीं मिलता (para 1.5 और 3.3.4)। एयरलाइन से लिखित में दर्ज कारण माँगें।");
+  if (has(/Cash compensation on top/)) lines.push("समय पर सूचना न मिलने पर पूरे रिफंड के ऊपर नकद मुआवज़ा भी देय है (para 3.3.2)।");
+  if (has(/Free meals/)) lines.push("प्रतीक्षा के अनुसार मुफ़्त भोजन/जलपान देय है (para 3.4.1)। रसीदें संभालकर रखें।");
+  if (has(/Hotel accommodation/)) lines.push("रात भर की देरी पर होटल और स्थानांतरण देय है (para 3.4.3)।");
+  if (has(/Involuntary downgrade/)) lines.push(`बिना आपकी पसंद के निचली श्रेणी में बैठाया गया तो टिकट लागत (कर सहित) का घरेलू उड़ान पर 75% वापस मिलेगा${f.ticketCostInr ? ` — लगभग ${inr(Math.round(f.ticketCostInr * 0.75))}` : ""} (para 3.5.1)।`);
+  if (has(/MoCA memo/)) lines.push("कोहरे के मौसम में MoCA के 19 Dec 2025 आदेश के तहत सुविधा माँगें — भोजन, दूसरी उड़ान, ज़रूरत पर होटल; यह पक्का अधिकार नहीं, अनिश्चित है। इससे नकद मुआवज़ा नहीं बनता।");
+  lines.push(hindiRefundLine(f));
+  lines.push("अगला कदम: एयरलाइन को लिखित शिकायत भेजें, शिकायत संदर्भ संख्या लें, फिर Nodal Officer और ज़रूरत पड़े तो AirSewa (airsewa.gov.in) पर शिकायत करें।");
+  if (v.humanReview) lines.push("कुछ बातें इंसान को देखनी होंगी — ऊपर अंग्रेज़ी विवरण में 'needs a human look' पढ़ें या किसी की मदद लें।");
+  return { headline, summary, lines, disclaimer: HINDI_DISCLAIMER };
+}
+
 export function decide(f: Facts): Verdict {
   const extraordinary = isExtraordinary(f.reasonCategory);
   const reasonUnknown = f.reasonCategory === "unknown";
@@ -451,6 +496,15 @@ export function decide(f: Facts): Verdict {
     });
   }
 
+  if (f.downgraded === true) {
+    const domestic75 = f.ticketCostInr != null ? ` On a domestic sector that is 75% of your ticket cost including taxes${f.ticketCostInr ? ` — about ${inr(Math.round(f.ticketCostInr * 0.75))} on a ${inr(f.ticketCostInr)} ticket` : ""}.` : " On a domestic sector that is 75% of the ticket cost including taxes — add your full ticket cost for the rupee figure.";
+    items.push({
+      title: "Involuntary downgrade reimbursement",
+      detail: `If the airline carried you in a lower class than the ticket you bought, without you choosing it, it must reimburse part of the ticket cost including taxes.${domestic75} International sectors pay 30% (1,500 km or less), 50% (1,500–3,500 km) or 75% (over 3,500 km). Keep the original ticket and the boarding pass showing the class you actually flew, and ask the airline to record the downgrade in writing.`,
+      clause: "CAR Part IV, para 3.5.1",
+      status: "entitled",
+    });
+  }
   if (f.reasonCategory === "fog_weather" && f.disruptionType !== "denied_boarding") {
     items.push({
       title: "Fog-season duty of care (MoCA memo) — ask firmly, uncertainty remains",
@@ -490,13 +544,17 @@ export function decide(f: Facts): Verdict {
     humanNotes.push(
       "This looks like a long-haul, international-length, or multi-day disruption. This table applies the DGCA CAR for Indian carriers; connecting flights, diversions, and foreign sectors can also involve other rules (for example EU261) that FogRescue does not model — a human should check before you settle.",
     );
+  if (f.downgraded === true)
+    humanNotes.push(
+      "Downgrade reimbursement depends on the sector (domestic vs international distance band), that the downgrade was involuntary, and the full ticket cost including taxes. Confirm those three before accepting any amount.",
+    );
   if (reasonUnknown)
     humanNotes.push(
       "The cause of this disruption is not confirmed, and several answers above flip completely depending on the real cause. Get the airline to state the recorded cause in writing before relying on the compensation lines.",
     );
   const humanReview = humanNotes.length ? humanNotes.slice(0, 3).join(" ") : null;
 
-  return {
+  const verdict: Omit<Verdict, "hindi"> = {
     headline,
     summary,
     items,
@@ -512,6 +570,7 @@ export function decide(f: Facts): Verdict {
     rulesVersion: RULES_VERSION,
     verifiedOn: RULES_VERIFIED_ON,
   };
+  return { ...verdict, hindi: hindiVerdict(f, verdict) };
 }
 
 export function missingEvidence(f: Facts & { evidenceText: string; pnr: string }): string[] {
@@ -526,6 +585,7 @@ export function missingEvidence(f: Facts & { evidenceText: string; pnr: string }
   if (f.blockTimeHours == null) missing.push("Flight duration / block time — decides meal & compensation tiers");
   if (f.disruptionType === "delayed" && f.delayHours == null) missing.push("Expected delay in hours");
   if (!f.evidenceText.trim()) missing.push("The cancellation/delay message itself (paste it as evidence)");
+  if (f.downgraded === true && f.ticketCostInr == null) missing.push("Full ticket cost including taxes — decides the downgrade reimbursement (para 3.5.1)");
   return missing;
 }
 
@@ -539,8 +599,9 @@ function routeLine(f: Facts): string {
 export function claimLetter(
   f: Facts,
   verdict: Verdict,
-  opts: { passengerName: string; pnr: string; contactEmail: string; evidenceText: string },
+  opts: { passengerName: string; pnr: string; contactEmail: string; evidenceText: string; language?: "en" | "hi" },
 ): string {
+  if (opts.language === "hi") return claimLetterHindi(f, verdict, opts);
   const entitled = verdict.items.filter((i) => i.status === "entitled");
   const asks = entitled.map((i, idx) => `${idx + 1}. ${i.title} — ${i.detail} (${i.clause})`).join("\n");
   const disruptionWord =
@@ -568,6 +629,35 @@ ${opts.contactEmail || "[Your email / phone]"}
 
 —
 Prepared with FogRescue from the DGCA Civil Aviation Requirements (${verdict.rulesVersion}; rules checked ${verdict.verifiedOn}). FogRescue is an independent tool — not a law firm, not the DGCA, and not affiliated with any airline; the official CAR text prevails.`;
+}
+
+export function claimLetterHindi(
+  f: Facts,
+  verdict: Verdict,
+  opts: { passengerName: string; pnr: string; contactEmail: string; evidenceText: string },
+): string {
+  const disruption = f.disruptionType === "cancelled" ? "रद्द कर दी गई" : f.disruptionType === "delayed" ? "में देरी हुई" : "पर बोर्डिंग से इनकार किया गया";
+  const asks = verdict.hindi.lines.map((l, i) => `${i + 1}. ${l}`).join("\n");
+  return `विषय: उड़ान ${f.disruptionType === "cancelled" ? "रद्द" : f.disruptionType === "delayed" ? "देरी" : "बोर्डिंग से इनकार"} — DGCA CAR Section 3, Series M, Part IV के तहत अनुरोध${f.flightNumber ? ` (${f.flightNumber}${f.flightDate ? ", " + f.flightDate : ""})` : ""}
+
+प्रिय ${f.airline || "एयरलाइन"} ग्राहक सेवा / Nodal Officer,
+
+मेरी बुकिंग ${routeLine(f) || "नीचे दी गई उड़ान"} पर थी${opts.pnr ? `, PNR ${opts.pnr}` : ""}। उड़ान ${disruption}।${f.reasonText.trim() ? ` बताया गया कारण: ${f.reasonText.trim()}।` : ""}
+
+DGCA Civil Aviation Requirements (Section 3, Series M, Part IV, Rev. 4) के तहत मेरा अनुरोध है:
+
+${asks}
+${verdict.extraordinary ? "\nमैं समझता/समझती हूँ कि सिद्ध मौसम कारण पर मुआवज़ा देय नहीं है (para 1.5 / 3.3.4) और मैं उस आधार पर दावा नहीं कर रहा/रही हूँ। कृपया लिखित में पुष्टि करें: (1) मेरी उड़ान का विशिष्ट दर्ज कारण, (2) मौसम/दृश्यता का प्रमाण (जैसे METAR/RVR), और (3) उस समय अन्य उड़ानें चल रही थीं या नहीं।\n" : ""}
+कृपया लिखित में पुष्टि करें: (क) मेरा चुना विकल्प, (ख) रिफंड की राशि और तिथि, और (ग) इस शिकायत की विशिष्ट संदर्भ संख्या (para 3.10.5)।
+
+${opts.evidenceText.trim() ? `प्रमाण: एयरलाइन का अपना संदेश — "${opts.evidenceText.trim().slice(0, 600)}"\n` : ""}मेरे पास टिकट, व्यवधान संदेश और रसीदें सुरक्षित हैं और माँगने पर भेज सकता/सकती हूँ।
+
+धन्यवाद,
+${opts.passengerName || "[आपका पूरा नाम]"}
+${opts.contactEmail || "[आपका ईमेल / फ़ोन]"}
+
+—
+FogRescue द्वारा DGCA नियमों से तैयार (${verdict.rulesVersion}; जाँच ${verdict.verifiedOn})। FogRescue स्वतंत्र उपकरण है — लॉ फर्म या DGCA नहीं; आधिकारिक CAR पाठ ही मान्य है।`;
 }
 
 export function airSewaPack(
