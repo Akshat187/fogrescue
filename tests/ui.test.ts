@@ -108,7 +108,7 @@ test("tower premium v2 surfaces: home/delayed/family/weather/dashboard use new c
   assert.match(app, /brand-badge/);
   assert.match(app, /runway-strip/);
   assert.match(app, /steps-connector/);
-  assert.match(app, /status-chip", tone/);
+  assert.match(app, /status-chip status-badge/);
   assert.match(app, /weather-row/);
   assert.match(app, /metric-tile/);
   assert.match(app, /aria-label="Loading all airports"/);
@@ -126,4 +126,53 @@ test("tower premium v2 surfaces: home/delayed/family/weather/dashboard use new c
   // Still no prefilled flight on delayed.
   assert.doesNotMatch(delayed, /useState\("IndiGo"\)/);
   assert.doesNotMatch(delayed, /useState\("DEL"\)/);
+});
+
+test("ui v3: midnight/cyan/amber, exact headline, entitlement cards, badges, cases search/filter, 48px", () => {
+  const app = read("../client/src/App.tsx");
+  const css = read("../client/src/theme.css");
+  // Exact homepage headline; paste hero + trust strip preserved.
+  assert.match(app, /Your flight changed\. Your rights didn't\./);
+  assert.doesNotMatch(app, /Your journey doesn't stop at a delay/);
+  assert.match(app, /Paste your cancellation \/ delay SMS or email/);
+  assert.match(app, /trust-strip/);
+  // Palette: midnight navy + cyan secondary + amber primary; white on dark.
+  assert.match(css, /--midnight:#050d1d/);
+  assert.match(css, /--cyan:#22d3ee/);
+  assert.match(css, /--cyan-ink:#0e5a73/);
+  assert.match(css, /\.tower-header\{[^}]*color:#ffffff/);
+  assert.match(css, /\.tower-card\{[^}]*color:#ffffff/);
+  // Light-token contrast fix still forced.
+  assert.match(css, /color-scheme:light;--bg:#f4f6fa;--surface:#ffffff;--surface-2:#eef2f8;--text:#0b1220/);
+  // Reusable badges with text labels, applied to verdict/weather/cases.
+  assert.match(css, /\.status-badge\{/);
+  assert.match(css, /\.freshness-badge\{/);
+  assert.match(app, /function StatusBadge/);
+  assert.match(app, /function FreshnessBadge/);
+  assert.match(app, /Freshness: \$\{e\.freshness\}/);
+  assert.match(app, /Freshness: \$\{w\.freshness\}/);
+  assert.match(app, /Updated \$\{new Date\(c\.updatedAt\)/);
+  // Entitlement cards: status badge + DGCA clause + source/freshness label.
+  assert.match(css, /\.entitlement-card\{/);
+  assert.match(css, /\.entitlement-card\[data-status="entitled"\]/);
+  assert.match(app, /className="entitlement-card/);
+  assert.match(app, /DGCA clause: \{item\.clause\}/);
+  assert.match(app, /Source: DGCA CAR · Rules verified \$\{verdict\.verifiedOn\}/);
+  assert.match(app, /"Entitled" : item\.status === "not_entitled" \? "Not entitled"/);
+  assert.match(app, /Uncertain — needs proof/);
+  // Cases: search + All/status chips from statuses present, real cases only.
+  assert.match(app, /aria-label="Search cases"/);
+  assert.match(app, /aria-label="Filter cases by status"/);
+  assert.match(app, /All cases \(\{cases\.length\}\)/);
+  assert.match(app, /statusesPresent/);
+  assert.match(app, /filteredCases/);
+  assert.match(app, /No cases match your search/);
+  assert.match(app, /Clear search and filters/);
+  assert.match(css, /\.filter-chip\[aria-pressed="true"\]/);
+  // 48px touch targets globally + safe-area preserved.
+  assert.match(css, /button,\[role="button"\],select,summary,input:not\(\[type="checkbox"\],\[type="radio"\]\)\{min-height:3rem\}/);
+  assert.match(css, /\.tap\{min-height:48px\}/);
+  assert.match(css, /\.filter-chip\{[^}]*min-height:48px/);
+  assert.match(css, /\.tower-header nav button\{min-height:48px\}/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
 });

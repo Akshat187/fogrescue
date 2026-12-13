@@ -152,3 +152,28 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   + DGCA logic untouched; motion gated by reduced-motion; 44px targets
   + double-ring focus. Tests: tests/ui.test.ts premium-v2 cases +
   Playwright tower-premium spec (axe weather/family, 44px audit).
+
+- PR #3 verified family tracking (13 Dec 2026): getFamilyWatch calls the
+  flight provider via getFlightStatusCached (5-min TTL + in-flight dedupe
+  in intelligence.ts; stale labelled on failure, honest not-confirmed with
+  no cache/no provider/route mismatch). Provider-confirmed status shown
+  separately from traveller-reported; effective status = provider only
+  when confirmed. What-to-do = familyGuidance() in disruption.ts driven
+  by decide() with missingFacts + certainty (never delay-hours alone,
+  fog compensation stays uncertain). DEL route strict both directions
+  (validateDelhiRoute, create+update+client; no silent DEL default).
+  Migration 0014 provider_status/provider_fetched_at: owner notified
+  in-app once per new provider-confirmed disruption transition, silent
+  normal/unknown, repeated polling deduped. Tests tests/family-pr3.test.ts.
+
+- UI v3 (13 Dec 2026): midnight navy + cyan secondary + amber primary
+  (light-token contrast fix preserved, explicit white text on dark),
+  homepage headline "Your flight changed. Your rights didn't.",
+  verdict entitlement cards (status badge + DGCA clause + source/
+  rules-verified freshness badge), reusable StatusBadge/FreshnessBadge
+  (text labels, never colour alone) on verdict/weather/cases, cases
+  client-side search + status filter chips (All + statuses present,
+  real cases only, no-matches empty state), 48px touch targets
+  globally with safe-area preserved. UI only (App.tsx/theme.css);
+  DGCA logic and server untouched. Tests: tests/ui.test.ts v3 case +
+  Playwright headline/48px/entitlement/cases-filter specs.
