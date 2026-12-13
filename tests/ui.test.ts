@@ -66,3 +66,17 @@ test("weather UI: search, selected detail panel, visibility bar, mono METAR; coc
   // contrast fix preserved
   assert.match(css, /color-scheme:light;--bg:#f4f6fa;--surface:#ffffff;--surface-2:#eef2f8;--text:#0b1220/);
 });
+
+test("polish: single Dashboard nav, wrapping nav, truncated chip, boarding label contrast", () => {
+  const app = read("../client/src/App.tsx");
+  assert.equal((app.match(/navBtn\("dashboard", "Dashboard"/g) ?? []).length, 1);
+  assert.match(app, /navBtn\("account", "Account", "Account"\)/);
+  assert.doesNotMatch(app, /overflow-x-auto/);
+  assert.match(app, /flex-wrap items-center/);
+  assert.match(app, /max-w-\[13rem\][^"]*"/);
+  assert.match(app, /className="hidden truncate sm:inline" title=\{account\.data\?\.user\?\.email\}/);
+  const css = read("../client/src/theme.css");
+  assert.match(css, /\.boarding-pass::after\{[^}]*color:#f2c14e/);
+  assert.match(css, /\.boarding-pass-dark::after\{[^}]*rgb\(255 255 255\/\.82\)/);
+  assert.match(css, /html,body\{overflow-x:clip\}/);
+});

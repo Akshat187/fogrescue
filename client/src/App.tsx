@@ -823,7 +823,7 @@ export function App() {
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-[var(--accent-strong)] focus:px-4 focus:py-2 focus:font-bold focus:text-[var(--on-accent)]">Skip to main content</a>
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <header className="tower-header sticky top-0 z-40 border-b border-slate-700/60 pt-safe backdrop-blur">
-        <nav aria-label="FogRescue sections" className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-3 py-2.5 sm:px-6">
+        <nav aria-label="FogRescue sections" className="mx-auto flex max-w-6xl flex-wrap items-center gap-1 px-3 py-2.5 sm:px-6">
           <span className="mr-1 flex shrink-0 items-center gap-1.5 font-bold text-white">
             <CloudFog className="h-5 w-5 text-[var(--accent)]" aria-hidden />
             <span className="hidden sm:inline">FogRescue</span>
@@ -835,20 +835,20 @@ export function App() {
           {navBtn("dashboard", "Dashboard", "Dash")}
           {navBtn("weather", "Fog watch", "Fog")}
           {navBtn("rights", "DGCA rights", "DGCA")}
-          {account.data?.user ? navBtn("account", "Dashboard", "Account") : navBtn("login", "Log in", "Log in")}
+          {account.data?.user ? navBtn("account", "Account", "Account") : navBtn("login", "Log in", "Log in")}
           <span
-            className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-[var(--dim)]"
+            className="ml-auto inline-flex min-w-0 max-w-[13rem] items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--dim)]"
             title={ownerMode ? "Owner mode — cases you save are bound to the site owner identity" : "Guest mode — saved cases are locked to this browser with a private access key"}
           >
             <UserRound className="h-3.5 w-3.5" aria-hidden />
-            <span className="hidden sm:inline">{ownerMode ? "Owner mode" : account.data?.user ? account.data.user.email : "Guest"}</span>
+            <span className="hidden truncate sm:inline" title={account.data?.user?.email}>{ownerMode ? "Owner mode" : account.data?.user ? account.data.user.email : "Guest"}</span>
             {ownerMode ? <span className="rounded-full bg-[var(--accent-strong)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">Owner</span> : null}
           </span>
           <a
             href="https://airsewa.gov.in"
             target="_blank"
             rel="noreferrer"
-            className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-semibold text-[var(--dim)] hover:text-[var(--text)] md:inline-flex"
+            className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] px-3.5 py-2 text-sm font-semibold text-[var(--dim)] hover:text-[var(--text)] lg:inline-flex"
           >
             <Landmark className="h-4 w-4" aria-hidden /> AirSewa portal
           </a>
