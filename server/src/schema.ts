@@ -204,3 +204,21 @@ export const passwordResets = sqliteTable("password_resets", {
   expiresAt: integer("expires_at").notNull(),
   usedAt: integer("used_at"),
 });
+
+// In-app notifications (migration 0010). In-app only: nothing is emailed,
+// messaged, or pushed. dedupe_key keeps reminder generation idempotent.
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    ownerId: text("owner_id").notNull(),
+    caseId: integer("case_id"),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    message: text("message").notNull().default(""),
+    dedupeKey: text("dedupe_key").notNull().unique(),
+    readAt: integer("read_at"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [index("idx_notifications_owner").on(table.ownerId, table.readAt, table.createdAt)],
+);

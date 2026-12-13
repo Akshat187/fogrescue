@@ -147,3 +147,17 @@ fail-closed; see DEPLOY.md). Until the owner sets them, no reset email is
 sent and the token is never disclosed in production.
 `/healthz` returns only `{ok:true}`. Security headers (CSP, frame deny,
 nosniff, referrer/permissions policy) are set on all responses.
+
+## Fog watch, flight status, notifications (13 Dec 2026)
+`/weather` shows observed airport METAR (AviationWeather, free/no key)
+with Open-Meteo forecast fallback for 20 Indian airports: visibility,
+temperature, wind, fog-risk band, source, observed time and freshness
+(fresh/recent/stale). Weather is context only — it never proves why a
+flight was disrupted and never decides DGCA rights. Responses cache
+10 minutes. Flight status uses a provider abstraction
+(`server/src/intelligence.ts`): set `FOGRESCUE_FLIGHT_PROVIDER=flightaware`
++ `FOGRESCUE_FLIGHT_API_KEY` (paid AeroAPI key, owner decision) to enable;
+without both it fails closed with `configured:false` and no invented
+status. Notifications are in-app only (dashboard panel, migration 0010):
+case-saved + deadline reminders, deduped, per-user isolated; nothing is
+emailed, messaged, or pushed.

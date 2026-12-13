@@ -8,6 +8,7 @@ import { caseReminders, purgeDateFor, retentionDays } from "./deadlines.js";
 import { maskPii } from "./pii.js";
 import { AIRLINE_CONTACTS, contactsForAirline, contactsNextVerifyDue, contactsStale, mailtoLink } from "./nodal.js";
 import { buildIcs, caseCalendarEvents } from "./calendar.js";
+import { AIRPORTS, getAirportWeather, getFlightStatus } from "./intelligence.js";
 
 // ---- Phase 1 hardening -----------------------------------------------------
 // Case ownership: every case carries an unguessable access token, generated
@@ -658,6 +659,8 @@ export const Actions = {
         detail: verdict.headline,
         eventDate: new Date().toISOString().slice(0, 10),
       });
+      const oid = ownerId(ctx);
+      if (oid) await db.insert(schema.notifications).values({ ownerId: oid, caseId: row.id, kind: "case_created", title: "Case saved", message: `${title} — your claim letter and deadlines are ready in My cases.`, dedupeKey: `case_created:${row.id}`, createdAt: Date.now() }).onConflictDoNothing();
       await logEvent(ctx, "case_created");
       ctx.invalidateQueries();
       return { id: row.id, accessToken };
@@ -1245,6 +1248,86 @@ export const Actions = {
     },
   }),
 
+  airportWeather: defineAction({
+    description: "Observed METAR (fallback Open-Meteo forecast) fog/visibility intelligence for a supported Indian airport, with source, observed time and freshness. Context only: never proves a flight's disruption cause.",
+    request: z.object({ airport: z.string().trim().min(3).max(4) }),
+    response: z.object({
+      airport: z.object({ iata: z.string(), icao: z.string(), city: z.string(), name: z.string() }),
+      kind: z.enum(["observed", "forecast"]), source: z.string(),
+      observedAt: z.string().nullable(), fetchedAt: z.string(),
+      freshness: z.enum(["fresh", "recent", "stale", "unknown"]), ageMinutes: z.number().nullable(),
+      visibilityM: z.number().nullable(), temperatureC: z.number().nullable(), dewpointC: z.number().nullable(),
+      humidityPct: z.number().nullable(), windKmh: z.number().nullable(), condition: z.string(),
+      fogRisk: z.enum(["severe", "high", "moderate", "low", "unknown"]), rawMetar: z.string().nullable(), disclaimer: z.string(),
+      airports: z.array(z.object({ iata: z.string(), city: z.string() })),
+    }),
+    async handler(ctx, args) {
+      const r = await getAirportWeather(args.airport);
+      await logEvent(ctx, "airport_weather");
+      const { lat, lon, ...airport } = r.airport;
+      return { ...r, airport, airports: AIRPORTS.map((a) => ({ iata: a.iata, city: a.city })) };
+    },
+  }),
+
+  flightStatus: defineAction({
+    description: "Live flight status via configured provider (FlightAware AeroAPI). Fails closed with configured=false and no invented status when FOGRESCUE_FLIGHT_PROVIDER/API_KEY are unset.",
+    request: z.object({ flightNumber: z.string().trim().min(3).max(12), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+    response: z.object({
+      configured: z.boolean(), provider: z.string().nullable(), status: z.string(),
+      flightNumber: z.string(), date: z.string(), origin: z.string().nullable(), destination: z.string().nullable(),
+      scheduledDeparture: z.string().nullable(), estimatedDeparture: z.string().nullable(), actualDeparture: z.string().nullable(),
+      scheduledArrival: z.string().nullable(), estimatedArrival: z.string().nullable(), actualArrival: z.string().nullable(),
+      cancelled: z.boolean().nullable(), delayMinutes: z.number().nullable(), fetchedAt: z.string(), message: z.string(),
+    }),
+    async handler(ctx, args) {
+      await logEvent(ctx, "flight_status");
+      return getFlightStatus(args.flightNumber, args.date);
+    },
+  }),
+
+  listNotifications: defineAction({
+    description: "In-app notifications for the signed-in user (case saved + deadline reminders materialised idempotently). Nothing is emailed or pushed. Guests get an empty list.",
+    request: z.object({}),
+    response: z.object({
+      notifications: z.array(z.object({ id: z.number(), caseId: z.number().nullable(), kind: z.string(), title: z.string(), message: z.string(), read: z.boolean(), createdAt: z.string() })),
+      unread: z.number(),
+    }),
+    async handler(ctx) {
+      const oid = ownerId(ctx);
+      if (!oid) return { notifications: [], unread: 0 };
+      const db = ctx.db<typeof schema>();
+      // Materialise deadline reminders for owned cases (dedupe by case+kind+due date).
+      const rows = await db.select().from(schema.cases).where(eq(schema.cases.ownerId, oid)).orderBy(desc(schema.cases.updatedAt)).limit(100);
+      const now = new Date();
+      for (const r of rows) {
+        for (const rem of caseReminders({ status: r.status, sentAt: r.sentAt, bookingChannel: r.bookingChannel, paymentMethod: r.paymentMethod, updatedAt: r.updatedAt }, now)) {
+          await db.insert(schema.notifications).values({ ownerId: oid, caseId: r.id, kind: rem.kind, title: ({refund_due:'Refund deadline',follow_up:'Follow up with airline',escalate:'Escalate to AirSewa',auto_delete:'Case auto-delete soon'} as Record<string,string>)[rem.kind] ?? 'Case reminder', message: `${r.title}: ${rem.message}`, dedupeKey: `rem:${r.id}:${rem.kind}:${rem.dueAt.slice(0, 10)}`, createdAt: Date.now() }).onConflictDoNothing();
+        }
+      }
+      const items = await db.select().from(schema.notifications).where(eq(schema.notifications.ownerId, oid)).orderBy(desc(schema.notifications.id)).limit(50);
+      return {
+        notifications: items.map((n) => ({ id: n.id, caseId: n.caseId, kind: n.kind, title: n.title, message: n.message, read: n.readAt != null, createdAt: new Date(n.createdAt).toISOString() })),
+        unread: items.filter((n) => n.readAt == null).length,
+      };
+    },
+  }),
+
+  markNotificationsRead: defineAction({
+    description: "Marks the signed-in user's in-app notifications read (all, or one by id).",
+    request: z.object({ id: z.number().int().positive().optional() }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const oid = ownerId(ctx);
+      if (!oid) return { ok: true };
+      const db = ctx.db<typeof schema>();
+      const cond = args.id ? and(eq(schema.notifications.ownerId, oid), eq(schema.notifications.id, args.id)) : eq(schema.notifications.ownerId, oid);
+      await db.update(schema.notifications).set({ readAt: Date.now() }).where(cond);
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+
   deleteCase: defineAction({
     description: "Permanently deletes a case and its timeline, including any stored PNR and evidence text.",
     request: z.object({ id: z.number().int().positive(), accessToken: z.string().max(200).default("") }),
@@ -1254,6 +1337,7 @@ export const Actions = {
       await loadOwnedCase(ctx, args.id, args.accessToken);
       await db.batch([
         db.delete(schema.caseEvents).where(eq(schema.caseEvents.caseId, args.id)),
+        db.delete(schema.notifications).where(eq(schema.notifications.caseId, args.id)),
         db.delete(schema.cases).where(eq(schema.cases.id, args.id)),
       ]);
       ctx.invalidateQueries();

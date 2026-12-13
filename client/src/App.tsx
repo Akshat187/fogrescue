@@ -94,13 +94,75 @@ type Verdict = ApiResponse<typeof api, "checkRights">["verdict"];
 type CaseDetail = ApiResponse<typeof api, "getCase">;
 type Readiness = ApiResponse<typeof api, "checkRights">["readiness"];
 type CaseSummary = ApiResponse<typeof api, "listCases">["cases"][number];
-type View = "home" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "login" | "register" | "forgot" | "reset" | "account";
+type View = "home" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "weather" | "login" | "register" | "forgot" | "reset" | "account";
 type AuthUser={id:number;email:string;name:string};
 async function authCall(path:string,body?:unknown){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error??"Request failed.");return j;}
 function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-[#0b1220] shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
 function AuthPage({mode,go,onDone}:{mode:"login"|"register"|"forgot"|"reset";go:(v:View)=>void;onDone:()=>void}){const[name,setName]=useState("");const[email,setEmail]=useState("");const[pw,setPw]=useState("");const[token,setToken]=useState(()=>new URLSearchParams(location.search).get("token")??"");const[msg,setMsg]=useState("");const[err,setErr]=useState("");const[busy,setBusy]=useState(false);const title={login:"Welcome back",register:"Create your account",forgot:"Forgot password",reset:"Reset password"}[mode];const submit=async()=>{setBusy(true);setErr("");try{if(mode==="forgot"){const r=await authCall("/auth/forgot",{email});setMsg(r.message+(r.devResetToken?` Dev reset token: ${r.devResetToken}`:""));}else if(mode==="reset"){await authCall("/auth/reset",{token,password:pw});setMsg("Password updated. Please log in.");}else{await authCall(mode==="register"?"/auth/register":"/auth/login",{name,email,password:pw});onDone();}}catch(e){setErr(e instanceof Error?e.message:"Failed.");}finally{setBusy(false);}};return <main className="mx-auto max-w-md px-4 py-10"><div className="rounded-[28px] border border-[var(--border)] bg-white p-6 shadow-xl sm:p-8"><p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">FogRescue account</p><h1 className="font-display mt-2 text-3xl font-semibold">{title}</h1><p className="mt-2 text-sm text-[var(--dim)]">Checking rights is free for everyone. Log in to save and track your cases on any device.</p><div className="mt-6 grid gap-4">{mode==="register"?<Field label="Your name"><input aria-label="Your name" className={inputCls} value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></Field>:null}{mode!=="reset"?<Field label="Email"><input aria-label="Email" type="email" className={inputCls} value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email"/></Field>:<Field label="Reset token"><input aria-label="Reset token" className={inputCls} value={token} onChange={e=>setToken(e.target.value)}/></Field>}{mode!=="forgot"?<Field label="Password"><input aria-label="Password" type="password" className={inputCls} value={pw} onChange={e=>setPw(e.target.value)} autoComplete={mode==="register"?"new-password":"current-password"}/></Field>:null}{err?<p role="alert" className="rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{err}</p>:null}{msg?<p className="rounded-xl bg-[var(--good-bg)] px-3 py-2 text-sm font-semibold text-[var(--good)] break-all">{msg}</p>:null}<button type="button" disabled={busy} onClick={submit} className={btnPrimary}>{busy?"Please wait…":mode==="login"?"Log in":mode==="register"?"Create account":mode==="forgot"?"Send reset link":"Reset password"}</button><div className="flex flex-wrap gap-4 text-sm font-semibold">{mode!=="login"?<button onClick={()=>go("login")} className="text-[var(--accent)]">Log in</button>:null}{mode!=="register"?<button onClick={()=>go("register")} className="text-[var(--accent)]">Create account</button>:null}{mode!=="forgot"?<button onClick={()=>go("forgot")} className="text-[var(--accent)]">Forgot password?</button>:null}</div></div></div></main>;}
-function AccountPage({user,go,onLogout}:{user:AuthUser|null;go:(v:View)=>void;onLogout:()=>void}){const cases=useQuery({queryKey:["cases"],queryFn:()=>api.listCases({accessTokens:Object.values(loadCaseTokens())})});const reminders=useQuery({queryKey:["reminders"],queryFn:()=>api.getReminders({accessTokens:Object.values(loadCaseTokens())})});if(!user)return <main className="mx-auto max-w-md px-4 py-16 text-center"><h1 className="font-display text-3xl font-semibold">Log in to see your dashboard</h1><button onClick={()=>go("login")} className={cx(btnPrimary,"mt-6")}>Log in</button></main>;const next=reminders.data?.reminders?.[0];return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6"><h1 className="font-display text-3xl font-semibold sm:text-4xl">Namaste, {user.name||user.email}</h1><p className="mt-1 text-[var(--dim)]">{user.email}</p><div className="mt-6 grid gap-4 sm:grid-cols-3"><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Next action</p><p className="mt-2 font-bold">{next?next.title:"No urgent deadline"}</p><p className="mt-1 text-sm text-[var(--dim)]">{next?next.message:"Start a rights check when a flight is disrupted."}</p></section><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">My cases</p><p className="font-display mt-2 text-4xl font-semibold">{cases.isLoading?"…":cases.data?.cases.length??0}</p><button onClick={()=>go("cases")} className="mt-2 font-semibold text-[var(--accent)]">Open cases →</button></section><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Account</p><button onClick={onLogout} className={cx(btnGhost,"mt-3")}><LogOut className="h-4 w-4"/> Log out</button></section></div>{cases.error?<p role="alert" className="mt-4 font-semibold text-[var(--bad)]">Could not load cases. Please refresh.</p>:null}</main>;}
+function AccountPage({user,go,onLogout}:{user:AuthUser|null;go:(v:View)=>void;onLogout:()=>void}){const cases=useQuery({queryKey:["cases"],queryFn:()=>api.listCases({accessTokens:Object.values(loadCaseTokens())})});const reminders=useQuery({queryKey:["reminders"],queryFn:()=>api.getReminders({accessTokens:Object.values(loadCaseTokens())})});if(!user)return <main className="mx-auto max-w-md px-4 py-16 text-center"><h1 className="font-display text-3xl font-semibold">Log in to see your dashboard</h1><button onClick={()=>go("login")} className={cx(btnPrimary,"mt-6")}>Log in</button></main>;const next=reminders.data?.reminders?.[0];return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6"><h1 className="font-display text-3xl font-semibold sm:text-4xl">Namaste, {user.name||user.email}</h1><p className="mt-1 text-[var(--dim)]">{user.email}</p><div className="mt-6 grid gap-4 sm:grid-cols-3"><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Next action</p><p className="mt-2 font-bold">{next?next.title:"No urgent deadline"}</p><p className="mt-1 text-sm text-[var(--dim)]">{next?next.message:"Start a rights check when a flight is disrupted."}</p></section><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">My cases</p><p className="font-display mt-2 text-4xl font-semibold">{cases.isLoading?"…":cases.data?.cases.length??0}</p><button onClick={()=>go("cases")} className="mt-2 font-semibold text-[var(--accent)]">Open cases →</button></section><NotificationsPanel/><section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Account</p><button onClick={onLogout} className={cx(btnGhost,"mt-3")}><LogOut className="h-4 w-4"/> Log out</button></section></div>{cases.error?<p role="alert" className="mt-4 font-semibold text-[var(--bad)]">Could not load cases. Please refresh.</p>:null}</main>;}
 
+
+function NotificationsPanel(){
+  const qc=useQueryClient();
+  const q=useQuery({queryKey:["notifications"],queryFn:()=>api.listNotifications({})});
+  const items=q.data?.notifications??[];
+  return <section className="rounded-3xl border border-[var(--border)] bg-white p-5" aria-label="Notifications">
+    <div className="flex items-center justify-between gap-2"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Notifications{q.data&&q.data.unread>0?` (${q.data.unread} new)`:""}</p>
+    {q.data&&q.data.unread>0?<button type="button" className="text-sm font-bold text-[var(--accent)]" onClick={async()=>{await api.markNotificationsRead({});void qc.invalidateQueries({queryKey:["notifications"]});}}>Mark all read</button>:null}</div>
+    <p className="mt-1 text-xs text-[var(--dim)]">In-app only — FogRescue does not email or message you.</p>
+    {q.isLoading?<p className="mt-3 text-sm text-[var(--dim)]">Loading…</p>:items.length===0?<p className="mt-3 text-sm text-[var(--dim)]">No notifications yet. Deadline reminders for your cases will appear here.</p>:
+    <ul className="mt-3 grid gap-2">{items.slice(0,8).map(n=><li key={n.id} className={`rounded-2xl border border-[var(--border)] px-3 py-2 text-sm ${n.read?"opacity-70":"bg-[var(--surface-2)]"}`}><p className="font-bold">{n.title}</p><p className="text-[var(--dim)]">{n.message}</p><p className="text-xs text-[var(--dim)]">{new Date(n.createdAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</p></li>)}</ul>}
+  </section>;
+}
+function WeatherPage({onCheck}:{onCheck:()=>void}){
+  const [code,setCode]=useState("DEL");
+  const [flight,setFlight]=useState("");
+  const [date,setDate]=useState(()=>new Date().toISOString().slice(0,10));
+  const q=useQuery({queryKey:["weather",code],queryFn:()=>api.airportWeather({airport:code}),retry:1});
+  const fs=useMutation({mutationFn:()=>api.flightStatus({flightNumber:flight.trim(),date})});
+  const w=q.data;
+  const riskCls=w?.fogRisk==="severe"||w?.fogRisk==="high"?"text-[var(--bad)]":w?.fogRisk==="moderate"?"text-[var(--warn,#b45309)]":"text-[var(--good)]";
+  return <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <h1 className="font-display text-3xl font-semibold sm:text-4xl">Fog watch — airport weather</h1>
+    <p className="mt-2 max-w-3xl text-[var(--dim)]">Observed airport weather (METAR) with Open-Meteo forecast fallback. This is context only — it never proves why your flight was delayed or cancelled, and never decides your DGCA rights.</p>
+    <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Choose airport">
+      {(w?.airports??[{iata:"DEL",city:"Delhi"},{iata:"BOM",city:"Mumbai"},{iata:"BLR",city:"Bengaluru"},{iata:"HYD",city:"Hyderabad"},{iata:"CCU",city:"Kolkata"},{iata:"LKO",city:"Lucknow"},{iata:"PAT",city:"Patna"},{iata:"IXC",city:"Chandigarh"}]).map(a=>
+      <button key={a.iata} type="button" aria-pressed={code===a.iata} onClick={()=>setCode(a.iata)} className={`rounded-full border px-3.5 py-2 text-sm font-bold ${code===a.iata?"bg-[var(--accent-strong)] text-[var(--on-accent)] border-transparent":"bg-white border-[var(--border)] text-[var(--text)]"}`}>{a.city} {a.iata}</button>)}
+    </div>
+    <section className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6" aria-live="polite">
+      {q.isLoading?<p className="font-semibold">Loading airport weather…</p>:q.error?<p role="alert" className="font-semibold text-[var(--bad)]">{q.error instanceof Error?q.error.message:"Weather unavailable right now. Nothing is guessed."}</p>:w?<>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1"><h2 className="font-display text-2xl font-semibold">{w.airport.city} ({w.airport.iata} · {w.airport.icao})</h2>
+        <span className={`font-extrabold uppercase tracking-wide ${riskCls}`}>Fog risk: {w.fogRisk}</span></div>
+        <p className="mt-2 text-lg font-semibold">{w.condition}</p>
+        <dl className="mt-4 grid gap-3 sm:grid-cols-4 text-sm">
+          <div><dt className="text-[var(--dim)] font-bold">Visibility</dt><dd className="text-xl font-extrabold">{w.visibilityM==null?"Not reported":w.visibilityM>=10000?"10 km+":`${w.visibilityM} m`}</dd></div>
+          <div><dt className="text-[var(--dim)] font-bold">Temperature</dt><dd className="text-xl font-extrabold">{w.temperatureC==null?"—":`${w.temperatureC}°C`}</dd></div>
+          <div><dt className="text-[var(--dim)] font-bold">Wind</dt><dd className="text-xl font-extrabold">{w.windKmh==null?"—":`${w.windKmh} km/h`}</dd></div>
+          <div><dt className="text-[var(--dim)] font-bold">Humidity</dt><dd className="text-xl font-extrabold">{w.humidityPct==null?"—":`${w.humidityPct}%`}</dd></div>
+        </dl>
+        <p className="mt-4 text-sm text-[var(--dim)]">Source: {w.source} · {w.kind==="observed"?"Observed":"Forecast"} {w.observedAt?new Date(w.observedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST":"time unknown"} · Freshness: <strong>{w.freshness}</strong>{w.ageMinutes!=null?` (${w.ageMinutes} min old)`:""} · Fetched {new Date(w.fetchedAt).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p>
+        {w.rawMetar?<p className="mt-2 break-all rounded-xl bg-[var(--surface-2)] px-3 py-2 font-mono text-xs">{w.rawMetar}</p>:null}
+        <p className="mt-3 text-sm font-semibold">{w.disclaimer}</p>
+      </>:null}
+    </section>
+    <section className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-6">
+      <h2 className="font-display text-2xl font-semibold">Flight status</h2>
+      <p className="mt-1 text-sm text-[var(--dim)]">Live status needs a flight-data provider key on the server. Without it FogRescue says so plainly — it never invents a status.</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <label className="grid gap-1 text-sm font-bold">Flight number<input aria-label="Flight number" className={inputCls} value={flight} onChange={e=>setFlight(e.target.value)} placeholder="6E2134"/></label>
+        <label className="grid gap-1 text-sm font-bold">Date<input aria-label="Flight date" type="date" className={inputCls} value={date} onChange={e=>setDate(e.target.value)}/></label>
+        <button type="button" disabled={!flight.trim()||fs.isPending} onClick={()=>fs.mutate()} className={`${btnPrimary} self-end`}>{fs.isPending?"Checking…":"Check flight"}</button>
+      </div>
+      {fs.error?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Could not check that flight. Please try again.</p>:null}
+      {fs.data?<div className="mt-4 rounded-2xl bg-[var(--surface-2)] p-4 text-sm" aria-live="polite">
+        <p className="font-extrabold">{fs.data.configured?`${fs.data.flightNumber} · ${fs.data.status}`:"Live tracking not switched on yet"}</p>
+        <p className="mt-1">{fs.data.message}</p>
+        {fs.data.configured?<p className="mt-2">{fs.data.origin??"?"} → {fs.data.destination??"?"} · Scheduled departure {fs.data.scheduledDeparture??"—"} · Estimated {fs.data.estimatedDeparture??"—"}{fs.data.delayMinutes!=null?` · Delay ${fs.data.delayMinutes} min`:""}</p>:null}
+      </div>:null}
+      <button type="button" onClick={onCheck} className={`${btnGhost} mt-5`}>Flight disrupted? Check my DGCA rights →</button>
+    </section>
+  </main>;
+}
 
 // Case access tokens (Phase 1 ownership): the server issues an unguessable
 // token per case; this browser keeps them in localStorage and presents the
@@ -527,7 +589,7 @@ export function App() {
   // Account state: logged-in user, guest, or owner mode (admin token).
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
   const ownerMode = !!account.data?.ownerMode;
-  const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["check","cases","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
+  const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
   const [view, setView] = useState<View>(() => pathView());
   const [navDepth, setNavDepth] = useState(0);
   useEffect(()=>{const onPop=()=>{setView(pathView());setNavDepth(d=>Math.max(0,d-1));};window.addEventListener("popstate",onPop);return ()=>window.removeEventListener("popstate",onPop);},[]);
@@ -601,6 +663,7 @@ export function App() {
           {navBtn("home", "Home")}
           {navBtn("check", "Check my rights", "Check rights")}
           {navBtn("cases", "My cases", "Cases")}
+          {navBtn("weather", "Fog watch", "Fog")}
           {navBtn("rights", "DGCA rights", "DGCA")}
           {account.data?.user ? navBtn("account", "Dashboard", "Account") : navBtn("login", "Log in", "Log in")}
           <span
@@ -659,6 +722,7 @@ export function App() {
       {view === "case" && selectedCase != null ? (
         <CaseView id={selectedCase} onBack={() => go("cases")} />
       ) : null}
+      {view === "weather" ? <WeatherPage onCheck={() => go("check")} /> : null}
       {view === "rights" ? <RightsLibrary onCheck={() => go("check")} /> : null}
       {view === "privacy" || view === "terms" || view === "disclaimer" ? <LegalPage section={view} /> : null}
 
