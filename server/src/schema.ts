@@ -269,3 +269,27 @@ export const userPreferences = sqliteTable("user_preferences", {
   copilotEnabled: integer("copilot_enabled").notNull().default(1),
   updatedAt: integer("updated_at").notNull(),
 });
+
+// Family watcher (migration 0013): saved flight (NO PNR column by design)
+// + hashed, expiring, revocable family share token. Status is reported by
+// traveller/airline unless a provider supplies it; never fabricated.
+export const familyWatches = sqliteTable("family_watches", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  ownerId: text("owner_id").notNull(),
+  airline: text("airline").notNull().default(""),
+  flightNumber: text("flight_number").notNull().default(""),
+  origin: text("origin").notNull().default("DEL"),
+  destination: text("destination").notNull().default(""),
+  flightDate: text("flight_date").notNull().default(""),
+  departureTime: text("departure_time").notNull().default(""),
+  status: text("status", { enum: ["unknown","on_time","delayed","cancelled","denied_boarding"] }).notNull().default("unknown"),
+  statusSource: text("status_source").notNull().default("passenger_reported"),
+  delayHours: real("delay_hours"),
+  etaText: text("eta_text").notNull().default(""),
+  reasonCategory: text("reason_category").notNull().default("unknown"),
+  shareTokenHash: text("share_token_hash").notNull().unique(),
+  shareExpiresAt: integer("share_expires_at").notNull(),
+  revokedAt: integer("revoked_at"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+}, (t)=>[index("idx_family_watches_owner").on(t.ownerId, t.flightDate)]);

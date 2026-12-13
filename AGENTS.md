@@ -135,3 +135,11 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   message). Weather: airport search (`searchWeatherEntries`), selected-
   airport detail panel, visibility bar (`visibilityBarPct`, sqrt scale,
   null = no bar drawn). Tests: tests/ui.test.ts + Playwright updates.
+
+- Family watcher (13 Dec 2026): migration 0013 family_watches (NO PNR
+  column), create/list/update/getFamilyWatch actions, /family#t= link
+  (token in fragment, hashed at rest, 7-day expiry, revocable), what-to-do
+  card in disruption.ts whatToDoNow (wait/rebook/hotel/refund), silent
+  unless status changes into disruption (in-app notification only).
+  Status = traveller/airline-reported unless provider configured; DEL
+  default origin, weather context only. Export/delete cover watches.

@@ -39,7 +39,7 @@ X,
 import { api, setAdminToken, type ApiResponse } from "./api";
 import { ocrScreenshot, validateScreenshotFile } from "./ocr";
 import heroImg from "./assets/fog-runway-hero.svg";
-import { DelayedPage } from "./Delayed";
+import { DelayedPage, FamilyPage } from "./Delayed";
 import { formatIstDateTime, formatIstTime, istToday, IST_TIME_ZONE } from "./ist";
 import { filterWeatherEntries, searchWeatherEntries, visibilityBarPct, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, lastSuccessfulFetchAt, oldestSuccessfulFetchAt, projectIndia, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
 import { DashboardPage, DocumentsPanel, TurnstileWidget } from "./Dashboard";
@@ -98,7 +98,7 @@ type Verdict = ApiResponse<typeof api, "checkRights">["verdict"];
 type CaseDetail = ApiResponse<typeof api, "getCase">;
 type Readiness = ApiResponse<typeof api, "checkRights">["readiness"];
 type CaseSummary = ApiResponse<typeof api, "listCases">["cases"][number];
-type View = "home" | "dashboard" | "delayed" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "weather" | "login" | "register" | "forgot" | "reset" | "account";
+type View = "home" | "dashboard" | "delayed" | "family" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "weather" | "login" | "register" | "forgot" | "reset" | "account";
 type AuthUser={id:number;email:string;name:string};
 async function authCall(path:string,body?:unknown){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error??"Request failed.");return j;}
 function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-[#0b1220] shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
@@ -757,7 +757,7 @@ export function App() {
   // Account state: logged-in user, guest, or owner mode (admin token).
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
   const ownerMode = !!account.data?.ownerMode;
-  const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["dashboard","delayed","check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
+  const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["dashboard","delayed","family","check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
   const [view, setView] = useState<View>(() => pathView());
   const [navDepth, setNavDepth] = useState(0);
   useEffect(()=>{const onPop=()=>{setView(pathView());setNavDepth(d=>Math.max(0,d-1));};window.addEventListener("popstate",onPop);return ()=>window.removeEventListener("popstate",onPop);},[]);
@@ -879,6 +879,7 @@ export function App() {
       ) : null}
       {view === "dashboard" ? <DashboardPage accessTokens={Object.values(loadCaseTokens())} onOpenCase={openCase} onCheck={() => go("check")} onLogin={() => go("login")} /> : null}
       {view === "delayed" ? <DelayedPage onCheck={() => go("check")} onWeather={() => go("weather")} /> : null}
+      {view === "family" ? <FamilyPage /> : null}
       {view === "check" ? (
         <CheckRights
           facts={facts}
