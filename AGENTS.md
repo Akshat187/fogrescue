@@ -213,3 +213,13 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   flat, accessible list fallback unchanged). Homepage hero is a subtle
   premium fog-runway scene (edge lights into fog, grain, no plane
   silhouette/cartoon).
+- Live-bug round (14 Dec 2026): hero bg object-position 72% 16% + top
+  glow so runway scene visible at hero top; auth pending placeholder
+  (authPending, no Log in/Guest flicker, account staleTime 30s); north
+  map labels spread (ATQ/JAI left, SXR/IXC/DEL right, worst-case severe
+  pillar geometry unit-tested), hovered/selected marker rendered last,
+  15r transparent hit circle, labels pointer-events none, custom map
+  tooltip on hover/focus (city/band/visibility/source, honest
+  unavailable); nav hover pill on header/rail/bottom nav; computed
+  cursor verified in Playwright (nav/button/link/summary pointer,
+  textarea text, map dot pointer, ATQ tooltip hover).

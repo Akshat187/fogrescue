@@ -248,6 +248,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
   const [riskFilter,setRiskFilter]=useState<WeatherRiskFilter>("all");
   const [airportSearch,setAirportSearch]=useState("");
   const [map3d,setMap3d]=useState(true);
+  const [hoverCode,setHoverCode]=useState<string|null>(null);
   const forceRef=useRef(false);
   const [lastAttemptAt,setLastAttemptAt]=useState<number|null>(null);
   const [paused,setPaused]=useState(()=>typeof document!=="undefined"&&(document.visibilityState!=="visible"||!navigator.onLine));
@@ -308,7 +309,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
             <p className="text-sm font-extrabold">{map3d ? "3D fog map" : "Flat fog map"} <span className="font-semibold text-[var(--dim)]">— pillar height = fog-risk band</span></p>
             <button type="button" aria-pressed={map3d} onClick={()=>setMap3d(v=>!v)} className="tap rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-sm font-bold">{map3d ? "Switch to 2D" : "Switch to 3D"}</button>
           </div>
-          <div className={map3d ? "map-3d-scene" : ""}>
+          <div className={`map-wrap ${map3d ? "map-3d-scene" : ""}`}>
           <svg viewBox="0 0 295 330" className={`map-frame w-full max-w-[340px] rounded-3xl ${map3d ? "map-3d" : ""}`} role="group" aria-label="Schematic 3D map of India with airport pillars coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each marker is a button.">
             <defs>
               <linearGradient id="india-land" x1="0" y1="0" x2="0" y2="1">
@@ -321,14 +322,15 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
               <path d={indiaOutlinePath()} transform="translate(0 4)" fill="#3b6ea5" opacity="0.8" aria-hidden="true"/>
             </> : null}
             <path d={indiaOutlinePath()} fill="url(#india-land)" stroke="#64748b" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true"/>
-            {entries.map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);const h=map3d?fogPillarHeight(e.fogRisk):0;const topY=pt.y-h;const off=mapLabelOffset(e.airport.iata);const lx=pt.x+off.dx;const ly=topY+off.dy;return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer">
-              <ellipse cx={pt.x} cy={pt.y+2} rx={code===e.airport.iata?10:7.5} ry="3" fill="#0b1220" opacity="0.25" aria-hidden="true"/>
+            {[...entries].sort((a,b)=>{const ah=Number(a.airport.iata===hoverCode||a.airport.iata===code),bh=Number(b.airport.iata===hoverCode||b.airport.iata===code);if(ah!==bh)return ah-bh;const at=projectIndia(a.airport.lat,a.airport.lon).y-(map3d?fogPillarHeight(a.fogRisk):0),bt=projectIndia(b.airport.lat,b.airport.lon).y-(map3d?fogPillarHeight(b.fogRisk):0);return bt-at;}).map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);const h=map3d?fogPillarHeight(e.fogRisk):0;const topY=pt.y-h;const off=mapLabelOffset(e.airport.iata);const lx=pt.x+off.dx;const ly=topY+off.dy;return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onMouseEnter={()=>setHoverCode(e.airport.iata)} onMouseLeave={()=>setHoverCode(null)} onFocus={()=>setHoverCode(e.airport.iata)} onBlur={()=>setHoverCode(null)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer" data-iata={e.airport.iata}>
+              <circle className="map-hit" cx={pt.x} cy={topY} r="8" aria-hidden="true"/><ellipse cx={pt.x} cy={pt.y+2} rx={code===e.airport.iata?10:7.5} ry="3" fill="#0b1220" opacity="0.25" aria-hidden="true"/>
               {h>0?<line x1={pt.x} y1={pt.y} x2={pt.x} y2={topY} stroke={RISK_COLORS[e.fogRisk]} strokeWidth={code===e.airport.iata?4:3} strokeLinecap="round" aria-hidden="true"/>:null}
-              <circle cx={pt.x} cy={topY} r={code===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#0b1220":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
+              <circle className="map-marker" cx={pt.x} cy={topY} r={code===e.airport.iata||hoverCode===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#0b1220":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
               <circle cx={pt.x-2} cy={topY-2} r="2" fill="#ffffff" opacity="0.75" aria-hidden="true"/>
               <text x={lx} y={ly} textAnchor={off.anchor} fontSize="8.5" fontWeight="800" fill="#0b1220" stroke="#ffffff" strokeWidth="2.5" paintOrder="stroke">{e.airport.iata}</text>
             </g>;})}
           </svg>
+          {(()=>{const he=entries.find(e=>e.airport.iata===hoverCode);if(!he)return null;const pt=projectIndia(he.airport.lat,he.airport.lon);const topY=pt.y-(map3d?fogPillarHeight(he.fogRisk):0);const left=Math.min(88,Math.max(12,(pt.x/295)*100));const top=Math.max(18,(topY/330)*100);return <div className="map-tooltip" role="tooltip" style={{left:`${left}%`,top:`${top}%`}}><strong>{he.airport.city} ({he.airport.iata})</strong><span>{he.status==="unavailable"?"Unavailable — nothing guessed":he.fogRiskLabel}</span><span>{he.visibilityM==null?"Visibility not reported":he.visibilityM>=10000?"Visibility 10 km+":`Visibility ${he.visibilityM} m`}{he.source?` · ${he.source}`:""}</span><span>Click to select this airport</span></div>;})()}
           </div>
           <figcaption className="mt-2 text-xs text-[var(--dim)]">Schematic 3D outline of India (hand-drawn for orientation, not an official boundary, not to scale; no external map tiles). Taller pillar = worse fog-risk band. Labels are offset so close airports (Mumbai/Pune, Bengaluru) do not overlap. Tap a marker, tab to it and press Enter, switch to 2D, or use the accessible list beside the map for exact values.</figcaption>
           <ul className="mt-3 grid gap-1 text-xs" aria-label="FogRescue fog-risk indicator legend">
@@ -875,7 +877,8 @@ function ShareReport({ facts }: { facts: Facts }) {
 
 export function App() {
   // Account state: logged-in user, guest, or owner mode (admin token).
-  const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
+  const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}), staleTime: 30_000 });
+  const authPending = account.isPending && !account.data;
   const ownerMode = !!account.data?.ownerMode;
   const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["dashboard","delayed","family","check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
   const [view, setView] = useState<View>(() => pathView());
@@ -926,10 +929,10 @@ export function App() {
       onClick={() => go(v)}
       aria-current={view === v || (v === "cases" && view === "case") ? "page" : undefined}
       className={cx(
-        "rounded-full px-2.5 py-2 text-[13px] font-semibold whitespace-nowrap transition sm:px-3 sm:text-sm xl:px-4",
+        "nav-pill rounded-full px-2.5 py-2 text-[13px] font-semibold whitespace-nowrap sm:px-3 sm:text-sm xl:px-4",
         view === v || (v === "cases" && view === "case")
           ? "bg-[var(--accent-strong)] text-[var(--on-accent)]"
-          : "text-slate-300 hover:text-white",
+          : "text-slate-300 hover:bg-white/10 hover:text-white",
       )}
     >
       <span className="sm:hidden">{short ?? label}</span>
@@ -945,7 +948,8 @@ export function App() {
       <aside aria-label="Desktop rail" className="desktop-rail">
         <span className="brand-mark font-bold tracking-tight text-white"><span className="brand-badge"><CloudFog className="h-5 w-5" aria-hidden /></span><span>FogRescue<span className="block text-[10px] font-extrabold tracking-[.18em] text-amber-300 uppercase">Control tower</span></span></span>
         <nav aria-label="Desktop sections" className="mt-6 grid gap-1">
-          {([["home","Home"],["delayed","My flight is delayed"],["check","Check my rights"],["cases","My cases"],["dashboard","Dashboard"],["weather","Fog watch"],["rights","DGCA rights"],account.data?.user?["account","Account"]:["login","Log in"]] as [View,string][]).map(([v,label])=><span key={v} className="grid">{navBtn(v,label)}</span>)}
+          {([["home","Home"],["delayed","My flight is delayed"],["check","Check my rights"],["cases","My cases"],["dashboard","Dashboard"],["weather","Fog watch"],["rights","DGCA rights"]] as [View,string][]).map(([v,label])=><span key={v} className="grid">{navBtn(v,label)}</span>)}
+          {authPending?<span className="auth-pending" aria-busy="true" aria-label="Checking account">Checking account…</span>:<span className="grid">{account.data?.user?navBtn("account","Account"):navBtn("login","Log in")}</span>}
         </nav>
         <p className="mt-auto text-xs leading-relaxed text-slate-400">Real data only. DGCA rules decide rights — AI never does.</p>
       </aside>
@@ -962,13 +966,13 @@ export function App() {
           {navBtn("dashboard", "Dashboard", "Dash")}
           {navBtn("weather", "Fog watch", "Fog")}
           {navBtn("rights", "DGCA rights", "DGCA")}
-          {account.data?.user ? navBtn("account", "Account", "Account") : navBtn("login", "Log in", "Log in")}
+          {authPending ? <span className="auth-pending" aria-busy="true" aria-label="Checking account">Checking…</span> : account.data?.user ? navBtn("account", "Account", "Account") : navBtn("login", "Log in", "Log in")}
           <span
             className="ml-auto inline-flex min-w-0 max-w-[13rem] items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--dim)]"
             title={ownerMode ? "Owner mode — cases you save are bound to the site owner identity" : "Guest mode — saved cases are locked to this browser with a private access key"}
           >
             <UserRound className="h-3.5 w-3.5" aria-hidden />
-            <span className="hidden truncate sm:inline" title={account.data?.user?.email}>{ownerMode ? "Owner mode" : account.data?.user ? account.data.user.email : "Guest"}</span>
+            <span className="hidden truncate sm:inline" title={account.data?.user?.email}>{authPending ? "Checking…" : ownerMode ? "Owner mode" : account.data?.user ? account.data.user.email : "Guest"}</span>
             {ownerMode ? <span className="rounded-full bg-[var(--accent-strong)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">Owner</span> : null}
           </span>
           <a
@@ -1031,7 +1035,7 @@ export function App() {
 
       </div>
       <nav aria-label="Mobile" className="bottom-nav bottom-nav-safe fixed inset-x-3 z-40 grid grid-cols-5 rounded-[26px] p-1.5 sm:hidden">
-        {([["home","Home",House],["delayed","Delayed",Plane],["check","Check",SearchCheck],["cases","Cases",FolderOpen],[account.data?.user?"account":"login",account.data?.user?"Account":"Log in",UserRound]] as const).map(([v,label,Icon])=>(
+        {([["home","Home",House],["delayed","Delayed",Plane],["check","Check",SearchCheck],["cases","Cases",FolderOpen],[authPending?"home":account.data?.user?"account":"login",authPending?"Checking":account.data?.user?"Account":"Log in",UserRound]] as const).map(([v,label,Icon])=>(
           <button key={label} type="button" onClick={()=>go(v as View)} aria-current={view===v?"page":undefined} className={cx("mobile-companion-btn flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-2 text-[11px] font-bold", view===v && "mobile-companion-active")}><Icon className="h-5 w-5" aria-hidden/>{label}</button>))}
       </nav>
       <footer className="app-main border-t border-[var(--border)] px-4 py-10 pb-28 sm:pb-10">
@@ -1271,9 +1275,9 @@ function Home({
         <img
           src={heroImg}
           alt="" aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover object-[72%_center] opacity-95"
+          className="hero-bg absolute inset-0 h-full w-full object-cover opacity-100"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#050d1d]/82 via-[#050d1d]/45 to-transparent" aria-hidden />
+        <div className="hero-top-glow pointer-events-none absolute inset-x-0 top-0 h-56" aria-hidden /><div className="absolute inset-0 bg-gradient-to-r from-[#050d1d]/78 via-[#050d1d]/38 to-transparent" aria-hidden />
         <div className="fog-drift pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-white/25 to-transparent blur-md" aria-hidden />
         <div className="relative mx-auto max-w-6xl px-4 pt-12 pb-10 sm:px-6 sm:pt-20 sm:pb-16">
           <div className="rise max-w-3xl">

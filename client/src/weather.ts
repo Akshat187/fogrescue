@@ -120,9 +120,14 @@ export const MAP_LABEL_OFFSETS: Record<string, { dx: number; dy: number; anchor:
   BLR: { dx: -9, dy: 8, anchor: "end" },
   HYD: { dx: 9, dy: -4, anchor: "start" },
   MAA: { dx: 9, dy: 6, anchor: "start" },
-  DEL: { dx: 9, dy: -4, anchor: "start" },
+  DEL: { dx: 10, dy: 2, anchor: "start" },
   LKO: { dx: 9, dy: 8, anchor: "start" },
-  IXC: { dx: -9, dy: -2, anchor: "end" },
+  // North cluster: pillar tops converge (SXR/ATQ/IXC/DEL), so spread
+  // labels left/right instead of stacking them on the pillar tops.
+  SXR: { dx: 10, dy: 3, anchor: "start" },
+  ATQ: { dx: -10, dy: 3, anchor: "end" },
+  IXC: { dx: 10, dy: -3, anchor: "start" },
+  JAI: { dx: -10, dy: 4, anchor: "end" },
   CCU: { dx: 9, dy: 4, anchor: "start" },
   PAT: { dx: 9, dy: -6, anchor: "start" },
 };
