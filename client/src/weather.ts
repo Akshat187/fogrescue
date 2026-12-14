@@ -107,9 +107,12 @@ export function visibilityBarPct(visibilityM: number | null | undefined): number
   return Math.min(100, Math.round(Math.sqrt(Math.min(visibilityM, 10000) / 10000) * 100));
 }
 
-/** 3D fog map: pillar height by indicator band (severe tallest). */
+/** 3D fog map: pillar height by indicator band (severe tallest).
+ * Heights capped at 22: taller pillars made north-cluster tops converge
+ * (ATQ severe top landed on SXR low top, stealing hover — live-verified
+ * 14 Dec 2026). Worst case ATQ-severe vs SXR-low tops stay >7 units apart. */
 export function fogPillarHeight(band: string): number {
-  return band === "severe" ? 34 : band === "high" ? 26 : band === "moderate" ? 18 : band === "low" ? 10 : 6;
+  return band === "severe" ? 22 : band === "high" ? 17 : band === "moderate" ? 12 : band === "low" ? 7 : 4;
 }
 
 /** Label offsets (dx, dy, anchor) so close airports never overlap:

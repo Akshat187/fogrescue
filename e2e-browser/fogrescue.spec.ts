@@ -470,3 +470,20 @@ test("professional: showcase tilt fine-pointer only, trust timestamp, focus ring
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
   expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
 });
+
+test("review fixes: expectation + independent disclaimer + og meta visible in DOM", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.locator(".expectation-note")).toContainText(/Honest expectation first/);
+  await expect(page.locator(".expectation-note")).toContainText(/not payable/);
+  await expect(page.locator("footer .independent-note")).toContainText(/independent tool/i);
+  await expect(page.locator("footer .independent-note")).toContainText(/not affiliated/);
+  const og = await page.locator('meta[property="og:image"]').getAttribute("content");
+  expect(og).toBe("https://fogrescue-production.up.railway.app/og-image.png");
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
+  const img = await request.get("/og-image.png");
+  expect(img.status()).toBe(200);
+  expect(img.headers()["content-type"]).toContain("image/png");
+  const body = await img.body();
+  expect(body.readUInt32BE(16)).toBe(1200);
+  expect(body.readUInt32BE(20)).toBe(630);
+});
