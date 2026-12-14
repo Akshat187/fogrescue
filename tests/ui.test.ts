@@ -235,3 +235,26 @@ test("claude round: paste first, verdict receipt, said vs inferred, sticky deadl
   assert.match(css, /\.stale-hatched\{/);
   assert.match(css, /\.verdict-receipt\{/);
 });
+
+test("professional round: tilt showcase only, isometric map, trust timestamps, focus", () => {
+  const app = read("../client/src/App.tsx");
+  const css = read("../client/src/theme.css");
+  assert.match(app, /function TiltButton/);
+  assert.match(app, /function TiltCard/);
+  assert.match(app, /matchMedia\("\(hover: hover\) and \(pointer: fine\)"\)/);
+  assert.match(app, /prefers-reduced-motion: reduce/);
+  assert.match(app, /pointerType !== "mouse"/);
+  assert.equal((app.match(/<TiltButton/g) ?? []).length, 3);
+  assert.ok(((app.match(/<TiltCard/g) ?? []).length) >= 2);
+  assert.doesNotMatch(app, /road rescue|passengers helped|rescued \d/i);
+  assert.match(app, /DGCA rules checked <time dateTime="2026-12-13">13 Dec 2026<\/time>/);
+  assert.match(app, /<time dateTime=\{w\.observedAt\}>/);
+  assert.match(app, /<time dateTime=\{w\.fetchedAt\}>/);
+  assert.match(app, /Isometric 3D fog map/);
+  assert.match(app, /iso-grid/);
+  assert.match(app, /map-iso-cap/);
+  assert.match(css, /@media\(hover:hover\) and \(pointer:fine\) and \(prefers-reduced-motion:no-preference\)/);
+  assert.match(css, /@media\(hover:none\),\(pointer:coarse\),\(prefers-reduced-motion:reduce\)/);
+  assert.match(css, /\.tilt-layer-3\{transform:translateZ\(52px\)\}/);
+  assert.match(css, /box-shadow:0 0 0 2px #ffffff,0 0 0 6px/);
+});

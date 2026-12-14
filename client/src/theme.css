@@ -447,3 +447,34 @@ button:not(:disabled):active,a[href]:active{filter:brightness(.97)}
 .weather-map-dot text,.weather-map-dot line,.weather-map-dot ellipse{pointer-events:none}
 .weather-map-dot .map-hit{fill:transparent;stroke:none}
 .weather-map-dot:hover .map-marker,.weather-map-dot:focus-visible .map-marker{stroke:#0b1220;stroke-width:2.6}
+
+/* Professional UI round (14 Dec 2026): Aceternity-style 3D tilt on
+   showcase cards only + vibrant isometric map polish. Tilt is inert for
+   touch/coarse pointers and reduced motion; forms, verdicts, cases and
+   operational controls never tilt. */
+.tilt-showcase{--tilt-x:0deg;--tilt-y:0deg;--glare-x:50%;--glare-y:50%;position:relative;transform-style:preserve-3d;will-change:transform}
+.tilt-showcase::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;background:radial-gradient(420px circle at var(--glare-x) var(--glare-y),rgb(255 255 255/.20),transparent 42%);transition:opacity .25s ease}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ .tilt-showcase{transform:perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s ease,border-color .25s ease}
+ .tilt-showcase[data-tilting="true"]{transition:transform .08s linear,box-shadow .25s ease,border-color .25s ease;box-shadow:0 30px 60px -24px rgb(5 13 29/.55),inset 0 1px 0 rgb(255 255 255/.35)}
+ .tilt-showcase[data-tilting="true"]::after{opacity:1}
+ .tilt-layer-1{transform:translateZ(18px)}
+ .tilt-layer-2{transform:translateZ(34px)}
+ .tilt-layer-3{transform:translateZ(52px)}
+}
+@media(hover:none),(pointer:coarse),(prefers-reduced-motion:reduce){
+ .tilt-showcase{transform:none!important}
+ .tilt-showcase::after{display:none}
+ .tilt-layer-1,.tilt-layer-2,.tilt-layer-3{transform:none!important}
+}
+/* Isometric map: deeper plinth, pixel-grid land, diamond pillar caps. */
+.map-3d-scene{perspective:1100px;background:radial-gradient(520px 300px at 50% 8%,rgb(34 211 238/.20),transparent 62%),linear-gradient(180deg,#07162e,#0b2447);border-radius:24px;padding:.65rem;box-shadow:inset 0 1px 0 rgb(255 255 255/.14),0 28px 54px -28px rgb(5 13 29/.8)}
+.map-3d{transform:rotateX(17deg) rotateZ(-1.2deg);transform-origin:50% 88%;filter:drop-shadow(0 26px 22px rgb(2 8 23/.45))}
+.map-iso-cap{pointer-events:none;filter:drop-shadow(0 3px 3px rgb(5 13 29/.35))}
+@media(prefers-reduced-motion:reduce){.map-3d{transform:none;filter:none}}
+/* Contrast + focus: white inner ring keeps focus visible on navy and
+   light surfaces; secondary text darkened where it sits on tinted cards. */
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--accent-strong);outline-offset:2px;box-shadow:0 0 0 2px #ffffff,0 0 0 6px rgb(242 168 29/.42)}
+.weather-map-dot:focus-visible .map-marker{stroke:#ffffff;stroke-width:3.4;filter:drop-shadow(0 0 3px #0b1220)}
+.trust-strip li{color:#ffffff;border-color:rgb(255 255 255/.42)}
+.trust-strip time{font-variant-numeric:tabular-nums}
