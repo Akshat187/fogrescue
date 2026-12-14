@@ -737,7 +737,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
         {verdict.evidenceStrength && verdict.evidenceStrength.note ? (
           <div className="cockpit-panel mt-3">
             <p className="flex flex-wrap items-center gap-2 text-sm">
-              <strong>Evidence panel: {verdict.evidenceStrength.level}</strong>
+              <strong>Legal facts recorded: {verdict.evidenceStrength.level}</strong> <span className="text-slate-400">(documents attached and AirSewa readiness are counted separately below)</span>
               <span className="evidence-count">{missing && missing.length > 0 ? `${missing.length} item${missing.length === 1 ? "" : "s"} still to collect` : "No missing evidence listed"}</span>
             </p>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-300">{verdict.evidenceStrength.note} Shown as a checklist, not a score — a percentage would pretend to a precision the facts do not support.</p>
@@ -756,7 +756,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
           </ol></>
         ) : null}
         {verdict.skeptic?.note ? (
-          <div aria-label="Skeptic mode: airline claim versus DGCA" className="cockpit-panel mt-3">
+          <div aria-label="Airline claim versus DGCA" className="cockpit-panel mt-3">
             <p className="text-sm font-bold">Airline said vs inferred — do not just take the airline's word</p>
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-[var(--text)]">
@@ -891,7 +891,7 @@ function ShareReport({ facts }: { facts: Facts }) {
       </p>
       <div className="mt-4 flex flex-wrap gap-2.5">
         <button type="button" disabled={!report} onClick={() => void shareWhatsAppPdf()} aria-label="Share PDF on WhatsApp — rights report" className={cx("inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-bold shadow-sm transition", report ? "bg-[#0f6b34] text-white hover:brightness-105" : "cursor-wait bg-[var(--surface-2)] text-[var(--dim)]")}>
-          <MessageCircle className="h-5 w-5" aria-hidden /> {q.isPending ? "Preparing PDF…" : "Share PDF on WhatsApp"}
+          <MessageCircle className="h-5 w-5" aria-hidden /> {q.isPending ? "Preparing PDF — please wait…" : q.error ? "PDF not ready — retry above" : "Share PDF on WhatsApp"}
         </button>
         <button type="button" disabled={!report} onClick={() => downloadPdf("fogrescue-rights-report.pdf", "FogRescue rights report", report)} className={btnGhost}>
           <Download className="h-4 w-4" aria-hidden /> Download PDF
@@ -903,7 +903,7 @@ function ShareReport({ facts }: { facts: Facts }) {
       {shareNote ? <p className="mt-3 text-sm font-semibold text-[var(--dim)]">{shareNote}</p> : null}
       {q.error ? (
         <p role="alert" className="mt-3 text-sm font-semibold text-[var(--bad)]">
-          Could not prepare the share report. Your verdict above is unaffected.
+          Could not prepare the share report. Your verdict above is unaffected. <button type="button" className="underline" onClick={() => void q.refetch()}>Retry preparing PDF</button>
         </p>
       ) : null}
     </section>
@@ -1104,7 +1104,7 @@ export function App() {
               Disclaimer
             </button>
           </p>
-          <ReportIssue />
+          <ReportIssue key={view} />
         </div>
       </footer> : null}
     </div>
@@ -1641,6 +1641,7 @@ function CheckRights({
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [scenarioChosen, setScenarioChosen] = useState(extractionNotes.length > 0);
   const verdictRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setBannerDismissed(false);
@@ -1707,7 +1708,7 @@ function CheckRights({
           <Segmented
             label="What happened?"
             value={facts.disruptionType}
-            onChange={(v) => set("disruptionType", v)}
+            onChange={(v) => { set("disruptionType", v); setScenarioChosen(true); }}
             options={[
               { value: "cancelled", label: "Flight cancelled" },
               { value: "delayed", label: "Flight delayed" },
@@ -1747,8 +1748,8 @@ function CheckRights({
             <Field label="To">
               <input {...FIELDS.checkRights.destination} aria-label="To airport or city" className={inputCls} value={facts.destination} onChange={(e) => set("destination", e.target.value)} placeholder="Hyderabad (HYD)" />
             </Field>
-            <Field label="Flight date">
-              <input aria-label="Flight date" type="date" className={inputCls} value={/^\d{4}-\d{2}-\d{2}$/.test(facts.flightDate) ? facts.flightDate : ""} onChange={(e) => set("flightDate", e.target.value)} />
+            <Field label="Flight date (day/month/year)" hint={facts.flightDate ? `We read this as ${facts.flightDate.split("-").reverse().join("/")} (DD/MM/YYYY).` : "Indian format: day first, then month."}>
+              <input aria-label="Flight date" type="date" lang="en-IN" className={inputCls} value={/^\d{4}-\d{2}-\d{2}$/.test(facts.flightDate) ? facts.flightDate : ""} onChange={(e) => set("flightDate", e.target.value)} />
             </Field>
             <Field label="Scheduled departure time">
               <input aria-label="Scheduled departure time" type="time" className={inputCls} value={/^\d{2}:\d{2}$/.test(facts.departureTime) ? facts.departureTime : ""} onChange={(e) => set("departureTime", e.target.value)} />
@@ -1862,8 +1863,8 @@ function CheckRights({
               {error}
             </p>
           ) : null}
-          <button type="submit" disabled={check.isPending} className={cx(btnPrimary, "w-full sm:w-auto")}>
-            <SearchCheck className="h-5 w-5" aria-hidden /> {check.isPending ? "Checking DGCA rules…" : "Show my rights"}
+          <button type="submit" disabled={check.isPending || !scenarioChosen} className={cx(btnPrimary, "w-full sm:w-auto")}>
+            <SearchCheck className="h-5 w-5" aria-hidden /> {check.isPending ? "Checking DGCA rules…" : scenarioChosen ? "Show my rights" : "First choose what happened above"}
           </button>
         </form>
 

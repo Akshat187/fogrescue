@@ -152,10 +152,10 @@ export function evidenceStrength(f: Facts): Verdict["evidenceStrength"] {
   const level = score >= 85 ? "strong" : score >= 55 ? "medium" : "weak";
   const note =
     level === "strong"
-      ? "Strong evidence: the key facts are recorded. Keep the airline message, ticket and receipts with timestamps."
+      ? "Legal facts recorded: the key facts are recorded (documents attached are counted separately in the evidence locker). Keep the airline message, ticket and receipts with timestamps."
       : level === "medium"
-        ? "Medium evidence: the verdict stands, but filling the gaps below makes the claim much harder to refuse."
-        : "Weak evidence so far: several deciding facts are missing. Collect them before relying on the compensation lines.";
+        ? "Legal facts partly recorded: the verdict stands, but filling the gaps below makes the claim much harder to refuse."
+        : "Legal facts incomplete: several deciding facts are missing. Collect them before relying on the compensation lines.";
   return { level, score, missing, note };
 }
 
@@ -237,7 +237,10 @@ export function hindiVerdict(f: Facts, v: Omit<Verdict, "hindi">): Verdict["hind
   return { headline, summary, lines, disclaimer: HINDI_DISCLAIMER };
 }
 
-export function decide(f: Facts): Verdict {
+export function istToday(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+}
+export function decide(f: Facts, todayIst: string = istToday()): Verdict {
   const extraordinary = isExtraordinary(f.reasonCategory);
   const reasonUnknown = f.reasonCategory === "unknown";
   const items: VerdictItem[] = [];
@@ -469,8 +472,10 @@ export function decide(f: Facts): Verdict {
     });
   }
 
+  const futureDenied = f.disruptionType === "denied_boarding" && /^\d{4}-\d{2}-\d{2}$/.test(f.flightDate) && f.flightDate > todayIst;
+  const incompatibleDeniedCause = f.disruptionType === "denied_boarding" && f.reasonCategory !== "overbooking" && f.reasonCategory !== "unknown";
   if (f.disruptionType === "denied_boarding") {
-    headline = "Denied boarding: compensation is real here";
+    headline = futureDenied ? "Preview only: denied boarding has not happened yet" : "Denied boarding: compensation is real here";
     summary =
       "If you held a confirmed ticket, reported on time, and were still refused a seat because the flight was overbooked, the airline must first seek volunteers — and involuntary denied boarding carries fixed compensation.";
 
@@ -478,14 +483,14 @@ export function decide(f: Facts): Verdict {
       title: "Volunteers must be asked first",
       detail: "When confirmed passengers who reported on time exceed available seats, the airline must first ask for volunteers to give up seats in exchange for benefits.",
       clause: "CAR Part IV, para 3.2.1",
-      status: "entitled",
+      status: futureDenied || incompatibleDeniedCause ? "uncertain" : "entitled",
     });
     items.push({
       title: "Compensation: 200% or 400% of one-way basic fare + fuel charge",
       detail:
         "No compensation if an alternate flight departs within 1 hour of the original. Otherwise: 200% (max ₹10,000) if the alternate departs within 24 hours; 400% (max ₹20,000) if it departs after 24 hours; or full ticket refund + 400% (max ₹20,000) if you do not take the alternate.",
       clause: "CAR Part IV, para 3.2.2",
-      status: "entitled",
+      status: futureDenied || incompatibleDeniedCause ? "uncertain" : "entitled",
     });
     items.push({
       title: "Missed connection on the same ticket",
@@ -500,9 +505,9 @@ export function decide(f: Facts): Verdict {
     const domestic75 = f.ticketCostInr != null ? ` On a domestic sector that is 75% of your ticket cost including taxes${f.ticketCostInr ? ` — about ${inr(Math.round(f.ticketCostInr * 0.75))} on a ${inr(f.ticketCostInr)} ticket` : ""}.` : " On a domestic sector that is 75% of the ticket cost including taxes — add your full ticket cost for the rupee figure.";
     items.push({
       title: "Involuntary downgrade reimbursement",
-      detail: `If the airline carried you in a lower class than the ticket you bought, without you choosing it, it must reimburse part of the ticket cost including taxes.${domestic75} International sectors pay 30% (1,500 km or less), 50% (1,500–3,500 km) or 75% (over 3,500 km). Keep the original ticket and the boarding pass showing the class you actually flew, and ask the airline to record the downgrade in writing.`,
+      detail: `${f.disruptionType === "denied_boarding" ? "Mutually exclusive check: you cannot both be denied boarding and be carried downgraded on the same flight — confirm which actually happened before claiming either. " : ""}If the airline carried you in a lower class than the ticket you bought, without you choosing it, it must reimburse part of the ticket cost including taxes.${domestic75} International sectors pay 30% (1,500 km or less), 50% (1,500–3,500 km) or 75% (over 3,500 km). Keep the original ticket and the boarding pass showing the class you actually flew, and ask the airline to record the downgrade in writing.`,
       clause: "CAR Part IV, para 3.5.1",
-      status: "entitled",
+      status: f.disruptionType === "denied_boarding" ? "uncertain" : "entitled",
     });
   }
   if (f.reasonCategory === "fog_weather" && f.disruptionType !== "denied_boarding") {
@@ -518,7 +523,7 @@ export function decide(f: Facts): Verdict {
     title: "Refund timeline",
     detail: refundTimelineText(f),
     clause: "CAR Part II, Rev. 3 (2026)",
-    status: "entitled",
+    status: "ask",
   });
 
   nextSteps.push(
@@ -532,6 +537,8 @@ export function decide(f: Facts): Verdict {
   // Needs-a-human outcome: situations this fixed table cannot honestly
   // decide on its own. Better to say so than to print a false-clean answer.
   const humanNotes: string[] = [];
+  if (futureDenied) humanNotes.push("This flight date is in the future (IST), so denied boarding cannot have happened yet. This is a preview only — do not send a claim until the event actually happens and the alternate-flight timing is known.");
+  if (incompatibleDeniedCause) humanNotes.push("The recorded cause is not overbooking. Denied-boarding compensation under para 3.2.2 is for involuntary denied boarding; confirm in writing that you held a confirmed ticket, reported on time, and were refused a seat — a fog/operational cancellation is assessed under the cancellation rules instead.");
   if (f.disruptionType === "denied_boarding")
     humanNotes.push(
       "Denied boarding compensation turns on facts this check doesn't capture — the exact departure time of the alternate flight you were offered, and whether you first volunteered. If the airline disputes your claim, get a human to review it (the airline's Nodal Officer, then AirSewa) before accepting any offer.",
@@ -603,7 +610,8 @@ export function claimLetter(
 ): string {
   if (opts.language === "hi") return claimLetterHindi(f, verdict, opts);
   const entitled = verdict.items.filter((i) => i.status === "entitled");
-  const asks = entitled.map((i, idx) => `${idx + 1}. ${i.title} — ${i.detail} (${i.clause})`).join("\n");
+  const uniqueEntitled = [...new Map(entitled.map(i=>[i.title,i])).values()];
+  const asks = uniqueEntitled.map((i, idx) => `${idx + 1}. ${i.title} — ${i.detail} (${i.clause})`).join("\n");
   const disruptionWord =
     f.disruptionType === "cancelled" ? "cancelled" : f.disruptionType === "delayed" ? "delayed" : "denied boarding on";
   const reason = f.reasonText.trim() ? ` The reason communicated was: ${f.reasonText.trim()}.` : "";

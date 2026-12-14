@@ -137,7 +137,7 @@ describe("delays", () => {
 });
 
 describe("denied boarding", () => {
-  const db: Facts = { ...base, disruptionType: "denied_boarding", reasonCategory: "overbooking" };
+  const db: Facts = { ...base, flightDate: "2026-12-10", disruptionType: "denied_boarding", reasonCategory: "overbooking" };
   test("volunteers first, then 200%/400% compensation", () => {
     expect(item(db, "Volunteers must be asked first")?.status).toBe("entitled");
     expect(item(db, "200% or 400%")?.status).toBe("entitled");
@@ -209,7 +209,7 @@ describe("never assume fog + needs-a-human outcome (round 3)", () => {
     expect(item(f, "Free meals")?.status).toBe("uncertain");
   });
   test("denied boarding and agent bookings always need a human look", () => {
-    const db: Facts = { ...base, disruptionType: "denied_boarding", reasonCategory: "overbooking" };
+    const db: Facts = { ...base, flightDate: "2026-12-10", disruptionType: "denied_boarding", reasonCategory: "overbooking" };
     expect(decide(db).humanReview).toContain("Denied boarding");
     expect(decide({ ...base, bookingChannel: "agent_portal" }).humanReview).toContain("agent or portal");
     expect(decide(base).humanReview).toBeNull();

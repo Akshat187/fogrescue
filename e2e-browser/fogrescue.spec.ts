@@ -37,12 +37,12 @@ test("delayed page: honest no-fake-status copy and form", async ({ page }) => {
   await expect(page.locator("main")).toContainText(/Enter your own airline, flight number and flight date/);
 });
 
-test("dashboard renders copilot, preferences prompt and unverified community panel", async ({ page }) => {
+test("dashboard renders attention heading, copilot and preferences, no community panel", async ({ page }) => {
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Your dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /What needs your attention/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Copilot/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Notification preferences" })).toBeVisible();
-  await expect(page.locator("main")).toContainText(/unverified/i);
+  await expect(page.locator("main")).not.toContainText("What passengers are reporting");
 });
 
 test("keyboard: skip link is first focusable and targets main content", async ({ page }) => {
@@ -179,7 +179,7 @@ test("tower premium v2 + ui v3: chips, route visual, bottom nav, 48px targets, a
   await page.goto("/delayed");
   await expect(page.locator(".route-visual")).toHaveCount(1);
   await expect(page.locator(".status-chip").first()).toBeVisible();
-  await expect(page.locator(".empty-state-dark")).toContainText(/No saved family watches/);
+  await expect(page.locator(".empty-state-dark")).toContainText(/Log in to save a family watch/);
   // Every visible button/link-style control is at least 48px tall (UI v3 touch targets).
   const small = await page.evaluate(() =>
     [...document.querySelectorAll("button, a.tap")]
@@ -269,7 +269,7 @@ test("ui v4: cockpit instruments, decision cockpit evidence checklist no fake pe
   await page.getByRole("button", { name: /Show my rights/ }).click();
   await expect(page.locator("main")).toContainText("DGCA decision cockpit", { timeout: 15_000 });
   await expect(page.locator("main")).toContainText("Rule trace — how this verdict was reached");
-  await expect(page.locator("main")).toContainText(/Evidence panel:/);
+  await expect(page.locator("main")).toContainText(/Legal facts recorded:/);
   await expect(page.locator("main")).not.toContainText(/Evidence strength: \w+ \(\d+% of deciding facts/);
   await expect(page.locator("main")).not.toContainText(/AirSewa evidence readiness: \d+%/);
   const rail = page.getByLabel("Desktop rail");

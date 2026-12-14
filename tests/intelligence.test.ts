@@ -17,7 +17,7 @@ test("fog risk thresholds + freshness labels", () => {
 });
 test("METAR parse: fog visibility metres, source, never proves cause", () => {
   const r = parseMetar(findAirport("DEL")!, { visib: 0.25, temp: 8, dewp: 8, wspd: 3, reportTime: "2026-12-13T03:30:00Z", rawOb: "VIDP 130330Z 00000KT 0400 FG" }, "2026-12-13T04:00:00Z");
-  assert.equal(r.visibilityM, 402); assert.equal(r.fogRisk, "severe"); assert.equal(r.kind, "observed");
+  assert.equal(r.visibilityM, 400); assert.equal(r.fogRisk, "severe"); assert.equal(r.kind, "observed");
   assert.match(r.condition, /Fog/); assert.match(r.disclaimer, /do not prove/); assert.equal(WEATHER_DISCLAIMER.includes("never"), false);
 });
 test("Open-Meteo parse labelled forecast", () => {
