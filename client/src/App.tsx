@@ -41,7 +41,7 @@ import { ocrScreenshot, validateScreenshotFile } from "./ocr";
 import heroImg from "./assets/fog-runway-hero.svg";
 import { DelayedPage, FamilyPage } from "./Delayed";
 import { formatIstDateTime, formatIstTime, istToday, IST_TIME_ZONE } from "./ist";
-import { filterWeatherEntries, searchWeatherEntries, visibilityBarPct, fogPillarHeight, mapLabelOffset, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, lastSuccessfulFetchAt, oldestSuccessfulFetchAt, projectIndia, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
+import { filterWeatherEntries, searchWeatherEntries, visibilityBarPct, fogPillarHeight, mapLabelOffset, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, lastSuccessfulFetchAt, oldestSuccessfulFetchAt, projectIndia, formatVisibility, FRESHNESS_DEFINITION, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
 import { DashboardPage, DocumentsPanel, TurnstileWidget } from "./Dashboard";
 import { downloadPdf, sharePdf } from "./pdf";
 
@@ -164,14 +164,14 @@ function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" 
           <li><strong className="text-[var(--text)]">Private by design</strong> — PNR encrypted and masked; FogRescue never emails the airline for you.</li>
         </ul>
         <div className="mt-6 grid gap-4">
-          {mode === "register" ? <Field label="Your name"><input aria-label="Your name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="e.g. Devita" /></Field> : null}
+          {mode === "register" ? <Field label="Your name"><input aria-label="Your name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Your name" /></Field> : null}
           {mode !== "reset"
             ? <Field label="Email" hint="The email you registered with."><input aria-label="Email" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" /></Field>
             : <Field label="Reset token"><input aria-label="Reset token" className={inputCls} value={token} onChange={(e) => setToken(e.target.value)} /></Field>}
           {mode !== "forgot" ? (
             <Field label="Password" hint={mode === "register" ? "At least 8 characters. Never share it with anyone." : "Your FogRescue password."}>
               <span className="flex gap-2">
-                <input aria-label="Password" type={showPw ? "text" : "password"} className={cx(inputCls, "min-w-0 flex-1")} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} placeholder="••••••••" />
+                <input aria-label="Password" type={showPw ? "text" : "password"} className={cx(inputCls, "min-w-0 flex-1")} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} placeholder="Enter your password" />
                 <button type="button" aria-pressed={showPw} onClick={() => setShowPw((v) => !v)} className={btnGhost}>{showPw ? "Hide" : "Show"}</button>
               </span>
             </Field>
@@ -184,7 +184,7 @@ function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" 
             {mode !== "register" ? <button onClick={() => go("register")} className="text-[var(--accent)]">Create account</button> : null}
             {mode !== "forgot" ? <button onClick={() => go("forgot")} className="text-[var(--accent)]">Forgot password?</button> : null}
           </div>
-          <p className="text-xs leading-relaxed text-[var(--dim)]">Guest cases stay in this browser with a private access key. An account keeps them safe if you change phones. Passwords are hashed — FogRescue cannot see or recover your password.</p>
+          <p className="text-xs leading-relaxed text-[var(--dim)]">No account is needed to check rights. Saving a case needs an account, so it stays available if you change phones. Older guest cases stay in this browser with a private access key and cannot be recovered if that key is lost. Passwords are hashed — FogRescue cannot see your password. Use “Forgot password?” above if reset email is switched on for this site.</p>
         </div>
       </div>
     </main>
@@ -333,7 +333,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       <p className="mt-1 text-sm font-semibold">{batch.data?.indicatorLabel??FOG_RISK_INDICATOR_LABEL}</p>
       {batch.isLoading?<div className="mt-4 grid gap-3" role="status" aria-label="Loading all airports"><p className="font-semibold">Loading all airports…</p><div className="skeleton h-24" aria-hidden /><div className="skeleton h-14" aria-hidden /><div className="skeleton h-14" aria-hidden /></div>:!batch.data?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Airport weather list unavailable right now. Nothing is guessed — pick an airport below to try a single check, or press Refresh now.</p>:<>
       <p className="mt-1 text-sm text-[var(--dim)]">Sorted worst indicator first · Batch assembled {formatIstTime(batch.data.generatedAt)} (assembly time, not data time){lastSuccessAt?<> · Last successful provider fetch {formatIstTime(lastSuccessAt)}</>:null}{batchStale?" · STALE — some airports are showing retained data (see notes)":""} · {batch.data.summary.severe} severe, {batch.data.summary.high} high, {batch.data.summary.moderate} moderate, {batch.data.summary.low} low{batch.data.failures>0?`, ${batch.data.failures} unavailable (shown honestly, not guessed)`:""}</p>
-      <p className="mt-1 text-xs text-[var(--dim)]">Providers: {batch.data.providers.active.join(" → ")}. {batch.data.providers.imdNote}</p>
+      <p className="mt-1 text-xs text-[var(--dim)]">Source order: airport METAR observation first, then Open-Meteo forecast if no observation is available. Each airport below names its actual source and observation/forecast time. {FRESHNESS_DEFINITION}</p>
       <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <figure className="order-2 md:order-1">
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -388,7 +388,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
               <span className="flex flex-wrap items-baseline gap-x-2"><strong>{e.airport.city} ({e.airport.iata})</strong>
               <span className="risk-chip" style={{color:RISK_COLORS[e.fogRisk]}}>{e.status==="unavailable"?"Unavailable":e.fogRiskLabel}</span>
               <FreshnessBadge label={e.source?`Freshness: ${e.freshness}${e.ageMinutes!=null?` · ${e.ageMinutes} min old`:""} · Source: ${e.source}`:"Freshness: unknown · Source: unavailable"} tone={freshnessTone(e.freshness)} />
-              <span className="flight-data text-sm text-[var(--dim)]">{e.visibilityM==null?"Visibility not reported":e.visibilityM>=10000?"Visibility 10 km+":`Visibility ${e.visibilityM} m`}</span></span>
+              <span className="flight-data text-sm text-[var(--dim)]">{formatVisibility(e.visibilityM)}</span></span>
               {visibilityBarPct(e.visibilityM)!=null?<span className="visibility-bar mt-2 block" role="img" aria-label={`Visibility bar: ${e.visibilityM} metres on a scale up to 10 kilometres`}><span className="visibility-bar-marker" style={{left:`${visibilityBarPct(e.visibilityM)}%`}}/></span>:null}
               <span className="mt-0.5 block text-sm text-[var(--dim)]">{e.condition}</span>
               <span className="mt-0.5 block text-xs text-[var(--dim)]">{e.source?`${e.source} · ${e.kind==="observed"?"Observed":"Forecast"} ${e.observedAt?formatIstDateTime(e.observedAt):"time unknown"} · Freshness: ${e.freshness}${e.ageMinutes!=null?` (${e.ageMinutes} min old)`:''}`:e.error}</span>
@@ -400,7 +400,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       <details className="mt-4 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm">
         <summary className="cursor-pointer font-bold">How the FogRescue fog-risk indicator works (methodology)</summary>
         <p className="mt-2">{batch.data.methodology}</p>
-        <p className="mt-2">Sources in order: AviationWeather METAR (observed at the airport), IMD current weather only if the operator has completed IMD onboarding and configured it (its product reports no visibility, so the indicator is unknown on IMD-only data), then Open-Meteo model forecast. Data refreshes every 10 minutes while this tab is visible, pauses when hidden/offline, and a failed refresh keeps the last successful data labelled stale instead of blanking it.</p>
+        <p className="mt-2">Sources in order: AviationWeather METAR (observed at the airport), then Open-Meteo model forecast. The page always labels which one you are seeing, when it was observed or forecast, and how old it is. {FRESHNESS_DEFINITION} A forecast is not an observation, and neither proves why a particular flight was disrupted.</p>
       </details>
       <p className="mt-3 text-sm font-semibold">{batch.data.disclaimer}</p>
       </>}
@@ -417,7 +417,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
         <p className="mt-1 text-xs font-semibold text-[var(--dim)]">{w.indicatorLabel}</p>
         <p className="mt-2 text-lg font-semibold">{w.condition}</p>
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          <div className="metric-tile"><dt className="text-[var(--dim)] font-bold">Visibility</dt><dd className="flight-data text-xl font-extrabold">{w.visibilityM==null?"Not reported":w.visibilityM>=10000?"10 km+":`${w.visibilityM} m`}</dd></div>
+          <div className="metric-tile"><dt className="text-[var(--dim)] font-bold">Visibility</dt><dd className="flight-data text-base font-extrabold">{formatVisibility(w.visibilityM)}</dd></div>
           <div className="metric-tile"><dt className="text-[var(--dim)] font-bold">Temperature</dt><dd className="text-xl font-extrabold">{w.temperatureC==null?"—":`${w.temperatureC}°C`}</dd></div>
           <div className="metric-tile"><dt className="text-[var(--dim)] font-bold">Wind</dt><dd className="text-xl font-extrabold">{w.windKmh==null?"—":`${w.windKmh} km/h`}</dd></div>
           <div className="metric-tile"><dt className="text-[var(--dim)] font-bold">Humidity</dt><dd className="text-xl font-extrabold">{w.humidityPct==null?"—":`${w.humidityPct}%`}</dd></div>
@@ -434,7 +434,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       <h2 className="font-display mt-1 text-2xl font-semibold">Flight status</h2>
       <p className="mt-1 text-sm text-[var(--dim)]">Live status needs a flight-data provider key on the server. Without it FogRescue says so plainly — it never invents a status.</p>
       <div className="mt-4 flex flex-wrap gap-3">
-        <label className="grid gap-1 text-sm font-bold">Flight number<input aria-label="Flight number" className={inputCls} value={flight} onChange={e=>setFlight(e.target.value)} placeholder="Example: 6E2134"/></label>
+        <label className="grid gap-1 text-sm font-bold">Flight number<input aria-label="Flight number" className={inputCls} value={flight} onChange={e=>setFlight(e.target.value)} placeholder="Example only: XX0000"/></label>
         <label className="grid gap-1 text-sm font-bold">Date (IST)<input aria-label="Flight date" type="date" className={inputCls} value={date} onChange={e=>setDate(e.target.value)}/></label>
         <button type="button" disabled={!flight.trim()||fs.isPending} onClick={()=>fs.mutate()} className={`${btnPrimary} self-end`}>{fs.isPending?"Checking…":"Check flight"}</button>
       </div>
@@ -551,7 +551,7 @@ const EMPTY_FACTS: Facts = {
 };
 
 const SAMPLE_SMS =
-  "Dear Passenger, we regret to inform you that your IndiGo flight 6E-2134 from Delhi (DEL) to Hyderabad (HYD) on 18 Dec 2026, departing 06:15, has been cancelled due to low visibility / fog at Delhi. PNR: X7K2PQ. You may opt for an alternate flight or a full refund through Manage Booking. We apologise for the inconvenience.";
+  "Dear Passenger, we regret to inform you that your IndiGo flight XX-0000 (fictional demo number) from Delhi (DEL) to Hyderabad (HYD) on 18 Dec 2026, departing 06:15, has been cancelled due to low visibility / fog at Delhi. PNR: X7K2PQ. You may opt for an alternate flight or a full refund through Manage Booking. We apologise for the inconvenience.";
 
 const AIRLINES = ["IndiGo", "Air India", "Air India Express", "SpiceJet", "Akasa Air", "Vistara", "Alliance Air", "Other"];
 
@@ -980,15 +980,15 @@ export function App() {
     <div className="app-shell min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-[var(--accent-strong)] focus:px-4 focus:py-2 focus:font-bold focus:text-[var(--on-accent)]">Skip to main content</a>
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
-      <aside aria-label="Desktop rail" className="desktop-rail">
+      {view !== "family" ? <aside aria-label="Desktop rail" className="desktop-rail">
         <span className="brand-mark font-bold tracking-tight text-white"><span className="brand-badge"><CloudFog className="h-5 w-5" aria-hidden /></span><span>FogRescue<span className="block text-[10px] font-extrabold tracking-[.18em] text-amber-300 uppercase">Control tower</span></span></span>
         <nav aria-label="Desktop sections" className="mt-6 grid gap-1">
           {([["home","Home"],["delayed","My flight is delayed"],["check","Check my rights"],["cases","My cases"],["dashboard","Dashboard"],["weather","Fog watch"],["rights","DGCA rights"]] as [View,string][]).map(([v,label])=><span key={v} className="grid">{navBtn(v,label)}</span>)}
           {authPending?<span className="auth-pending" aria-busy="true" aria-label="Checking account">Checking account…</span>:<span className="grid">{account.data?.user?navBtn("account","Account"):navBtn("login","Log in")}</span>}
         </nav>
         <p className="mt-auto text-xs leading-relaxed text-slate-400">Real data only. DGCA rules decide rights — AI never does.</p>
-      </aside>
-      <header className="tower-header sticky top-0 z-40 lg:hidden border-b border-slate-700/60 pt-safe backdrop-blur">
+      </aside> : null}
+      {view !== "family" ? <header className="tower-header sticky top-0 z-40 lg:hidden border-b border-slate-700/60 pt-safe backdrop-blur">
         <nav aria-label="FogRescue sections" className="mx-auto flex max-w-7xl flex-wrap items-center gap-1 px-3 py-2.5 sm:px-6">
           <span className="brand-mark mr-1 shrink-0 font-bold tracking-tight text-white">
             <span className="brand-badge"><CloudFog className="h-5 w-5" aria-hidden /></span>
@@ -1004,10 +1004,10 @@ export function App() {
           {authPending ? <span className="auth-pending" aria-busy="true" aria-label="Checking account">Checking…</span> : account.data?.user ? navBtn("account", "Account", "Account") : navBtn("login", "Log in", "Log in")}
           <span
             className="ml-auto inline-flex min-w-0 max-w-[13rem] items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--dim)]"
-            title={ownerMode ? "Owner mode — cases you save are bound to the site owner identity" : "Guest mode — saved cases are locked to this browser with a private access key"}
+            title={ownerMode ? "Owner mode" : account.data?.user ? `Signed in as ${account.data.user.email}` : "Guest — checking is free; log in to save cases"}
           >
             <UserRound className="h-3.5 w-3.5" aria-hidden />
-            <span className="hidden truncate sm:inline" title={account.data?.user?.email}>{authPending ? "Checking…" : ownerMode ? "Owner mode" : account.data?.user ? account.data.user.email : "Guest"}</span>
+            <span className="hidden truncate sm:inline" title={account.data?.user?.email}>{authPending ? "Checking…" : ownerMode ? "Owner mode" : account.data?.user ? account.data.user.email : "Guest · this browser"}</span>
             {ownerMode ? <span className="rounded-full bg-[var(--accent-strong)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">Owner</span> : null}
           </span>
           <a
@@ -1019,9 +1019,9 @@ export function App() {
             <Landmark className="h-4 w-4" aria-hidden /> AirSewa portal
           </a>
         </nav>
-      </header>
+      </header> : null}
       <div id="main-content" className="app-main">
-      {view !== "home" ? <BackBar label={view} onBack={back} /> : null}
+      {view !== "home" && view !== "family" ? <BackBar label={view} onBack={back} /> : null}
 
       {view === "home" ? (
         <Home
@@ -1060,7 +1060,7 @@ export function App() {
       ) : null}
       {view === "login" || view === "register" || view === "forgot" || view === "reset" ? <AuthPage mode={view} go={go} onDone={() => { void account.refetch(); void casesQuery.refetch(); go("account"); }} /> : null}
       {view === "account" ? <AccountPage user={account.data?.user ?? null} go={go} onLogout={async () => { await authCall("/auth/logout", {}); await account.refetch(); go("home"); }} onDeleted={async () => { await account.refetch(); await casesQuery.refetch(); go("home"); }} /> : null}
-      {view === "cases" ? <CasesList onOpen={openCase} onCheck={() => go("check")} /> : null}
+      {view === "cases" ? <CasesList onOpen={openCase} onCheck={() => go("check")} onLogin={() => go("login")} /> : null}
       {view === "case" && selectedCase != null ? (
         <CaseView id={selectedCase} onBack={() => go("cases")} />
       ) : null}
@@ -1069,20 +1069,21 @@ export function App() {
       {view === "privacy" || view === "terms" || view === "disclaimer" ? <LegalPage section={view} /> : null}
 
       </div>
-      <nav aria-label="Mobile" className="bottom-nav bottom-nav-safe fixed inset-x-3 z-40 grid grid-cols-5 rounded-[26px] p-1.5 sm:hidden">
+      {view !== "family" ? <nav aria-label="Mobile" className="bottom-nav bottom-nav-safe fixed inset-x-3 z-40 grid grid-cols-5 rounded-[26px] p-1.5 sm:hidden">
         {([["home","Home",House],["delayed","Delayed",Plane],["check","Check",SearchCheck],["cases","Cases",FolderOpen],[authPending?"home":account.data?.user?"account":"login",authPending?"Checking":account.data?.user?"Account":"Log in",UserRound]] as const).map(([v,label,Icon])=>(
           <button key={label} type="button" onClick={()=>go(v as View)} aria-current={view===v?"page":undefined} className={cx("mobile-companion-btn flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-2 text-[11px] font-bold", view===v && "mobile-companion-active")}><Icon className="h-5 w-5" aria-hidden/>{label}</button>))}
-      </nav>
-      <footer className="app-main border-t border-[var(--border)] px-4 py-10 pb-28 sm:pb-10">
+      </nav> : null}
+      {view !== "family" ? <footer className="app-main border-t border-[var(--border)] px-4 py-10 pb-28 sm:pb-10">
         <div className="mx-auto max-w-6xl text-sm leading-relaxed text-[var(--dim)]">
           <p className="font-display text-lg font-semibold text-[var(--text)]">FogRescue — your fog-disruption caseworker</p>
+          <p className="independent-note"><strong>Independent guidance, not legal advice.</strong> FogRescue is an independent tool, not affiliated with DGCA, AirSewa, MoCA or any airline, and it never sends or files anything for you.</p>
           <p className="mt-2 max-w-3xl">
             Rights shown here come from the DGCA Civil Aviation Requirements, Section 3, Series M, Part IV (Rev. 4, 25 Jan 2023)
             and Part II refund timelines (Rev. 3, 2026). FogRescue prepares your case, drafts and deadlines — you review and send
             everything yourself. It is not a law firm and does not replace the airline, AirSewa, or legal advice. Rules can change;
             check the latest DGCA circulars before filing.
           </p>
-          <p className="independent-note">
+          <p className="mt-2">
             FogRescue is an independent tool. It is not affiliated with, endorsed by, or connected to the DGCA, the Ministry
             of Civil Aviation, AirSewa, or any airline.
           </p>
@@ -1105,7 +1106,7 @@ export function App() {
           </p>
           <ReportIssue />
         </div>
-      </footer>
+      </footer> : null}
     </div>
   );
 }
@@ -1318,29 +1319,23 @@ function Home({
         />
         <div className="hero-top-glow pointer-events-none absolute inset-x-0 top-0 h-56" aria-hidden /><div className="absolute inset-0 bg-gradient-to-r from-[#050d1d]/78 via-[#050d1d]/38 to-transparent" aria-hidden />
         <div className="fog-drift pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-white/25 to-transparent blur-md" aria-hidden />
-        <div className="relative mx-auto max-w-6xl px-4 pt-12 pb-10 sm:px-6 sm:pt-20 sm:pb-16">
+        <div className="relative mx-auto max-w-6xl px-4 pt-6 pb-10 sm:px-6 sm:pt-10 sm:pb-14">
           <div className="rise max-w-3xl">
             <p className="eyebrow eyebrow-light rounded-full border border-cyan-300/40 bg-[#050d1d]/60 px-3.5 py-2 backdrop-blur">
               <CloudFog className="h-4 w-4" aria-hidden /> India · Winter fog season
             </p>
-            <h1 className="font-display mt-5 text-4xl leading-[1.05] font-semibold text-white sm:text-5xl">
+            <h1 className="font-display mt-3 text-3xl leading-[1.05] font-semibold text-white sm:text-5xl">
               Your flight changed. Your rights didn't.
               <br />
               <span className="text-amber-300">Track options. Know your rights. Tell family.</span>
             </h1>
-            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-slate-200">
+            <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-200 sm:text-lg">
               Paste the airline's message. FogRescue reads it, checks the official DGCA rules clause by clause, drafts your claim,
               and tracks it until the airline answers — or you escalate to AirSewa.
             </p>
-            <p className="expectation-note">
-              <span aria-hidden>⚠</span>
-              <span><strong>Honest expectation first:</strong> if fog is the proven cause, cash compensation is usually
-              <strong> not payable</strong> under DGCA rules — but an alternate flight or full refund, meals/hotel on long
-              waits, and refund deadlines may still apply. FogRescue checks your facts; the airline and AirSewa decide.</span>
-            </p>
           </div>
 
-          <div className="rise mt-8 max-w-3xl boarding-pass tarmac-pass rounded-[28px] border border-white/25 bg-white/95 p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
+          <div className="rise mt-5 max-w-3xl boarding-pass tarmac-pass rounded-[28px] border border-white/25 bg-white/95 p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
             <p className="mb-2 text-xs font-extrabold tracking-widest text-amber-700 uppercase">Step 1 · Paste first — everything else follows</p>
             <label htmlFor="sms-input" className="flex items-center gap-2 text-base font-bold text-slate-900">
               <Sparkles className="h-5 w-5 text-amber-600" aria-hidden /> Paste your cancellation / delay SMS or email
@@ -1350,7 +1345,7 @@ function Home({
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={4}
-              placeholder="Example only: Dear Passenger, your flight 6E-2134 Delhi to Hyderabad on 18 Dec has been cancelled due to low visibility…"
+              placeholder="Example only (fictional): Dear Passenger, your flight XX-0000 Delhi to Hyderabad has been cancelled due to low visibility…"
               className="mt-3 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/40"
             />
             {text === SAMPLE_SMS ? <p className="mt-2"><span className="demo-badge">DEMO example — not your flight</span> <span className="text-xs font-semibold text-slate-600">This sample is made up so you can see how FogRescue works. Replace it with your own airline message for a real check.</span></p> : null}
@@ -1404,6 +1399,13 @@ function Home({
               from here.
             </p>
           </div>
+
+            <p className="expectation-note">
+              <span aria-hidden>⚠</span>
+              <span><strong>Honest expectation first:</strong> if fog is the proven cause, cash compensation is usually
+              <strong> not payable</strong> under DGCA rules — but an alternate flight or full refund, meals/hotel on long
+              waits, and refund deadlines may still apply. FogRescue checks your facts; the airline and AirSewa decide.</span>
+            </p>
 
           <ul className="trust-strip mt-8 max-w-3xl" aria-label="Why you can trust FogRescue">
             <li><Scale className="h-4 w-4 text-cyan-300" aria-hidden /> DGCA rules cited clause by clause</li>
@@ -1737,7 +1739,7 @@ function CheckRights({
               </datalist>
             </Field>
             <Field label="Flight number">
-              <input {...FIELDS.checkRights.flightNumber} aria-label="Flight number" className={inputCls} value={facts.flightNumber} onChange={(e) => set("flightNumber", e.target.value)} placeholder="e.g. 6E-2134" />
+              <input {...FIELDS.checkRights.flightNumber} aria-label="Flight number" className={inputCls} value={facts.flightNumber} onChange={(e) => set("flightNumber", e.target.value)} placeholder="Example only: XX-0000" />
             </Field>
             <Field label="From">
               <input {...FIELDS.checkRights.origin} aria-label="From airport or city" className={inputCls} value={facts.origin} onChange={(e) => set("origin", e.target.value)} placeholder="Delhi (DEL)" />
@@ -1929,8 +1931,10 @@ function CheckRights({
   );
 }
 
-function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck: () => void }) {
+function CasesList({ onOpen, onCheck, onLogin }: { onOpen: (id: number) => void; onCheck: () => void; onLogin: () => void }) {
   const queryClient = useQueryClient();
+  const [ownerHash, setOwnerHash] = useState(() => typeof location !== "undefined" && location.hash === "#owner");
+  useEffect(() => { const f = () => setOwnerHash(location.hash === "#owner"); window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
   const [adminTokenInput, setAdminTokenInput] = useState("");
   const [adminError, setAdminError] = useState("");
   const q = useQuery({
@@ -1974,72 +1978,34 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
         </button>
       </div>
 
-      <section aria-label="Your account" className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-sm">
+      <section aria-label="Your account" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-sm">
         <p className="flex items-center gap-2 font-semibold">
           <UserRound className="h-4 w-4 text-[var(--accent)]" aria-hidden />
-          {account.data?.ownerMode
-            ? `Owner mode — ${account.data.accountCases} case${account.data.accountCases === 1 ? "" : "s"} bound to the owner identity`
-            : "Guest mode — cases are locked to this browser with a private access key"}
+          {account.isPending ? "Checking your account…" : account.data?.ownerMode
+            ? `Owner mode — ${account.data.accountCases} owner case${account.data.accountCases === 1 ? "" : "s"}`
+            : account.data?.user
+              ? `Signed in as ${account.data.user.email} — ${account.data.accountCases} account case${account.data.accountCases === 1 ? "" : "s"}`
+              : "Guest in this browser — checking rights is free; log in to save new cases"}
         </p>
-        <p className="text-[var(--dim)]">
-          Finished cases (resolved or closed) are automatically deleted {account.data?.retentionDays ?? 180} days after their last
-          update. You can delete any case yourself at any time.
+        <p className="mt-2 text-[var(--dim)]">
+          {account.data?.user
+            ? "Account cases are available after login on any device. Any older guest cases in this browser are shown only while their private access key remains here."
+            : "Cases below are older guest cases unlocked by a private key stored only in this browser. If you clear browser data, that key cannot be recovered. New cases are saved to an account."}
+          {" "}Finished cases are automatically deleted {account.data?.retentionDays ?? 180} days after their last update; download your letter and AirSewa pack if you need them longer.
         </p>
-        {!account.data?.ownerMode ? (
-          <>
-            <p className="w-full text-[var(--dim)]">
-              How access works here: log in to save cases to your account on any device. Guest cases stay locked to this
-              browser with a private access key. The site owner can unlock owner mode with the deployment admin token to see site
-              health and open cases bound to the owner identity — passengers never need it.
-            </p>
-            <div className="flex w-full flex-wrap items-center gap-2.5">
-              <input
-                type="password"
-                aria-label="Site owner admin token"
-                autoComplete="off"
-                className="w-64 max-w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]"
-                value={adminTokenInput}
-                onChange={(e) => setAdminTokenInput(e.target.value)}
-                placeholder="Site owner admin token"
-              />
-              <button
-                type="button"
-                className={btnGhost}
-                disabled={adminTokenInput.trim() === ""}
-                onClick={async () => {
-                  setAdminToken(adminTokenInput.trim());
-                  const fresh = await api.getAccount({}).catch(() => null);
-                  if (fresh?.ownerMode) {
-                    setAdminError("");
-                    setAdminTokenInput("");
-                    await queryClient.invalidateQueries();
-                  } else {
-                    setAdminToken(null);
-                    setAdminError("That token was not accepted. Check it against the deployment's FOGRESCUE_ADMIN_TOKEN.");
-                  }
-                }}
-              >
-                Unlock owner mode
-              </button>
-              {adminError ? (
-                <span role="alert" className="font-semibold text-[var(--bad)]">
-                  {adminError}
-                </span>
-              ) : null}
-            </div>
-          </>
-        ) : (
-          <button
-            type="button"
-            className={btnGhost}
-            onClick={async () => {
-              setAdminToken(null);
-              await queryClient.invalidateQueries();
-            }}
-          >
-            Lock owner mode
-          </button>
-        )}
+        {!account.data?.user && !account.data?.ownerMode ? <button type="button" onClick={onLogin} className={`${btnGhost} mt-3`}>Log in to save cases</button> : null}
+        {(account.data?.ownerMode || ownerHash) ? (
+          <div className="mt-4 border-t border-[var(--border)] pt-4">
+            <p className="font-bold">Site owner only</p>
+            {!account.data?.ownerMode ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2.5">
+                <input type="password" aria-label="Site owner admin token" autoComplete="off" className="w-64 max-w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]" value={adminTokenInput} onChange={(e) => setAdminTokenInput(e.target.value)} placeholder="Site owner admin token" />
+                <button type="button" className={btnGhost} disabled={adminTokenInput.trim() === ""} onClick={async () => { setAdminToken(adminTokenInput.trim()); const fresh = await api.getAccount({}).catch(() => null); if (fresh?.ownerMode) { setAdminError(""); setAdminTokenInput(""); await queryClient.invalidateQueries(); } else { setAdminToken(null); setAdminError("That token was not accepted."); } }}>Unlock owner mode</button>
+                {adminError ? <span role="alert" className="font-semibold text-[var(--bad)]">{adminError}</span> : null}
+              </div>
+            ) : <button type="button" className={`${btnGhost} mt-2`} onClick={async () => { setAdminToken(null); await queryClient.invalidateQueries(); }}>Lock owner mode</button>}
+          </div>
+        ) : null}
       </section>
 
       {reminders.length > 0 ? (
@@ -2058,7 +2024,7 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
                 >
                   {r.kind === "refund_due" ? "Refund due" : r.kind === "follow_up" ? "Follow up" : r.kind === "escalate" ? "Escalate" : "Auto-delete"}
                   {" · "}
-                  {new Date(`${r.dueAt}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: IST_TIME_ZONE })}
+                  {new Date(`${r.dueAt}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE })}
                 </span>
                 <p className="min-w-0 flex-1 text-sm leading-relaxed text-[var(--dim)]">
                   <button type="button" onClick={() => onOpen(r.caseId)} className="font-bold text-[var(--text)] underline-offset-2 hover:underline">
@@ -2142,7 +2108,7 @@ function CasesList({ onOpen, onCheck }: { onOpen: (id: number) => void; onCheck:
         <>
           <section aria-label="Search and filter your cases" className="panel mt-8 p-5">
             <label className="grid gap-1.5 text-sm font-bold">Search cases
-              <input aria-label="Search cases" type="search" className={`${inputCls} case-search-input`} value={caseSearch} onChange={(e) => setCaseSearch(e.target.value)} placeholder="Example: IndiGo, 6E2134, Delhi or refund" />
+              <input aria-label="Search cases" type="search" className={`${inputCls} case-search-input`} value={caseSearch} onChange={(e) => setCaseSearch(e.target.value)} placeholder="Example: airline, flight number, Delhi or refund" />
             </label>
             <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filter cases by status">
               <button type="button" aria-pressed={statusFilter === "all"} onClick={() => setStatusFilter("all")} className="filter-chip">All cases ({cases.length})</button>
@@ -2940,7 +2906,7 @@ function RightsLibrary({ onCheck }: { onCheck: () => void }) {
       <p className="mt-3 max-w-3xl text-base leading-relaxed text-[var(--dim)]">
         From the DGCA Civil Aviation Requirements, Section 3, Series M, Part IV (Rev. 4, 25 January 2023, effective 15 February
         2023) and Part II refund rules (Rev. 3, 2026). Clause numbers are shown so you can quote them to the airline. This is a
-        plain-language summary, not legal advice — the CAR text prevails.
+        plain-language summary, not legal advice — the CAR text prevails. <strong>Checked against the cited CAR text on 13 Dec 2026.</strong>
       </p>
       <div className="mt-6 rounded-3xl bg-[var(--ink)] p-5 text-white sm:p-6">
         <p className="flex items-start gap-3 text-base leading-relaxed">
