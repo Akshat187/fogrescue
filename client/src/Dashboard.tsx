@@ -311,7 +311,7 @@ export function DashboardPage({
                 {q.data.urgent.map((u, i) => (
                   <li key={`${u.caseId}-${u.kind}-${i}`} className="flex flex-wrap items-center gap-2 text-sm">
                     <span className={`status-chip ${u.overdue ? "chip-bad" : "chip-warn"}`}>
-                      {u.overdue ? "Overdue" : "Due"} {new Date(u.dueAt).toLocaleDateString("en-IN", { timeZone: IST_TIME_ZONE })}
+                      {u.overdue ? "Overdue" : "Due"} {new Date(`${u.dueAt}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE })}
                     </span>
                     <span><strong>{u.title}</strong> — {u.message}</span>
                     <button type="button" onClick={() => onOpenCase(u.caseId)} className="tap ml-auto rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-xs font-bold">Open case</button>
@@ -334,8 +334,8 @@ export function DashboardPage({
               <ol className="timeline mt-4">
                 {q.data.copilot.map((step, idx) => (
                   <li key={step.caseId} className="timeline-item text-sm"><span className="timeline-node" aria-hidden>{idx + 1}</span><div className="flex flex-wrap items-start gap-2 rounded-2xl bg-[var(--surface-2)] p-3.5">
-                    <span className={`status-chip uppercase ${step.urgency === "now" ? "chip-bad" : step.urgency === "soon" ? "chip-warn" : "chip-neutral"}`}>
-                      {step.urgency}
+                    <span className={`status-chip ${step.urgency === "now" ? "chip-bad" : step.urgency === "soon" ? "chip-warn" : "chip-neutral"}`}>
+                      {step.urgency === "now" ? "Act now" : step.urgency === "soon" ? "Coming up" : "Later"}{step.dueAt ? ` · due ${new Date(`${step.dueAt}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE })}` : " · no exact date yet"}
                     </span>
                     <span className="min-w-0 flex-1"><strong>{step.action}</strong> · {step.title}<br /><span className="text-[var(--dim)]">{step.why}</span></span>
                     <button type="button" onClick={() => onOpenCase(step.caseId)} className="tap rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-xs font-bold">Open case</button>

@@ -240,3 +240,16 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   scheduled is on_time only when provider delayMinutes <30 supports it.
   Tests tests/family-pr11.test.ts (cache primed via second watch +
   mocked clock; test/action module instances differ under tsx).
+- Consensus fixes (15 Dec 2026): owner admin token hidden from passengers
+  (only unlinked /cases#owner or already-unlocked owner mode); Cases/header
+  state signed-in email vs guest-this-browser clearly, saving requires
+  account, legacy guest key unrecoverable. Weather passenger source order
+  METAR observed -> Open-Meteo forecast, freshness defined (fresh <=60m,
+  recent <=180m, stale >180m/retained), reported visibility rounded with
+  reported value retained, no internal IMD onboarding copy in UI. Hero
+  compact, paste before expectation note. Family page minimal shell (no
+  rail/header/bottom-nav/footer) + paste-full-link recovery, expiry/revoke
+  explained, no login/PNR. Fictional XX-0000 examples, login password
+  placeholder + visible forgot-password. Dashboard/cases exact deadline
+  dates (no bare SOON), rights checked date, footer independent/not-legal-
+  advice first. Tests tests/ui.test.ts consensus + Playwright consensus.

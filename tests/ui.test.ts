@@ -30,8 +30,8 @@ test("delayed page: no misleading prefilled flight/date, examples labelled, 60:4
   assert.doesNotMatch(page, /useState\("IndiGo"\)/);
   assert.doesNotMatch(page, /useState\("DEL"\)/);
   assert.doesNotMatch(page, /istToday/);
-  assert.match(page, /placeholder="Example: IndiGo"/);
-  assert.match(page, /placeholder="Example: 6E2134"/);
+  assert.match(page, /placeholder="Example only: airline name"/);
+  assert.match(page, /placeholder="Example only: XX0000"/);
   assert.match(page, /nothing is pre-filled for you/);
   assert.match(page, /lg:grid-cols-\[3fr_2fr\]/);
   assert.match(page, /sticky-action/);
@@ -304,4 +304,45 @@ test("map north cluster: pillar tops never converge onto a neighbour centre", as
   const dy = Math.abs((atq.y - fogPillarHeight("severe")) - (sxr.y - fogPillarHeight("low")));
   assert.ok(dy > 6, `ATQ/SXR pillar tops ${dy.toFixed(1)} units apart`);
   assert.ok(fogPillarHeight("severe") <= 22);
+});
+
+test("consensus fixes: hidden admin, account clarity, weather, family recovery, examples, deadlines", async () => {
+  const app = read("../client/src/App.tsx");
+  const delayed = read("../client/src/Delayed.tsx");
+  const dash = read("../client/src/Dashboard.tsx");
+  const { formatVisibility, FRESHNESS_DEFINITION } = await import("../client/src/weather.ts");
+  // Admin token only behind unlinked #owner / already-unlocked owner mode.
+  assert.match(app, /location\.hash === "#owner"/);
+  assert.match(app, /Site owner only/);
+  assert.doesNotMatch(app, /passengers never need it/);
+  assert.match(app, /Signed in as \$\{account\.data\.user\.email\}/);
+  assert.match(app, /Guest in this browser — checking rights is free; log in to save new cases/);
+  assert.match(app, /Guest · this browser/);
+  // Weather source/freshness passenger wording, no internal onboarding copy.
+  assert.match(app, /Source order: airport METAR observation first, then Open-Meteo forecast/);
+  assert.doesNotMatch(app, /operator has completed IMD onboarding|imdNote/);
+  assert.match(FRESHNESS_DEFINITION, /Fresh = observed within 60 minutes/);
+  assert.equal(formatVisibility(805), "Reported visibility about 800 m (reported 805 m)");
+  assert.equal(formatVisibility(null), "Visibility not reported");
+  // Paste higher: compact hero and expectation after paste card.
+  assert.ok(app.indexOf("Paste your cancellation") < app.indexOf("Honest expectation first"));
+  assert.match(app, /pt-6 pb-10/);
+  // Family minimal shell + recovery.
+  assert.match(app, /view !== "family" \? <aside/);
+  assert.match(app, /view !== "family" \? <footer/);
+  assert.match(delayed, /Recover your family link/);
+  assert.match(delayed, /Paste the complete family link/);
+  assert.match(delayed, /No login and no PNR are needed/);
+  // Fictional examples, login recovery/placeholder.
+  assert.doesNotMatch(app + delayed, /6E-2134|6E2134/);
+  assert.match(app, /XX-0000/);
+  assert.match(app, /placeholder="Enter your password"/);
+  assert.doesNotMatch(app, /placeholder="••••••••"/);
+  assert.match(app, /Forgot password\?/);
+  // Exact deadline dates, no bare SOON.
+  assert.match(dash, /Coming up/);
+  assert.match(dash, /no exact date yet/);
+  assert.doesNotMatch(dash, /\{step\.urgency\}/);
+  assert.match(app, /Checked against the cited CAR text on 13 Dec 2026/);
+  assert.match(app, /Independent guidance, not legal advice/);
 });

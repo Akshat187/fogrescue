@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CloudFog, Copy, ExternalLink, HeartHandshake, MessageCircle, Plane, Scale, Share2, Users } from "lucide-react";
 import { api, type ApiResponse } from "./api";
+import { formatVisibility, FRESHNESS_DEFINITION } from "./weather";
 
 type Result = ApiResponse<typeof api, "winterDisruption">;
 const input = "min-h-[44px] w-full rounded-xl border border-slate-600 bg-[#0d1b2e] px-3.5 py-3 text-base text-white placeholder:text-slate-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/30";
@@ -72,23 +73,23 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
           <section aria-label="Your flight" className="tower-card p-5 sm:p-6">
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-white"><Plane className="h-5 w-5 text-amber-300" aria-hidden /> Your flight</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <label className={label}>Airline<input aria-label="Airline" className={input} value={airline} onChange={(e) => setAirline(e.target.value)} placeholder="Example: IndiGo" /></label>
-              <label className={label}>Flight number<input aria-label="Flight number" className={`${input} flight-data`} value={flightNumber} onChange={(e) => setFlightNumber(e.target.value.toUpperCase())} placeholder="Example: 6E2134" /></label>
+              <label className={label}>Airline<input aria-label="Airline" className={input} value={airline} onChange={(e) => setAirline(e.target.value)} placeholder="Example only: airline name" /></label>
+              <label className={label}>Flight number<input aria-label="Flight number" className={`${input} flight-data`} value={flightNumber} onChange={(e) => setFlightNumber(e.target.value.toUpperCase())} placeholder="Example only: XX0000" /></label>
               <label className={label}>Date<input aria-label="Flight date" type="date" className={`${input} flight-data`} value={flightDate} onChange={(e) => setFlightDate(e.target.value)} /><span className="text-xs font-semibold text-slate-400">Pick your flight date — nothing is pre-filled for you.</span></label>
               <label className={label}>What happened?
                 <select aria-label="What happened" className={input} value={disruptionType} onChange={(e) => setDisruptionType(e.target.value as typeof disruptionType)}>
                   <option value="delayed">Delayed</option><option value="cancelled">Cancelled</option><option value="denied_boarding">Denied boarding</option>
                 </select></label>
-              <label className={label}>From (airport code)<input aria-label="Origin airport code" className={`${input} flight-data`} value={origin} onChange={(e) => setOrigin(e.target.value.toUpperCase())} placeholder="Example: DEL" maxLength={4} /></label>
-              <label className={label}>To (airport code)<input aria-label="Destination airport code" className={`${input} flight-data`} value={destination} onChange={(e) => setDestination(e.target.value.toUpperCase())} placeholder="Example: HYD" maxLength={4} /></label>
-              <label className={label}>Delay so far (hours, if known)<input aria-label="Delay hours" type="number" min="0" max="96" step="0.5" className={input} value={delayHours} onChange={(e) => setDelayHours(e.target.value)} placeholder="Example: 3" /></label>
+              <label className={label}>From (airport code)<input aria-label="Origin airport code" className={`${input} flight-data`} value={origin} onChange={(e) => setOrigin(e.target.value.toUpperCase())} placeholder="Example only: DEL" maxLength={4} /></label>
+              <label className={label}>To (airport code)<input aria-label="Destination airport code" className={`${input} flight-data`} value={destination} onChange={(e) => setDestination(e.target.value.toUpperCase())} placeholder="Example only: HYD" maxLength={4} /></label>
+              <label className={label}>Delay so far (hours, if known)<input aria-label="Delay hours" type="number" min="0" max="96" step="0.5" className={input} value={delayHours} onChange={(e) => setDelayHours(e.target.value)} placeholder="Example only: 3" /></label>
               <label className={label}>Reason airline gave
                 <select aria-label="Reason airline gave" className={input} value={reasonCategory} onChange={(e) => setReasonCategory(e.target.value as typeof reasonCategory)}>
                   <option value="unknown">Not told yet</option><option value="fog_weather">Fog / weather</option>
                   <option value="technical">Technical</option><option value="crew_operations">Crew / operations</option>
                 </select></label>
-              <label className={label}>Family member name (optional)<input aria-label="Family member name" className={input} value={familyName} onChange={(e) => setFamilyName(e.target.value)} placeholder="Example: Maa" /></label>
-              <label className={label}>New arrival time airline told you (optional)<input aria-label="Revised arrival time" className={input} value={etaText} onChange={(e) => setEtaText(e.target.value)} placeholder="Example: 1:05 PM today" /></label>
+              <label className={label}>Family member name (optional)<input aria-label="Family member name" className={input} value={familyName} onChange={(e) => setFamilyName(e.target.value)} placeholder="Example only: family" /></label>
+              <label className={label}>New arrival time airline told you (optional)<input aria-label="Revised arrival time" className={input} value={etaText} onChange={(e) => setEtaText(e.target.value)} placeholder="Example only: 1:05 PM today" /></label>
             </div>
             <p className="mt-3 text-xs text-slate-400">Do not enter your PNR here — this page never needs it, and family messages never contain it.</p>
             {formError ? <p role="alert" className="mt-3 font-semibold text-red-300">{formError}</p> : null}
@@ -118,7 +119,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
             {r ? (
               <div className="mt-5 grid gap-3 text-sm" aria-live="polite">
                 <p className="rounded-2xl bg-white/5 p-3 text-slate-200"><strong className="text-white">Flight status:</strong> {r.flight.configured ? r.flight.status : "Live tracking not switched on"} — {r.flight.message}</p>
-                {r.weather ? <p className="rounded-2xl bg-white/5 p-3 text-slate-200"><strong className="text-white">{r.weather.city} ({r.weather.airport}) {r.weather.fogRiskLabel} (not an official warning)</strong>{r.weather.visibilityM != null ? <> · <span className="flight-data">visibility {r.weather.visibilityM} m</span></> : ""} · {r.weather.condition} · {r.weather.source} · {r.weather.freshness}. Weather is context only — it does not prove why your flight was disrupted.</p>
+                {r.weather ? <p className="rounded-2xl bg-white/5 p-3 text-slate-200"><strong className="text-white">{r.weather.city} ({r.weather.airport}) {r.weather.fogRiskLabel} (not an official warning)</strong>{r.weather.visibilityM != null ? <> · <span className="flight-data">{formatVisibility(r.weather.visibilityM).toLowerCase()}</span></> : ""} · {r.weather.condition} · {r.weather.source} · {r.weather.freshness}. Weather is context only — it does not prove why your flight was disrupted.</p>
                 : <p className="rounded-2xl bg-white/5 p-3 text-slate-200">Airport weather unavailable for that origin code — nothing guessed. <button type="button" onClick={onWeather} className="font-bold text-amber-300 underline">Open Fog watch</button></p>}
               </div>
             ) : <div className="premium-empty mt-5"><p className="font-bold text-white">No disruption check yet</p><p className="mt-1 text-sm text-slate-300">Fill your flight and tap “Show my options”. Live status appears only if a provider is configured; otherwise FogRescue says so plainly.</p></div>}
@@ -229,14 +230,39 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
 
 export function FamilyPage() {
   const token = (() => { const m = /[#&]t=([A-Za-z0-9]+)/.exec(location.hash); return m ? m[1]! : ""; })();
+  const [pastedLink, setPastedLink] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const recover = () => {
+    const m = /[#&]t=([A-Za-z0-9]{20,})/.exec(pastedLink.trim());
+    if (!m) { setLinkError("That does not contain a complete family key. Ask the traveller to copy the full link again — do not type a PNR here."); return; }
+    location.hash = `t=${m[1]}`;
+    location.reload();
+  };
+  const recovery = (
+    <section aria-label="Recover your family link" className="tower-card mt-6 p-5 sm:p-6">
+      <h1 className="font-display text-3xl font-semibold text-white">This family link needs its private key</h1>
+      <p className="mt-3 text-slate-300">No login and no PNR are needed. The private key is the part after <span className="flight-data">#t=</span> in the traveller's full link. Links expire after 7 days and the traveller can revoke them.</p>
+      <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-slate-300">
+        <li>Ask the traveller to send the complete family link again.</li>
+        <li>If you already have it, paste the complete link below.</li>
+        <li>If it still fails, it may have expired or been revoked — ask the traveller to create a new one.</li>
+      </ol>
+      <label className="mt-5 grid gap-1.5 text-sm font-bold text-slate-200">Paste the complete family link
+        <input aria-label="Complete family link" className={input} value={pastedLink} onChange={(e) => setPastedLink(e.target.value)} placeholder="Paste the full link sent by the traveller" autoComplete="off" />
+      </label>
+      {linkError ? <p role="alert" className="mt-2 font-semibold text-red-200">{linkError}</p> : null}
+      <button type="button" onClick={recover} className="mt-4 inline-flex min-h-[48px] items-center rounded-2xl bg-amber-400 px-5 py-3 font-extrabold text-slate-950">Open family watch</button>
+      <p className="mt-4 text-xs text-slate-400">Independent guidance, not an airline or government page. Weather is context only and never proves the cause of a disruption.</p>
+    </section>
+  );
   const q = useQuery({ queryKey: ["familyWatch", token], queryFn: () => api.getFamilyWatch({ shareToken: token }), enabled: token.length >= 20, refetchInterval: 60000 });
   const r = q.data;
   return (
     <main className="tower-bg min-h-screen"><section className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
       <p className="eyebrow eyebrow-light rounded-full border border-amber-400/40 bg-amber-400/10 px-3.5 py-2"><Users className="h-4 w-4" aria-hidden /> Family flight watch</p>
-      {!token ? <p role="alert" className="mt-6 font-semibold text-red-200">This link is missing its private key. Ask the traveller to send the full family link again.</p>
+      {!token ? recovery
       : q.isPending ? <div className="mt-6 grid gap-3" role="status" aria-label="Loading the latest reported status"><p className="text-slate-300">Loading the latest reported status…</p><div className="skeleton-dark h-28" aria-hidden /><div className="skeleton-dark h-20" aria-hidden /></div>
-      : !r?.found || !r.watch || !r.whatToDo ? <p role="alert" className="mt-6 font-semibold text-red-200">{r?.liveStatusNote ?? "Link not found."}</p>
+      : !r?.found || !r.watch || !r.whatToDo ? <><p role="alert" className="mt-6 font-semibold text-red-200">{r?.liveStatusNote ?? "Link not found, expired or revoked."}</p>{recovery}</>
       : (<>
         <h1 className="font-display mt-4 text-4xl font-semibold text-white">Are we stranded? <span className="text-amber-300">{r.whatToDo.headline}</span></h1>
         <section aria-label="Flight status" className="tower-card boarding-pass-dark mt-6 p-5 sm:p-6">
@@ -250,7 +276,7 @@ export function FamilyPage() {
           <p className="mt-3 flex flex-wrap items-center gap-2 text-slate-200"><strong className="text-white">Status:</strong> <span className={`status-chip status-chip-live ${r.watch.status==="cancelled"?"chip-dark-bad":r.watch.status==="delayed"?"chip-dark":r.watch.status==="on_time"?"chip-dark-good":"chip-dark-neutral"}`}>{r.watch.statusLabel}</span><span>{r.watch.delayHours != null ? `delay ${r.watch.delayHours}h · ` : ""}{r.watch.etaText ? `new arrival told: ${r.watch.etaText}` : "new arrival not confirmed yet"}</span></p>
           <p className="mt-1 text-sm text-slate-400">Last updated {new Date(r.watch.updatedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST · traveller-reported: {r.watch.reportedStatus.replace("_"," ")} · provider: {r.provider ? r.provider.statusLabel : "Not confirmed"}{r.provider ? ` · fetched ${new Date(r.provider.fetchedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST (${r.provider.freshness})` : ""} · link expires {new Date(r.watch.expiresAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</p>
           {r.provider ? <p className="mt-2 text-sm text-slate-300">{r.provider.message}</p> : null}
-          {r.weather ? <p className="mt-3 rounded-2xl bg-white/5 p-3 text-sm text-slate-200"><strong className="text-white">{r.weather.city} ({r.weather.airport})</strong> {r.weather.fogRiskLabel} (not an official warning){r.weather.visibilityM!=null?<> · <span className="flight-data">visibility {r.weather.visibilityM} m</span></>:""} · {r.weather.condition} · {r.weather.source} · {r.weather.freshness}. Weather is context only.</p> : null}
+          {r.weather ? <p className="mt-3 rounded-2xl bg-white/5 p-3 text-sm text-slate-200"><strong className="text-white">{r.weather.city} ({r.weather.airport})</strong> {r.weather.fogRiskLabel} (not an official warning){r.weather.visibilityM!=null?<> · <span className="flight-data">{formatVisibility(r.weather.visibilityM).toLowerCase()}</span></>:""} · {r.weather.condition} · {r.weather.source} · {r.weather.freshness}. Weather is context only. {FRESHNESS_DEFINITION}</p> : null}
           <p className="mt-3 text-xs text-slate-400">{r.liveStatusNote} No PNR or personal details are on this page.</p>
         </section>
         <section aria-label="What to do now" className="tower-card mt-5 p-5 sm:p-6">

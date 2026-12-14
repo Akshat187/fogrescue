@@ -188,7 +188,7 @@ test("tower premium v2 + ui v3: chips, route visual, bottom nav, 48px targets, a
       .filter((x) => x.h > 0 && x.h < 48));
   expect(small, `controls under 48px: ${JSON.stringify(small)}`).toEqual([]);
   await page.goto("/family");
-  await expect(page.locator("main")).toContainText(/missing its private key/);
+  await expect(page.locator("main")).toContainText(/needs its private key/);
   for (const path of ["/weather", "/family"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle").catch(() => undefined);
@@ -486,4 +486,23 @@ test("review fixes: expectation + independent disclaimer + og meta visible in DO
   const body = await img.body();
   expect(body.readUInt32BE(16)).toBe(1200);
   expect(body.readUInt32BE(20)).toBe(630);
+});
+
+test("consensus fixes: hidden admin, guest clarity, family recovery, login", async ({ page }) => {
+  await page.goto("/cases");
+  await expect(page.locator("main")).toContainText(/Guest in this browser|Signed in as|Owner mode/, { timeout: 15_000 });
+  await expect(page.getByLabel("Site owner admin token")).toHaveCount(0);
+  await page.goto("/cases#owner");
+  await expect(page.getByLabel("Site owner admin token")).toBeVisible();
+  await page.goto("/family");
+  await expect(page.locator("main")).toContainText(/Recover your family link|needs its private key/);
+  await expect(page.getByLabel("Complete family link")).toBeVisible();
+  await expect(page.locator("aside")).toHaveCount(0);
+  await expect(page.locator("footer")).toHaveCount(0);
+  await page.goto("/login");
+  await expect(page.getByLabel("Password")).toHaveAttribute("placeholder", "Enter your password");
+  await expect(page.getByRole("button", { name: /Forgot password/ })).toBeVisible();
+  await page.goto("/");
+  const pasteTop = await page.locator("#sms-input").evaluate((e) => e.getBoundingClientRect().top + window.scrollY);
+  expect(pasteTop).toBeLessThan(900);
 });

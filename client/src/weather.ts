@@ -102,6 +102,20 @@ export function searchWeatherEntries<T extends { airport: { iata: string; icao?:
 
 /** Visibility bar fill % on a square-root scale capped at 10 km, so fog
  * values (100-1,000 m) stay visible next to clear-sky 10 km+. Null = no bar. */
+export const FRESHNESS_DEFINITION =
+  "Fresh = observed within 60 minutes · Recent = 61–180 minutes · Stale = over 180 minutes or retained after a failed refresh · Unknown = no observation time.";
+
+/** Passenger wording: reported values are not a promise of exact conditions
+ * at the gate, so round the headline figure and keep the reported value. */
+export function formatVisibility(visibilityM: number | null | undefined): string {
+  if (visibilityM == null || !Number.isFinite(visibilityM) || visibilityM < 0) return "Visibility not reported";
+  if (visibilityM >= 10000) return "Reported visibility 10 km or more";
+  const rounded = Math.max(50, Math.round(visibilityM / 50) * 50);
+  return rounded === visibilityM
+    ? `Reported visibility about ${visibilityM.toLocaleString("en-IN")} m`
+    : `Reported visibility about ${rounded.toLocaleString("en-IN")} m (reported ${visibilityM.toLocaleString("en-IN")} m)`;
+}
+
 export function visibilityBarPct(visibilityM: number | null | undefined): number | null {
   if (visibilityM == null || !Number.isFinite(visibilityM) || visibilityM < 0) return null;
   return Math.min(100, Math.round(Math.sqrt(Math.min(visibilityM, 10000) / 10000) * 100));
