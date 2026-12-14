@@ -1600,21 +1600,33 @@ export const Actions = {
         return { found:false, watch:null, provider:null, whatToDo:null, weather:null, liveStatusNote:"This family link has expired or was revoked. Ask the traveller for a new link." };
       // Provider check (cached/deduped): confirmed only on a matching flight.
       const flight = await getFlightStatusCached(row.flightNumber, row.flightDate, { provider: ctx.flightProvider });
-      const routeMatches = (!flight.origin || flight.origin.toUpperCase()===row.origin) && (!flight.destination || flight.destination.toUpperCase()===row.destination);
-      const providerStatus = flight.cancelled ? "cancelled" : flight.status==="delayed" ? "delayed"
-        : flight.status==="scheduled" || flight.status==="departed" ? "on_time" : "unknown";
+      // Strict route: BOTH provider endpoints must be present and match the
+      // saved flight. Missing/mismatched route = Not confirmed (never use
+      // another flight's status).
+      const routeMatches = !!flight.origin && !!flight.destination
+        && flight.origin.toUpperCase()===row.origin && flight.destination.toUpperCase()===row.destination;
+      const providerStatus = flight.cancelled || flight.status==="cancelled" ? "cancelled"
+        : flight.status==="delayed" || (flight.delayMinutes!=null && flight.delayMinutes>=30) ? "delayed"
+        // Departed/scheduled is only "on time" when provider delay data
+        // supports it; a departed flight with unknown delay is not on-time.
+        : (flight.status==="scheduled" || flight.status==="departed") && flight.delayMinutes!=null && flight.delayMinutes<30 ? "on_time" : "unknown";
       const confirmed = flight.configured && routeMatches && providerStatus!=="unknown";
+      // Stale cached data may be DISPLAYED (labelled stale) but must never
+      // trigger a notification or update the stored transition state: only a
+      // fresh provider response can do that, else an old cached delay could
+      // false-alert and suppress a later genuine transition.
+      const freshConfirmed = confirmed && !flight.stale;
       const providerDelayHours = flight.delayMinutes!=null ? Math.round((flight.delayMinutes/60)*10)/10 : null;
       // Notify owner once per NEW provider-confirmed disruption transition.
       // Repeated family polling hits cache + stored provider_status, so no
       // duplicates; normal/unknown stays silent.
-      if (confirmed && (providerStatus==="delayed"||providerStatus==="cancelled") && row.providerStatus!==providerStatus) {
+      if (freshConfirmed && (providerStatus==="delayed"||providerStatus==="cancelled") && row.providerStatus!==providerStatus) {
         await db.insert(schema.notifications).values({ ownerId: row.ownerId, caseId: null, kind: "family_watch_disruption",
           title: "Flight disruption confirmed by provider",
           message: `${row.flightNumber} ${row.origin}→${row.destination}: provider confirms ${providerStatus}. Family sees the same update on the link.`,
           dedupeKey: `watch:${row.id}:provider:${providerStatus}:${row.flightDate}`, createdAt: Date.now() }).onConflictDoNothing();
       }
-      if (confirmed && row.providerStatus!==providerStatus) {
+      if (freshConfirmed && row.providerStatus!==providerStatus) {
         await db.update(schema.familyWatches).set({ providerStatus, providerFetchedAt: Date.now() }).where(eq(schema.familyWatches.id,row.id));
       }
       const effective = (confirmed ? providerStatus : row.status) as WatchStatus;
@@ -1627,7 +1639,7 @@ export const Actions = {
         } catch { weather = null; }
       }
       const labels = {unknown:"Status not confirmed yet",on_time:"On time",delayed:"Delayed",cancelled:"Cancelled",denied_boarding:"Denied boarding"} as Record<string,string>;
-      const label = effective==="unknown" ? labels.unknown! : `${labels[effective]} (${confirmed ? "provider-confirmed" : "as reported"})`;
+      const label = effective==="unknown" ? labels.unknown! : `${labels[effective]} (${confirmed ? (flight.stale ? "provider data, stale — may have changed" : "provider-confirmed") : "as reported"})`;
       const guidance = familyGuidance({ status: effective, delayHours: effectiveDelay, airline: row.airline, flightNumber: row.flightNumber,
         origin: row.origin, destination: row.destination, flightDate: row.flightDate, departureTime: row.departureTime,
         reasonCategory: row.reasonCategory, providerConfirmed: confirmed });
@@ -1638,18 +1650,18 @@ export const Actions = {
           updatedAt:new Date(row.updatedAt).toISOString(), expiresAt:new Date(row.shareExpiresAt).toISOString() },
         provider:{ configured:flight.configured, confirmed, provider:flight.provider,
           status: confirmed ? providerStatus : "not_confirmed",
-          statusLabel: confirmed ? `${labels[providerStatus]} (provider-confirmed)` : "Not confirmed",
+          statusLabel: confirmed ? `${labels[providerStatus]} (${flight.stale ? "provider data, stale — may have changed" : "provider-confirmed"})` : "Not confirmed",
           delayMinutes: confirmed ? flight.delayMinutes : null,
           estimatedDeparture: confirmed ? flight.estimatedDeparture : null,
           estimatedArrival: confirmed ? flight.estimatedArrival : null,
           fetchedAt:flight.fetchedAt, freshness: flight.stale ? "stale" : flight.servedFromCache ? "cached" : "fresh",
           message: !flight.configured ? "Live flight tracking is not switched on — status below is traveller-reported only, not independently verified."
-            : !routeMatches ? "Provider returned a different route for that flight number/date, so it is not used. Status not confirmed."
+            : !routeMatches ? "Provider route is missing or different for that flight number/date, so it is not used. Status not confirmed."
             : flight.message },
         whatToDo: guidance,
         weather,
         liveStatusNote: confirmed
-          ? `Status confirmed by ${flight.provider ?? "flight provider"} at ${flight.fetchedAt}. Traveller-reported status is shown separately. Weather is context only and does not prove the cause.`
+          ? flight.stale ? `Showing last provider data from ${flight.fetchedAt} — STALE, the provider could not be refreshed and the status may have changed. No new alert is sent from stale data. Traveller-reported status is shown separately.` : `Status confirmed by ${flight.provider ?? "flight provider"} at ${flight.fetchedAt}. Traveller-reported status is shown separately. Weather is context only and does not prove the cause.`
           : "Status is what the traveller/airline reported to FogRescue — not independently verified. Weather is context only and does not prove the cause." };
     },
   }),

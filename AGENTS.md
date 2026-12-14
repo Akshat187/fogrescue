@@ -232,3 +232,11 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   Independent disclaimer in footer (independent-note) + trust strip,
   not only /disclaimer. Safe-area all four insets (left/right landscape
   notch: bottom-nav, sticky deadline, footer).
+- PR #11 reliability (14 Dec 2026): stale cached provider data is
+  display-only (labelled stale) — never notifies, never updates
+  provider_status; only fresh confirmed transitions notify (deduped,
+  silent normal/recovery). Provider route strict: BOTH endpoints must
+  be present and match saved route, else Not confirmed. Departed/
+  scheduled is on_time only when provider delayMinutes <30 supports it.
+  Tests tests/family-pr11.test.ts (cache primed via second watch +
+  mocked clock; test/action module instances differ under tsx).
