@@ -223,3 +223,4 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   unavailable); nav hover pill on header/rail/bottom nav; computed
   cursor verified in Playwright (nav/button/link/summary pointer,
   textarea text, map dot pointer, ATQ tooltip hover).
+- Professional UI round (14 Dec 2026): Aceternity-style 3D tilt showcase cards only (home tools/DGCA/steps; pointer-fine + hover + reduced-motion gated in JS+CSS, flat touch/keyboard), isometric vibrant fog-map polish (grid/extrusion/diamond caps, list fallback), trust timestamps (rules-checked 13 Dec 2026, semantic weather `<time>`), white-inner focus ring. No hallucinated road-rescue/passenger stats.

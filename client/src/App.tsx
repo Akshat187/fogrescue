@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 AlertTriangle,
@@ -53,6 +53,37 @@ function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
       style={{ height: "env(safe-area-inset-top)", backgroundColor }}
     />
   );
+}
+
+// Aceternity-inspired 3D tilt, deliberately limited to showcase cards.
+// Fine pointers only; touch, keyboard focus and reduced-motion stay flat.
+function tiltMove(e: ReactPointerEvent<HTMLElement>) {
+  if (e.pointerType !== "mouse" && e.pointerType !== "pen") return;
+  if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width;
+  const y = (e.clientY - r.top) / r.height;
+  el.style.setProperty("--tilt-x", `${((0.5 - y) * 7).toFixed(2)}deg`);
+  el.style.setProperty("--tilt-y", `${((x - 0.5) * 9).toFixed(2)}deg`);
+  el.style.setProperty("--glare-x", `${(x * 100).toFixed(1)}%`);
+  el.style.setProperty("--glare-y", `${(y * 100).toFixed(1)}%`);
+  el.dataset.tilting = "true";
+}
+function tiltReset(e: ReactPointerEvent<HTMLElement>) {
+  const el = e.currentTarget;
+  el.style.setProperty("--tilt-x", "0deg");
+  el.style.setProperty("--tilt-y", "0deg");
+  delete el.dataset.tilting;
+}
+const tiltProps = { onPointerMove: tiltMove, onPointerLeave: tiltReset, onPointerCancel: tiltReset };
+function TiltButton({ children, className, onClick }: { children: ReactNode; className: string; onClick: () => void }) {
+  return <button type="button" onClick={onClick} {...tiltProps} className={`tilt-showcase ${className}`}>{children}</button>;
+}
+function TiltCard({ children, className, as = "article" }: { children: ReactNode; className: string; as?: "article" | "li" }) {
+  const Tag = as;
+  return <Tag {...tiltProps} className={`tilt-showcase ${className}`}>{children}</Tag>;
 }
 
 type FieldProps = {
@@ -306,33 +337,37 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <figure className="order-2 md:order-1">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-sm font-extrabold">{map3d ? "3D fog map" : "Flat fog map"} <span className="font-semibold text-[var(--dim)]">— pillar height = fog-risk band</span></p>
+            <p className="text-sm font-extrabold">{map3d ? "Isometric 3D fog map" : "Flat fog map"} <span className="font-semibold text-[var(--dim)]">— pillar height = fog-risk band</span></p>
             <button type="button" aria-pressed={map3d} onClick={()=>setMap3d(v=>!v)} className="tap rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-sm font-bold">{map3d ? "Switch to 2D" : "Switch to 3D"}</button>
           </div>
           <div className={`map-wrap ${map3d ? "map-3d-scene" : ""}`}>
           <svg viewBox="0 0 295 330" className={`map-frame w-full max-w-[340px] rounded-3xl ${map3d ? "map-3d" : ""}`} role="group" aria-label="Schematic 3D map of India with airport pillars coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each marker is a button.">
             <defs>
-              <linearGradient id="india-land" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#dbeafe" /><stop offset="100%" stopColor="#93c5fd" />
+              <linearGradient id="india-land" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#e0f2fe" /><stop offset="55%" stopColor="#bae6fd" /><stop offset="100%" stopColor="#7dd3fc" />
               </linearGradient>
+              <pattern id="iso-grid" width="18" height="10" patternUnits="userSpaceOnUse" patternTransform="skewX(-32)">
+                <path d="M0 0H18M0 0V10" fill="none" stroke="#ffffff" strokeWidth="0.7" opacity="0.5" />
+              </pattern>
             </defs>
             {map3d ? <>
               <path d={indiaOutlinePath()} transform="translate(0 14)" fill="#1e3a5f" opacity="0.55" aria-hidden="true"/>
               <path d={indiaOutlinePath()} transform="translate(0 9)" fill="#2c5282" opacity="0.65" aria-hidden="true"/>
               <path d={indiaOutlinePath()} transform="translate(0 4)" fill="#3b6ea5" opacity="0.8" aria-hidden="true"/>
             </> : null}
-            <path d={indiaOutlinePath()} fill="url(#india-land)" stroke="#64748b" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true"/>
+            <path d={indiaOutlinePath()} fill="url(#india-land)" stroke="#475569" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"/>
+            {map3d ? <path d={indiaOutlinePath()} fill="url(#iso-grid)" opacity="0.34" aria-hidden="true"/> : null}
             {[...entries].sort((a,b)=>{const ah=Number(a.airport.iata===hoverCode||a.airport.iata===code),bh=Number(b.airport.iata===hoverCode||b.airport.iata===code);if(ah!==bh)return ah-bh;const at=projectIndia(a.airport.lat,a.airport.lon).y-(map3d?fogPillarHeight(a.fogRisk):0),bt=projectIndia(b.airport.lat,b.airport.lon).y-(map3d?fogPillarHeight(b.fogRisk):0);return bt-at;}).map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);const h=map3d?fogPillarHeight(e.fogRisk):0;const topY=pt.y-h;const off=mapLabelOffset(e.airport.iata);const lx=pt.x+off.dx;const ly=topY+off.dy;return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onMouseEnter={()=>setHoverCode(e.airport.iata)} onMouseLeave={()=>setHoverCode(null)} onFocus={()=>setHoverCode(e.airport.iata)} onBlur={()=>setHoverCode(null)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer" data-iata={e.airport.iata}>
               <circle className="map-hit" cx={pt.x} cy={topY} r="8" aria-hidden="true"/><ellipse cx={pt.x} cy={pt.y+2} rx={code===e.airport.iata?10:7.5} ry="3" fill="#0b1220" opacity="0.25" aria-hidden="true"/>
               {h>0?<line x1={pt.x} y1={pt.y} x2={pt.x} y2={topY} stroke={RISK_COLORS[e.fogRisk]} strokeWidth={code===e.airport.iata?4:3} strokeLinecap="round" aria-hidden="true"/>:null}
               <circle className="map-marker" cx={pt.x} cy={topY} r={code===e.airport.iata||hoverCode===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#0b1220":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
-              <circle cx={pt.x-2} cy={topY-2} r="2" fill="#ffffff" opacity="0.75" aria-hidden="true"/>
+              {h>0?<polygon className="map-iso-cap" points={`${pt.x},${topY-11} ${pt.x+8},${topY-6} ${pt.x},${topY-1} ${pt.x-8},${topY-6}`} fill={RISK_COLORS[e.fogRisk]} stroke="#ffffff" strokeWidth="1" opacity="0.92" aria-hidden="true"/>:null}<circle cx={pt.x-2} cy={topY-2} r="2" fill="#ffffff" opacity="0.75" aria-hidden="true"/>
               <text x={lx} y={ly} textAnchor={off.anchor} fontSize="8.5" fontWeight="800" fill="#0b1220" stroke="#ffffff" strokeWidth="2.5" paintOrder="stroke">{e.airport.iata}</text>
             </g>;})}
           </svg>
           {(()=>{const he=entries.find(e=>e.airport.iata===hoverCode);if(!he)return null;const pt=projectIndia(he.airport.lat,he.airport.lon);const topY=pt.y-(map3d?fogPillarHeight(he.fogRisk):0);const left=Math.min(88,Math.max(12,(pt.x/295)*100));const top=Math.max(18,(topY/330)*100);return <div className="map-tooltip" role="tooltip" style={{left:`${left}%`,top:`${top}%`}}><strong>{he.airport.city} ({he.airport.iata})</strong><span>{he.status==="unavailable"?"Unavailable — nothing guessed":he.fogRiskLabel}</span><span>{he.visibilityM==null?"Visibility not reported":he.visibilityM>=10000?"Visibility 10 km+":`Visibility ${he.visibilityM} m`}{he.source?` · ${he.source}`:""}</span><span>Click to select this airport</span></div>;})()}
           </div>
-          <figcaption className="mt-2 text-xs text-[var(--dim)]">Schematic 3D outline of India (hand-drawn for orientation, not an official boundary, not to scale; no external map tiles). Taller pillar = worse fog-risk band. Labels are offset so close airports (Mumbai/Pune, Bengaluru) do not overlap. Tap a marker, tab to it and press Enter, switch to 2D, or use the accessible list beside the map for exact values.</figcaption>
+          <figcaption className="mt-2 text-xs text-[var(--dim)]">Schematic 3D outline of India, isometric style (hand-drawn for orientation, not an official boundary, not to scale; no external map tiles). Taller pillar = worse fog-risk band. Labels are offset so close airports (Mumbai/Pune, Bengaluru) do not overlap. Tap a marker, tab to it and press Enter, switch to 2D, or use the accessible list beside the map for exact values.</figcaption>
           <ul className="mt-3 grid gap-1 text-xs" aria-label="FogRescue fog-risk indicator legend">
             {RISK_LEGEND.map(r=><li key={r.band} className="flex items-center gap-2"><span aria-hidden="true" className="inline-block h-3 w-3 shrink-0 rounded-full border border-white shadow" style={{background:RISK_COLORS[r.band]}}/><span><strong>{r.label}</strong> — {r.threshold}</span></li>)}
           </ul>
@@ -388,7 +423,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
           <div className="metric-tile"><dt className="text-[var(--dim)] font-bold">Humidity</dt><dd className="text-xl font-extrabold">{w.humidityPct==null?"—":`${w.humidityPct}%`}</dd></div>
         </dl>
         {visibilityBarPct(w.visibilityM)!=null?<div className="mt-4"><div className="visibility-bar" role="img" aria-label={`Visibility bar: ${w.visibilityM} metres, marker on a scale from 0 to 10 kilometres (square-root scale so fog values stay visible)`}><span className="visibility-bar-marker" style={{left:`${visibilityBarPct(w.visibilityM)}%`}}/></div><p className="flight-data mt-1.5 flex justify-between text-[11px] font-bold text-[var(--dim)]"><span>0 m</span><span>550 m</span><span>1 km</span><span>3 km</span><span>10 km+</span></p></div>:<p className="mt-4 text-sm font-semibold text-[var(--dim)]">Visibility not reported — no bar is drawn rather than guessing.</p>}
-        <p className="mt-4 text-sm text-[var(--dim)]">Source: {w.source} · {w.kind==="observed"?"Observed":"Forecast"} {w.observedAt?formatIstDateTime(w.observedAt):"time unknown"} · Freshness: <strong>{w.freshness}</strong>{w.ageMinutes!=null?` (${w.ageMinutes} min old)`:''} · Fetched {formatIstTime(w.fetchedAt)}{w.servedFromCache?" · served from 10-minute cache":""}</p>
+        <p className="mt-4 text-sm text-[var(--dim)]">Source: {w.source} · {w.kind==="observed"?"Observed":"Forecast"} {w.observedAt?<time dateTime={w.observedAt}>{formatIstDateTime(w.observedAt)}</time>:"time unknown"} · Freshness: <strong>{w.freshness}</strong>{w.ageMinutes!=null?` (${w.ageMinutes} min old)`:''} · Fetched <time dateTime={w.fetchedAt}>{formatIstTime(w.fetchedAt)}</time>{w.servedFromCache?" · served from 10-minute cache":""}</p>
         {w.refreshNote?<p className="mt-2 rounded-xl bg-[var(--surface-2)] px-3 py-2 text-sm font-semibold text-[var(--warn,#b45309)]">Stale/retained: {w.refreshNote}</p>:null}
         {w.rawMetar?<p className="flight-data mt-2 break-all rounded-xl bg-[var(--surface-2)] px-3 py-2 text-xs"><span className="font-extrabold">METAR</span> {w.rawMetar}</p>:null}
         <p className="mt-3 text-sm font-semibold">{w.disclaimer}</p>
@@ -1365,11 +1400,12 @@ function Home({
             <li><ShieldCheck className="h-4 w-4 text-amber-300" aria-hidden /> No fake data — no invented seats, prices or status</li>
             <li><ReceiptText className="h-4 w-4 text-cyan-300" aria-hidden /> Privacy: PNR stored encrypted, never in family messages</li>
             <li><BookOpenText className="h-4 w-4 text-amber-300" aria-hidden /> Hindi verdict + claim letter included</li>
+            <li><CalendarClock className="h-4 w-4 text-cyan-300" aria-hidden /> DGCA rules checked <time dateTime="2026-12-13">13 Dec 2026</time> · weather shows source + IST time</li>
           </ul>
           <div className="mt-8 grid max-w-3xl gap-3 sm:grid-cols-3">
-            <button type="button" onClick={onDelayed} className="tower-tool text-left"><Plane className="h-6 w-6 text-amber-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">My flight is delayed</span><span className="mt-1 block text-sm text-slate-300">Rebooking options + family ETA + rights</span></button>
-            <button type="button" onClick={onWeather} className="tower-tool text-left"><CloudFog className="h-6 w-6 text-cyan-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">Winter fog alerts</span><span className="mt-1 block text-sm text-slate-300">Airport visibility map across India</span></button>
-            <button type="button" onClick={onCheck} className="tower-tool text-left"><Scale className="h-6 w-6 text-cyan-300" aria-hidden /><span className="mt-2 block font-extrabold text-white">Check my rights</span><span className="mt-1 block text-sm text-slate-300">DGCA verdict with clauses cited</span></button>
+            <TiltButton onClick={onDelayed} className="tower-tool text-left"><Plane className="tilt-layer-3 h-6 w-6 text-amber-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">My flight is delayed</span><span className="tilt-layer-1 mt-1 block text-sm text-slate-200">Rebooking options + family ETA + rights</span></TiltButton>
+            <TiltButton onClick={onWeather} className="tower-tool text-left"><CloudFog className="tilt-layer-3 h-6 w-6 text-cyan-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">Winter fog alerts</span><span className="tilt-layer-1 mt-1 block text-sm text-slate-200">Airport visibility map across India</span></TiltButton>
+            <TiltButton onClick={onCheck} className="tower-tool text-left"><Scale className="tilt-layer-3 h-6 w-6 text-cyan-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">Check my rights</span><span className="tilt-layer-1 mt-1 block text-sm text-slate-200">DGCA verdict with clauses cited</span></TiltButton>
           </div>
         </div>
         <div className="runway-strip relative" aria-hidden />
@@ -1404,15 +1440,15 @@ function Home({
               { icon: CalendarClock, title: "Delayed", body: "Meals at 2/3/4 hours by flight length (3.4.1). Past 6 hours domestic: alternate within 6h or full refund (3.4.2). Hotel on overnight waits (3.4.3)." },
               { icon: UtensilsCrossed, title: "Denied boarding", body: "Overbooked and refused a seat? 200%/400% of basic fare + fuel charge, up to ₹10,000/₹20,000 (para 3.2.2). Volunteers must be asked first." },
             ].map((c) => (
-              <article key={c.title} className="panel flex gap-4 p-5">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--surface-2)] text-[var(--accent)]">
+              <TiltCard key={c.title} className="panel flex gap-4 p-5">
+                <span className="tilt-layer-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--surface-2)] text-[var(--accent)]">
                   <c.icon className="h-5 w-5" aria-hidden />
                 </span>
                 <div>
                   <h3 className="font-bold">{c.title}</h3>
                   <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{c.body}</p>
                 </div>
-              </article>
+              </TiltCard>
             ))}
           </div>
         </div>
@@ -1429,11 +1465,11 @@ function Home({
               { n: "2", title: "Confirm, then see your rights", body: "You confirm or correct every extracted field first. Then a fixed DGCA rules table — not AI guesswork — decides what you are owed, what you are not, and what evidence is missing, each cited to its clause." },
               { n: "3", title: "Send the claim and track it", body: "A ready claim letter (English + Hindi) you send yourself, deadline reminders, reply checking, and an AirSewa-ready pack if the airline ignores you." },
             ].map((s) => (
-              <li key={s.n} className="panel relative p-5">
-                <span className="step-num" aria-hidden>{s.n}</span>
+              <TiltCard as="li" key={s.n} className="panel relative p-5">
+                <span className="step-num tilt-layer-3" aria-hidden>{s.n}</span>
                 <h3 className="mt-2 font-bold">{s.title}</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">{s.body}</p>
-              </li>
+              </TiltCard>
             ))}
           </ol>
           <div className="mt-8 flex flex-wrap gap-3">

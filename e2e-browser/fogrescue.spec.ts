@@ -443,3 +443,30 @@ test("live bugs: 3D map ATQ hover tooltip + pointer cursor", async ({ page }) =>
   await expect(tip).toContainText(/Amritsar \(ATQ\)/);
   await expect(tip).toContainText(/Visibility|Unavailable/);
 });
+
+test("professional: showcase tilt fine-pointer only, trust timestamp, focus ring", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("main")).toContainText(/DGCA rules checked/);
+  await expect(page.locator('time[datetime="2026-12-13"]')).toContainText("13 Dec 2026");
+  const cards = page.locator(".tilt-showcase");
+  expect(await cards.count()).toBeGreaterThanOrEqual(9);
+  const first = cards.first();
+  await first.scrollIntoViewIfNeeded();
+  const box = await first.boundingBox();
+  if (box && (page.viewportSize()?.width ?? 0) >= 768) {
+    await page.mouse.move(box.x + box.width * 0.82, box.y + box.height * 0.22);
+    await page.waitForTimeout(180);
+    const info = await first.evaluate((e) => ({ tilting: (e as HTMLElement).dataset.tilting ?? "", transform: getComputedStyle(e).transform }));
+    expect(info.tilting).toBe("true");
+    expect(info.transform).not.toBe("none");
+  } else {
+    const transform = await first.evaluate((e) => getComputedStyle(e).transform);
+    expect(transform === "none" || transform === "matrix(1, 0, 0, 1, 0, 0)").toBe(true);
+  }
+  await page.keyboard.press("Tab");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
+  const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+});
