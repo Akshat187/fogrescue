@@ -43,6 +43,7 @@ import { DelayedPage, FamilyPage } from "./Delayed";
 import { formatIstDateTime, formatIstTime, istToday, IST_TIME_ZONE } from "./ist";
 import { filterWeatherEntries, searchWeatherEntries, visibilityBarPct, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, lastSuccessfulFetchAt, oldestSuccessfulFetchAt, projectIndia, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
 import { DashboardPage, DocumentsPanel, TurnstileWidget } from "./Dashboard";
+import { downloadPdf, sharePdf } from "./pdf";
 
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
   return (
@@ -102,7 +103,62 @@ type View = "home" | "dashboard" | "delayed" | "family" | "check" | "cases" | "c
 type AuthUser={id:number;email:string;name:string};
 async function authCall(path:string,body?:unknown){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error??"Request failed.");return j;}
 function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-[#0b1220] shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
-function AuthPage({mode,go,onDone}:{mode:"login"|"register"|"forgot"|"reset";go:(v:View)=>void;onDone:()=>void}){const[name,setName]=useState("");const[email,setEmail]=useState("");const[pw,setPw]=useState("");const[token,setToken]=useState(()=>new URLSearchParams(location.search).get("token")??"");const[msg,setMsg]=useState("");const[err,setErr]=useState("");const[busy,setBusy]=useState(false);const title={login:"Welcome back",register:"Create your account",forgot:"Forgot password",reset:"Reset password"}[mode];const submit=async()=>{setBusy(true);setErr("");try{if(mode==="forgot"){const r=await authCall("/auth/forgot",{email});setMsg(r.message+(r.devResetToken?` Dev reset token: ${r.devResetToken}`:""));}else if(mode==="reset"){await authCall("/auth/reset",{token,password:pw});setMsg("Password updated. Please log in.");}else{await authCall(mode==="register"?"/auth/register":"/auth/login",{name,email,password:pw});onDone();}}catch(e){setErr(e instanceof Error?e.message:"Failed.");}finally{setBusy(false);}};return <main className="mx-auto max-w-md px-4 py-10"><div className="rounded-[28px] border border-[var(--border)] bg-white p-6 shadow-xl sm:p-8"><p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">FogRescue account</p><h1 className="font-display mt-2 text-3xl font-semibold">{title}</h1><p className="mt-2 text-sm text-[var(--dim)]">Checking rights is free for everyone. Log in to save and track your cases on any device.</p><div className="mt-6 grid gap-4">{mode==="register"?<Field label="Your name"><input aria-label="Your name" className={inputCls} value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></Field>:null}{mode!=="reset"?<Field label="Email"><input aria-label="Email" type="email" className={inputCls} value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email"/></Field>:<Field label="Reset token"><input aria-label="Reset token" className={inputCls} value={token} onChange={e=>setToken(e.target.value)}/></Field>}{mode!=="forgot"?<Field label="Password"><input aria-label="Password" type="password" className={inputCls} value={pw} onChange={e=>setPw(e.target.value)} autoComplete={mode==="register"?"new-password":"current-password"}/></Field>:null}{err?<p role="alert" className="rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{err}</p>:null}{msg?<p className="rounded-xl bg-[var(--good-bg)] px-3 py-2 text-sm font-semibold text-[var(--good)] break-all">{msg}</p>:null}<button type="button" disabled={busy} onClick={submit} className={btnPrimary}>{busy?"Please wait…":mode==="login"?"Log in":mode==="register"?"Create account":mode==="forgot"?"Send reset link":"Reset password"}</button><div className="flex flex-wrap gap-4 text-sm font-semibold">{mode!=="login"?<button onClick={()=>go("login")} className="text-[var(--accent)]">Log in</button>:null}{mode!=="register"?<button onClick={()=>go("register")} className="text-[var(--accent)]">Create account</button>:null}{mode!=="forgot"?<button onClick={()=>go("forgot")} className="text-[var(--accent)]">Forgot password?</button>:null}</div></div></div></main>;}
+function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" | "reset"; go: (v: View) => void; onDone: () => void }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [pw, setPw] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [token, setToken] = useState(() => new URLSearchParams(location.search).get("token") ?? "");
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const title = { login: "Welcome back", register: "Create your account", forgot: "Forgot password", reset: "Reset password" }[mode];
+  const submit = async () => {
+    setBusy(true); setErr("");
+    try {
+      if (mode === "forgot") { const r = await authCall("/auth/forgot", { email }); setMsg(r.message + (r.devResetToken ? ` Dev reset token: ${r.devResetToken}` : "")); }
+      else if (mode === "reset") { await authCall("/auth/reset", { token, password: pw }); setMsg("Password updated. Please log in."); }
+      else { await authCall(mode === "register" ? "/auth/register" : "/auth/login", { name, email, password: pw }); onDone(); }
+    } catch (e) { setErr(e instanceof Error ? e.message : "Failed."); } finally { setBusy(false); }
+  };
+  return (
+    <main className="mx-auto w-full max-w-md px-4 py-10">
+      <div className="rounded-[28px] border border-[var(--border)] bg-white p-6 shadow-xl sm:p-8">
+        <p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">FogRescue account</p>
+        <h1 className="font-display mt-2 text-3xl font-semibold">{title}</h1>
+        <p className="mt-2 text-sm text-[var(--dim)]">Checking rights is free for everyone, no account needed. Log in only to save and track your cases on any device.</p>
+        <ul aria-label="What an account gives you" className="mt-4 grid gap-2 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm text-[var(--dim)]">
+          <li><strong className="text-[var(--text)]">Saved cases</strong> — reopen your claim, letter and deadlines anytime.</li>
+          <li><strong className="text-[var(--text)]">Deadline reminders</strong> — refund, follow-up and AirSewa dates in one place.</li>
+          <li><strong className="text-[var(--text)]">Private by design</strong> — PNR encrypted and masked; FogRescue never emails the airline for you.</li>
+        </ul>
+        <div className="mt-6 grid gap-4">
+          {mode === "register" ? <Field label="Your name"><input aria-label="Your name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="e.g. Devita" /></Field> : null}
+          {mode !== "reset"
+            ? <Field label="Email" hint="The email you registered with."><input aria-label="Email" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" /></Field>
+            : <Field label="Reset token"><input aria-label="Reset token" className={inputCls} value={token} onChange={(e) => setToken(e.target.value)} /></Field>}
+          {mode !== "forgot" ? (
+            <Field label="Password" hint={mode === "register" ? "At least 8 characters. Never share it with anyone." : "Your FogRescue password."}>
+              <span className="flex gap-2">
+                <input aria-label="Password" type={showPw ? "text" : "password"} className={cx(inputCls, "min-w-0 flex-1")} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} placeholder="••••••••" />
+                <button type="button" aria-pressed={showPw} onClick={() => setShowPw((v) => !v)} className={btnGhost}>{showPw ? "Hide" : "Show"}</button>
+              </span>
+            </Field>
+          ) : null}
+          {err ? <p role="alert" className="rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{err}</p> : null}
+          {msg ? <p className="rounded-xl bg-[var(--good-bg)] px-3 py-2 text-sm font-semibold break-all text-[var(--good)]">{msg}</p> : null}
+          <button type="button" disabled={busy} onClick={submit} className={btnPrimary}>{busy ? "Please wait…" : mode === "login" ? "Log in" : mode === "register" ? "Create account" : mode === "forgot" ? "Send reset link" : "Reset password"}</button>
+          <div className="flex flex-wrap gap-4 text-sm font-semibold">
+            {mode !== "login" ? <button onClick={() => go("login")} className="text-[var(--accent)]">Log in</button> : null}
+            {mode !== "register" ? <button onClick={() => go("register")} className="text-[var(--accent)]">Create account</button> : null}
+            {mode !== "forgot" ? <button onClick={() => go("forgot")} className="text-[var(--accent)]">Forgot password?</button> : null}
+          </div>
+          <p className="text-xs leading-relaxed text-[var(--dim)]">Guest cases stay in this browser with a private access key. An account keeps them safe if you change phones. Passwords are hashed — FogRescue cannot see or recover your password.</p>
+        </div>
+      </div>
+    </main>
+  );
+}
 function AccountPage({user,go,onLogout,onDeleted}:{user:AuthUser|null;go:(v:View)=>void;onLogout:()=>void;onDeleted:()=>void}){
   const cases=useQuery({queryKey:["cases"],queryFn:()=>api.listCases({accessTokens:Object.values(loadCaseTokens())})});
   const reminders=useQuery({queryKey:["reminders"],queryFn:()=>api.getReminders({accessTokens:Object.values(loadCaseTokens())})});
@@ -245,7 +301,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       {batch.isLoading?<div className="mt-4 grid gap-3" role="status" aria-label="Loading all airports"><p className="font-semibold">Loading all airports…</p><div className="skeleton h-24" aria-hidden /><div className="skeleton h-14" aria-hidden /><div className="skeleton h-14" aria-hidden /></div>:!batch.data?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Airport weather list unavailable right now. Nothing is guessed — pick an airport below to try a single check, or press Refresh now.</p>:<>
       <p className="mt-1 text-sm text-[var(--dim)]">Sorted worst indicator first · Batch assembled {formatIstTime(batch.data.generatedAt)} (assembly time, not data time){lastSuccessAt?<> · Last successful provider fetch {formatIstTime(lastSuccessAt)}</>:null}{batchStale?" · STALE — some airports are showing retained data (see notes)":""} · {batch.data.summary.severe} severe, {batch.data.summary.high} high, {batch.data.summary.moderate} moderate, {batch.data.summary.low} low{batch.data.failures>0?`, ${batch.data.failures} unavailable (shown honestly, not guessed)`:""}</p>
       <p className="mt-1 text-xs text-[var(--dim)]">Providers: {batch.data.providers.active.join(" → ")}. {batch.data.providers.imdNote}</p>
-      <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,320px)_1fr]">
+      <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <figure className="order-2 md:order-1">
           <svg viewBox="0 0 295 310" className="map-frame w-full max-w-[320px] rounded-3xl" role="group" aria-label="Schematic map of India with airport dots coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each dot is a button.">
             <path d={indiaOutlinePath()} fill="#e8eef7" stroke="#94a3b8" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true"/>
@@ -636,8 +692,8 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
             {verdict.ruleTrace.map((s) => (
               <li key={s.step} className="rule-trace-step">
                 <span className="rule-trace-node" aria-hidden>{s.step}</span>
-                <strong>{s.label}</strong>
-                <span className="mt-0.5 block text-slate-300">{s.detail}</span>
+                <span className="min-w-0"><strong>{s.label}</strong>
+                <span className="mt-0.5 block text-slate-300">{s.detail}</span></span>
               </li>
             ))}
           </ol></>
@@ -742,8 +798,8 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
 // flight, headline, entitlements with clauses, refund timeline, disclaimer
 // — built by the server from flight facts only. It has no PNR, name, or
 // contact field anywhere in its inputs, so it is always safe to forward to
-// family or a travel group. The WhatsApp button is a wa.me share link with
-// the report pre-filled; nothing is posted anywhere by FogRescue itself.
+// family or a travel group. The WhatsApp button shares the branded PDF file itself
+// (Web Share API, download fallback); nothing is posted by FogRescue itself.
 function ShareReport({ facts }: { facts: Facts }) {
   const [copied, setCopied] = useState(false);
   const q = useQuery({
@@ -751,6 +807,13 @@ function ShareReport({ facts }: { facts: Facts }) {
     queryFn: () => api.shareReport({ ...facts, language: "en" }),
   });
   const report = q.data?.report ?? "";
+  const [shareNote, setShareNote] = useState("");
+  const shareWhatsAppPdf = async () => {
+    try {
+      const how = await sharePdf("fogrescue-rights-report.pdf", "FogRescue rights report", report);
+      setShareNote(how === "shared" ? "PDF shared - pick WhatsApp in the share sheet." : "This browser cannot share files directly, so the PDF downloaded instead - attach it in WhatsApp.");
+    } catch { setShareNote("Share cancelled. Use Download PDF instead."); }
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(report);
@@ -770,23 +833,17 @@ function ShareReport({ facts }: { facts: Facts }) {
         DGCA clauses — <strong className="text-[var(--text)]">never your PNR, name, or contact details</strong>.
       </p>
       <div className="mt-4 flex flex-wrap gap-2.5">
-        <a
-          href={report ? `https://wa.me/?text=${encodeURIComponent(report)}` : undefined}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Share on WhatsApp — rights report"
-          aria-disabled={!report}
-          className={cx(
-            "inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-bold shadow-sm transition",
-            report ? "bg-[#0f6b34] text-white hover:brightness-105" : "cursor-wait bg-[var(--surface-2)] text-[var(--dim)]",
-          )}
-        >
-          <MessageCircle className="h-5 w-5" aria-hidden /> {q.isPending ? "Preparing report…" : "Share on WhatsApp"}
-        </a>
+        <button type="button" disabled={!report} onClick={() => void shareWhatsAppPdf()} aria-label="Share PDF on WhatsApp — rights report" className={cx("inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-bold shadow-sm transition", report ? "bg-[#0f6b34] text-white hover:brightness-105" : "cursor-wait bg-[var(--surface-2)] text-[var(--dim)]")}>
+          <MessageCircle className="h-5 w-5" aria-hidden /> {q.isPending ? "Preparing PDF…" : "Share PDF on WhatsApp"}
+        </button>
+        <button type="button" disabled={!report} onClick={() => downloadPdf("fogrescue-rights-report.pdf", "FogRescue rights report", report)} className={btnGhost}>
+          <Download className="h-4 w-4" aria-hidden /> Download PDF
+        </button>
         <button type="button" disabled={!report} onClick={() => void copy()} className={btnGhost}>
           <ClipboardCopy className="h-4 w-4" aria-hidden /> {copied ? "Copied!" : "Copy report text"}
         </button>
       </div>
+      {shareNote ? <p className="mt-3 text-sm font-semibold text-[var(--dim)]">{shareNote}</p> : null}
       {q.error ? (
         <p role="alert" className="mt-3 text-sm font-semibold text-[var(--bad)]">
           Could not prepare the share report. Your verdict above is unaffected.
@@ -1296,7 +1353,7 @@ function Home({
 
       {/* Fog truth */}
       <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
-        <div className="grid items-start gap-8 lg:grid-cols-[1.1fr_1fr]">
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <div>
             <p className="eyebrow eyebrow-dark">DGCA truth first</p>
             <h2 className="font-display mt-2 text-3xl font-semibold sm:text-4xl">The honest fog rule, in plain words</h2>
@@ -1369,7 +1426,7 @@ function Home({
       </section>
 
       {/* Escalation ladder + FAQ */}
-      <section className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-2">
+      <section className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
           <h2 className="font-display text-3xl font-semibold">If the airline ignores you</h2>
           <ol className="mt-6 space-y-0">
@@ -1566,7 +1623,7 @@ function CheckRights({
         </div>
       ) : null}
 
-      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1fr_1.05fr]">
+      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
         <form
           className="space-y-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7"
           onSubmit={(e) => {
@@ -2198,13 +2255,8 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   const pack = useMutation({
     mutationFn: () => api.airSewaPack({ id, accessToken: token }),
     onSuccess: (r) => {
-      const url = URL.createObjectURL(new Blob([r.content], { type: "text/plain;charset=utf-8" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = r.filename;
-      a.click();
-      URL.revokeObjectURL(url);
-      setNotice("AirSewa pack downloaded. File it at airsewa.gov.in with your evidence attached.");
+      downloadPdf(r.filename, "AirSewa grievance pack", r.content);
+      setNotice("AirSewa pack PDF downloaded. File it at airsewa.gov.in with your evidence attached.");
     },
     onError: fail,
   });
@@ -2402,7 +2454,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
         </div>
       </section>
 
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           <VerdictCard verdict={c.verdict} missing={c.missing} readiness={c.readiness} />
           <ShareReport facts={{ ...c.facts, downgraded: c.facts.downgraded ?? null, ticketCostInr: c.facts.ticketCostInr ?? null }} />
@@ -2475,6 +2527,9 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
             <div className="mt-4 flex flex-wrap gap-2.5">
               <button type="button" onClick={() => void copyText(letterText, "Claim letter")} className={btnPrimary}>
                 <ClipboardCopy className="h-4 w-4" aria-hidden /> Copy letter
+              </button>
+              <button type="button" onClick={() => downloadPdf("fogrescue-claim-letter.pdf", "Claim letter to the airline", englishLetter)} className={btnGhost}>
+                <Download className="h-4 w-4" aria-hidden /> Download letter PDF
               </button>
               <a href={mailto} className={btnGhost}>
                 <Send className="h-4 w-4" aria-hidden /> Open in my mail app
@@ -2575,7 +2630,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
             </p>
             <div className="mt-4 flex flex-wrap gap-2.5">
               <button type="button" disabled={pack.isPending} onClick={() => pack.mutate()} className={btnPrimary}>
-                <Download className="h-4 w-4" aria-hidden /> {pack.isPending ? "Preparing…" : "Download AirSewa pack"}
+                <Download className="h-4 w-4" aria-hidden /> {pack.isPending ? "Preparing…" : "Download AirSewa pack (PDF)"}
               </button>
               <a
                 href="https://airsewa.gov.in"
@@ -2606,7 +2661,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
             </li>
           ))}
         </ol>
-        <div className="mt-6 grid gap-3 border-t border-[var(--border)] pt-5 sm:grid-cols-[1fr_1.4fr_auto]">
+        <div className="mt-6 grid gap-3 border-t border-[var(--border)] pt-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
           <input {...FIELDS.addCaseNote.title} aria-label="Note title" className={inputCls} value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} placeholder="Note title — e.g. Complaint ref received" />
           <input {...FIELDS.addCaseNote.detail} aria-label="Note detail" className={inputCls} value={noteDetail} onChange={(e) => setNoteDetail(e.target.value)} placeholder="Detail — e.g. Ref 6E-2026-8841, refund promised in 7 days" />
           <button
@@ -2836,7 +2891,7 @@ function RightsLibrary({ onCheck }: { onCheck: () => void }) {
             </h2>
             <ul className="divide-y divide-[var(--border)]">
               {s.rows.map(([when, what, clause]) => (
-                <li key={when} className="grid gap-1 px-5 py-4 sm:grid-cols-[1fr_1.6fr_auto] sm:items-start sm:gap-4 sm:px-7">
+                <li key={when} className="grid gap-1 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] sm:items-start sm:gap-4 sm:px-7">
                   <p className="font-semibold">{when}</p>
                   <p className="text-sm leading-relaxed text-[var(--dim)]">{what}</p>
                   <span className="w-fit rounded-md bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-[var(--dim)]">

@@ -322,3 +322,38 @@ test("claude round: paste first, verdict receipt, said vs inferred", async ({ pa
   await page.goto("/weather");
   await expect(page.locator("main")).toContainText(/Fog list first|Airport weather list unavailable|Loading all airports|Airport weather risk across India/, { timeout: 15_000 });
 });
+
+test("tester: login details, verdict no overflow, PDF download + WhatsApp PDF fallback", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByLabel("What an account gives you")).toContainText("Saved cases");
+  await page.getByLabel("Password", { exact: true }).fill("secret123");
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("secret123");
+  await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /Try a DEMO sample message/ }).click();
+  await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
+  await page.getByRole("button", { name: /Show my rights/ }).click();
+  await expect(page.locator("main")).toContainText("Entitlement ladder", { timeout: 15_000 });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  const chipOverflow = await page.evaluate(() =>
+    [...document.querySelectorAll(".clause-badge")].some((e) => e.scrollWidth > e.clientWidth + 1));
+  expect(chipOverflow).toBe(false);
+
+  const dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download PDF", exact: true }).click();
+  const download = await dl;
+  expect(download.suggestedFilename()).toBe("fogrescue-rights-report.pdf");
+  const path = await download.path();
+  const fs = await import("node:fs");
+  expect(fs.readFileSync(path!, "utf8").startsWith("%PDF-")).toBe(true);
+
+  // Headless Chromium has no file-share target: WhatsApp button must fall
+  // back to downloading the PDF (never a wa.me text link).
+  const dl2 = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Share PDF on WhatsApp/ }).click();
+  expect((await dl2).suggestedFilename()).toBe("fogrescue-rights-report.pdf");
+  await expect(page.locator("main")).toContainText(/attach it in WhatsApp/);
+});

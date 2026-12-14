@@ -197,3 +197,12 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   airline-said vs inferred panel, sticky deadline bottom bar on
   case page, fog list first on mobile with stale rows hatched,
   trust strip retained.
+- Screenshot-bug + PDF round (14 Dec 2026): clause/status chips wrap
+  (no nowrap overflow), rule-trace detail in minmax(0,1fr) column (was
+  one-word lines in node column), layout grids minmax(0,...). Login page
+  shows account benefits + show/hide password + hints. Downloads are
+  branded PDFs (client/src/pdf.ts, no deps): AirSewa pack, claim letter,
+  rights report — never .txt. WhatsApp shares the PDF file via Web Share
+  API with download fallback (no wa.me text link for the report; family
+  link/ETA text shares unchanged). Hindi letter stays copy-only (PDF
+  font is Latin-only, never silently strip Devanagari).

@@ -399,3 +399,14 @@ footer a,footer button{min-height:48px}
 .sticky-deadline-action{color:#cbd5e1;font-size:.875rem}
 @media(min-width:1024px){.sticky-deadline-bar{bottom:1rem}}
 .stale-hatched{background-image:repeating-linear-gradient(45deg,rgb(180 83 9/.10) 0 8px,transparent 8px 16px)!important}
+
+/* Screenshot-bug fixes (14 Dec 2026): chips wrap, nothing overflows */
+.clause-badge{white-space:normal;max-width:100%;overflow-wrap:anywhere;text-align:left;line-height:1.35}
+.status-chip,.status-badge,.freshness-badge,.evidence-count{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.rule-trace-step{grid-template-columns:2.2rem minmax(0,1fr)}
+.rule-trace-step strong,.rule-trace-step span{overflow-wrap:break-word}
+.decision-cockpit,.cockpit-head,.entitlement-card,.cockpit-panel{min-width:0;max-width:100%}
+.entitlement-ladder{grid-template-columns:minmax(0,1fr)}
+.verdict-receipt span{flex:1 1 9rem;text-align:center}
+main{min-width:0}
+img,svg{max-width:100%}
