@@ -133,7 +133,7 @@ type CaseSummary = ApiResponse<typeof api, "listCases">["cases"][number];
 type View = "home" | "dashboard" | "delayed" | "family" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "weather" | "login" | "register" | "forgot" | "reset" | "account";
 type AuthUser={id:number;email:string;name:string};
 async function authCall(path:string,body?:unknown){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error??"Request failed.");return j;}
-function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-[#0b1220] shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
+function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-[#1c1917] shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
 function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" | "reset"; go: (v: View) => void; onDone: () => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -216,15 +216,15 @@ function AccountPage({user,go,onLogout,onDeleted}:{user:AuthUser|null;go:(v:View
   <section className="tower-card mt-6 p-5 sm:p-6" aria-label="Urgent travel help">
     <p className="text-xs font-extrabold tracking-widest uppercase text-amber-300">Urgent travel first</p>
     <h2 className="mt-1 text-2xl font-extrabold text-white">Flight delayed or cancelled today?</h2>
-    <p className="mt-1 text-slate-300">Rebooking channels, family ETA and DGCA rights in one place — before deadlines and cases below.</p>
+    <p className="mt-1 text-stone-300">Rebooking channels, family ETA and DGCA rights in one place — before deadlines and cases below.</p>
     <div className="mt-4 flex flex-wrap gap-3">
       <button type="button" onClick={()=>go("delayed")} className="rounded-2xl bg-gradient-to-b from-[#ffb52e] to-[#f2a81d] px-5 py-3 font-extrabold text-[#1a1205]">My flight is delayed →</button>
-      <button type="button" onClick={()=>go("weather")} className="rounded-2xl border border-slate-500 px-5 py-3 font-bold text-white">Fog watch map</button>
-      <button type="button" onClick={()=>go("check")} className="rounded-2xl border border-slate-500 px-5 py-3 font-bold text-white">Check rights</button>
+      <button type="button" onClick={()=>go("weather")} className="rounded-2xl border border-stone-500 px-5 py-3 font-bold text-white">Fog watch map</button>
+      <button type="button" onClick={()=>go("check")} className="rounded-2xl border border-stone-500 px-5 py-3 font-bold text-white">Check rights</button>
     </div>
   </section>
   <div className="mt-6 grid gap-4 sm:grid-cols-3">
-    <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Next action</p><p className="mt-2 font-bold">{next?next.title:"No urgent deadline"}</p><p className="mt-1 text-sm text-[var(--dim)]">{next?next.message:"Start a rights check when a flight is disrupted."}</p></section>
+    <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Next action</p><p className="mt-2 font-bold">{next?next.title:(cases.data?.cases.length?`${cases.data.cases.length} saved case${cases.data.cases.length===1?"":"s"} · no immediate deadline`:"No urgent deadline")}</p><p className="mt-1 text-sm text-[var(--dim)]">{next?next.message:(cases.data?.cases.length?"Open My cases to send or follow up your claim letter.":"Start a rights check when a flight is disrupted.")}</p></section>
     <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">My cases</p><p className="font-display mt-2 text-4xl font-semibold">{cases.isLoading?"…":cases.data?.cases.length??0}</p><button onClick={()=>go("cases")} className="mt-2 font-semibold text-[var(--accent)]">Open cases →</button></section>
     <NotificationsPanel/>
     <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Account</p><button onClick={onLogout} className={cx(btnGhost,"mt-3")}><LogOut className="h-4 w-4"/> Log out</button></section>
@@ -358,11 +358,11 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
             <path d={indiaOutlinePath()} fill="url(#india-land)" stroke="#475569" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"/>
             {map3d ? <path d={indiaOutlinePath()} fill="url(#iso-grid)" opacity="0.34" aria-hidden="true"/> : null}
             {[...entries].sort((a,b)=>{const ah=Number(a.airport.iata===hoverCode||a.airport.iata===code),bh=Number(b.airport.iata===hoverCode||b.airport.iata===code);if(ah!==bh)return ah-bh;const at=projectIndia(a.airport.lat,a.airport.lon).y-(map3d?fogPillarHeight(a.fogRisk):0),bt=projectIndia(b.airport.lat,b.airport.lon).y-(map3d?fogPillarHeight(b.fogRisk):0);return bt-at;}).map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);const h=map3d?fogPillarHeight(e.fogRisk):0;const topY=pt.y-h;const off=mapLabelOffset(e.airport.iata);const lx=pt.x+off.dx;const ly=topY+off.dy;return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onMouseEnter={()=>setHoverCode(e.airport.iata)} onMouseLeave={()=>setHoverCode(null)} onFocus={()=>setHoverCode(e.airport.iata)} onBlur={()=>setHoverCode(null)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer" data-iata={e.airport.iata}>
-              <circle className="map-hit" cx={pt.x} cy={topY} r="6" aria-hidden="true"/><ellipse cx={pt.x} cy={pt.y+2} rx={code===e.airport.iata?10:7.5} ry="3" fill="#0b1220" opacity="0.25" aria-hidden="true"/>
+              <circle className="map-hit" cx={pt.x} cy={topY} r="6" aria-hidden="true"/><ellipse cx={pt.x} cy={pt.y+2} rx={code===e.airport.iata?10:7.5} ry="3" fill="#1c1917" opacity="0.25" aria-hidden="true"/>
               {h>0?<line x1={pt.x} y1={pt.y} x2={pt.x} y2={topY} stroke={RISK_COLORS[e.fogRisk]} strokeWidth={code===e.airport.iata?4:3} strokeLinecap="round" aria-hidden="true"/>:null}
-              <circle className="map-marker" cx={pt.x} cy={topY} r={code===e.airport.iata||hoverCode===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#0b1220":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
+              <circle className="map-marker" cx={pt.x} cy={topY} r={code===e.airport.iata||hoverCode===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#1c1917":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
               {h>0?<polygon className="map-iso-cap" points={`${pt.x},${topY-11} ${pt.x+8},${topY-6} ${pt.x},${topY-1} ${pt.x-8},${topY-6}`} fill={RISK_COLORS[e.fogRisk]} stroke="#ffffff" strokeWidth="1" opacity="0.92" aria-hidden="true"/>:null}<circle cx={pt.x-2} cy={topY-2} r="2" fill="#ffffff" opacity="0.75" aria-hidden="true"/>
-              <text x={lx} y={ly} textAnchor={off.anchor} fontSize="8.5" fontWeight="800" fill="#0b1220" stroke="#ffffff" strokeWidth="2.5" paintOrder="stroke">{e.airport.iata}</text>
+              <text x={lx} y={ly} textAnchor={off.anchor} fontSize="8.5" fontWeight="800" fill="#1c1917" stroke="#ffffff" strokeWidth="2.5" paintOrder="stroke">{e.airport.iata}</text>
             </g>;})}
           </svg>
           {(()=>{const he=entries.find(e=>e.airport.iata===hoverCode);if(!he)return null;const pt=projectIndia(he.airport.lat,he.airport.lon);const topY=pt.y-(map3d?fogPillarHeight(he.fogRisk):0);const left=Math.min(88,Math.max(12,(pt.x/295)*100));const top=Math.max(18,(topY/330)*100);return <div className="map-tooltip" role="tooltip" style={{left:`${left}%`,top:`${top}%`}}><strong>{he.airport.city} ({he.airport.iata})</strong><span>{he.status==="unavailable"?"Unavailable — nothing guessed":he.fogRiskLabel}</span><span>{he.visibilityM==null?"Visibility not reported":he.visibilityM>=10000?"Visibility 10 km+":`Visibility ${he.visibilityM} m`}{he.source?` · ${he.source}`:""}</span><span>Click to select this airport</span></div>;})()}
@@ -715,7 +715,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
           ) : null}
         </div>
         <h3 className="font-display mt-2 text-2xl leading-snug font-semibold text-white sm:text-3xl">{lang === "hi" && hindi ? hindi.headline : verdict.headline}</h3>
-        <p className="mt-2 text-base leading-relaxed text-slate-300">{lang === "hi" && hindi ? hindi.summary : verdict.summary}</p>
+        <p className="mt-2 text-base leading-relaxed text-stone-300">{lang === "hi" && hindi ? hindi.summary : verdict.summary}</p>
         <div aria-label="Verdict receipt" className="verdict-receipt mt-4">
           <span><strong>{verdict.items.filter((i) => i.status === "entitled").length}</strong> owed to you</span>
           <span><strong>{verdict.items.filter((i) => i.status === "not_entitled").length}</strong> not owed</span>
@@ -737,20 +737,20 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
         {verdict.evidenceStrength && verdict.evidenceStrength.note ? (
           <div className="cockpit-panel mt-3">
             <p className="flex flex-wrap items-center gap-2 text-sm">
-              <strong>Legal facts recorded: {verdict.evidenceStrength.level}</strong> <span className="text-slate-400">(documents attached and AirSewa readiness are counted separately below)</span>
+              <strong>Legal facts recorded: {verdict.evidenceStrength.level}</strong> <span className="text-stone-400">(documents attached and AirSewa readiness are counted separately below)</span>
               <span className="evidence-count">{missing && missing.length > 0 ? `${missing.length} item${missing.length === 1 ? "" : "s"} still to collect` : "No missing evidence listed"}</span>
             </p>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-300">{verdict.evidenceStrength.note} Shown as a checklist, not a score — a percentage would pretend to a precision the facts do not support.</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-stone-300">{verdict.evidenceStrength.note} Shown as a checklist, not a score — a percentage would pretend to a precision the facts do not support.</p>
           </div>
         ) : null}
         {verdict.ruleTrace?.length ? (<>
-          <p className="mt-4 text-xs font-extrabold tracking-widest text-cyan-300 uppercase">Rule trace — how this verdict was reached</p>
+          <p className="mt-4 text-xs font-extrabold tracking-widest text-amber-300 uppercase">Rule trace — how this verdict was reached</p>
           <ol aria-label="How this verdict was reached" className="rule-trace mt-2">
             {verdict.ruleTrace.map((s) => (
               <li key={s.step} className="rule-trace-step">
                 <span className="rule-trace-node" aria-hidden>{s.step}</span>
                 <span className="min-w-0"><strong>{s.label}</strong>
-                <span className="mt-0.5 block text-slate-300">{s.detail}</span></span>
+                <span className="mt-0.5 block text-stone-300">{s.detail}</span></span>
               </li>
             ))}
           </ol></>
@@ -768,16 +768,16 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
                 <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm">{verdict.skeptic.dgcaRequires.map((c)=><li key={c}>{c}</li>)}</ul>
               </div>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-300">{verdict.skeptic.note}</p>
+            <p className="mt-2 text-sm leading-relaxed text-stone-300">{verdict.skeptic.note}</p>
           </div>
         ) : null}
         {readiness ? (
           <div aria-label="AirSewa evidence readiness" className="cockpit-panel mt-3">
             <p className="flex flex-wrap items-center gap-2 text-sm"><strong>AirSewa evidence checklist: {readiness.checklist.filter((c) => c.done).length} of {readiness.checklist.length} ready</strong><span className="evidence-count">{readiness.level.replace("_"," ")}</span></p>
             <ul className="mt-2 space-y-1 text-sm">
-              {readiness.checklist.map((c)=>(<li key={c.label} className="flex gap-2">{c.done?<Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden />:<X className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden />}<span>{c.label}{c.done?"":<span className="text-slate-300"> — {c.hint}</span>}</span></li>))}
+              {readiness.checklist.map((c)=>(<li key={c.label} className="flex gap-2">{c.done?<Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden />:<X className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden />}<span>{c.label}{c.done?"":<span className="text-stone-300"> — {c.hint}</span>}</span></li>))}
             </ul>
-            <p className="mt-1.5 text-sm text-slate-300">{readiness.note} Keep meal/hotel/cab receipts separately to attach.</p>
+            <p className="mt-1.5 text-sm text-stone-300">{readiness.note} Keep meal/hotel/cab receipts separately to attach.</p>
           </div>
         ) : null}
       </div>
@@ -795,10 +795,10 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
           <p className="font-display mt-2 text-2xl font-semibold text-white">{verdict.headline}</p>
           <ul className="mt-3 grid gap-2">
             {ladder.filter((i) => i.status === "entitled" || i.status === "ask").map((i) => (
-              <li key={i.title} className="rounded-2xl bg-white/10 px-4 py-3 text-white"><strong>{i.title}</strong> <span className="flight-data text-sm text-cyan-200">{i.clause}</span><span className="mt-0.5 block text-sm text-slate-200">{i.detail}</span></li>
+              <li key={i.title} className="rounded-2xl bg-white/10 px-4 py-3 text-white"><strong>{i.title}</strong> <span className="flight-data text-sm text-amber-200">{i.clause}</span><span className="mt-0.5 block text-sm text-stone-200">{i.detail}</span></li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-slate-300">Please confirm the recorded cause of this disruption in writing. Rules verified {verdict.verifiedOn}.</p>
+          <p className="mt-3 text-sm text-stone-300">Please confirm the recorded cause of this disruption in writing. Rules verified {verdict.verifiedOn}.</p>
           <button type="button" onClick={() => setGateAgent(false)} className="mt-4 min-h-[48px] rounded-full bg-amber-400 px-5 font-extrabold text-[#1a1205]">Close gate agent card</button>
         </div>
       ) : null}
@@ -918,6 +918,7 @@ export function App() {
   const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["dashboard","delayed","family","check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
   const [view, setView] = useState<View>(() => pathView());
   const [navDepth, setNavDepth] = useState(0);
+  useEffect(() => { const titles: Record<string,string> = { home:"FogRescue — DGCA rights after fog flight disruption", delayed:"My flight is delayed — FogRescue", check:"Check my rights — FogRescue", cases:"My cases — FogRescue", case:"Case detail — FogRescue", dashboard:"Dashboard — FogRescue", weather:"Fog watch — FogRescue", rights:"DGCA rights guide — FogRescue", login:"Log in — FogRescue", register:"Create account — FogRescue", forgot:"Forgot password — FogRescue", reset:"Reset password — FogRescue", account:"My account — FogRescue", family:"Family flight watch — FogRescue", privacy:"Privacy — FogRescue", terms:"Terms — FogRescue", disclaimer:"Disclaimer — FogRescue" }; document.title = titles[view] ?? titles.home!; }, [view]);
   useEffect(()=>{const onPop=()=>{setView(pathView());setNavDepth(d=>Math.max(0,d-1));};window.addEventListener("popstate",onPop);return ()=>window.removeEventListener("popstate",onPop);},[]);
   const [facts, setFacts] = useState<Facts>(EMPTY_FACTS);
   const [evidence, setEvidence] = useState("");
@@ -967,7 +968,7 @@ export function App() {
         "nav-pill rounded-full px-2.5 py-2 text-[13px] font-semibold whitespace-nowrap sm:px-3 sm:text-sm xl:px-4",
         view === v || (v === "cases" && view === "case")
           ? "bg-[var(--accent-strong)] text-[var(--on-accent)]"
-          : "text-slate-300 hover:bg-white/10 hover:text-white",
+          : "text-stone-300 hover:bg-white/10 hover:text-white",
       )}
     >
       <span className="sm:hidden">{short ?? label}</span>
@@ -986,9 +987,9 @@ export function App() {
           {([["home","Home"],["delayed","My flight is delayed"],["check","Check my rights"],["cases","My cases"],["dashboard","Dashboard"],["weather","Fog watch"],["rights","DGCA rights"]] as [View,string][]).map(([v,label])=><span key={v} className="grid">{navBtn(v,label)}</span>)}
           {authPending?<span className="auth-pending" aria-busy="true" aria-label="Checking account">Checking account…</span>:<span className="grid">{account.data?.user?navBtn("account","Account"):navBtn("login","Log in")}</span>}
         </nav>
-        <p className="mt-auto text-xs leading-relaxed text-slate-400">Real data only. DGCA rules decide rights — AI never does.</p>
+        <p className="mt-auto text-xs leading-relaxed text-stone-400">Real data only. DGCA rules decide rights — AI never does.</p>
       </aside> : null}
-      {view !== "family" ? <header className="tower-header sticky top-0 z-40 lg:hidden border-b border-slate-700/60 pt-safe backdrop-blur">
+      {view !== "family" ? <header className="tower-header sticky top-0 z-40 lg:hidden border-b border-stone-700/60 pt-safe backdrop-blur">
         <nav aria-label="FogRescue sections" className="mx-auto flex max-w-7xl flex-wrap items-center gap-1 px-3 py-2.5 sm:px-6">
           <span className="brand-mark mr-1 shrink-0 font-bold tracking-tight text-white">
             <span className="brand-badge"><CloudFog className="h-5 w-5" aria-hidden /></span>
@@ -1014,14 +1015,14 @@ export function App() {
             href="https://airsewa.gov.in"
             target="_blank"
             rel="noreferrer"
-            className="hidden min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-slate-500 px-3.5 py-2 text-sm font-semibold text-slate-200 hover:border-amber-400 hover:text-white 2xl:inline-flex"
+            className="hidden min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-stone-500 px-3.5 py-2 text-sm font-semibold text-stone-200 hover:border-amber-400 hover:text-white 2xl:inline-flex"
           >
             <Landmark className="h-4 w-4" aria-hidden /> AirSewa portal
           </a>
         </nav>
       </header> : null}
       <div id="main-content" className="app-main">
-      {view !== "home" && view !== "family" ? <BackBar label={view} onBack={back} /> : null}
+      {view !== "home" && view !== "family" ? <BackBar label={{delayed:"delayed flight help",check:"rights check",cases:"my cases",case:"case detail",dashboard:"dashboard",weather:"fog watch",rights:"DGCA rights",login:"log in",register:"create account",forgot:"forgot password",reset:"reset password",account:"my account",privacy:"privacy",terms:"terms",disclaimer:"disclaimer"}[view] ?? view} onBack={back} /> : null}
 
       {view === "home" ? (
         <Home
@@ -1311,17 +1312,17 @@ function Home({
   return (
     <main>
       {/* Hero */}
-      <section className="relative overflow-hidden bg-[#050d1d] text-white">
+      <section className="relative overflow-hidden bg-[#1c1b18] text-white">
         <img
           src={heroImg}
           alt="" aria-hidden="true"
           className="hero-bg absolute inset-0 h-full w-full object-cover opacity-100"
         />
-        <div className="hero-top-glow pointer-events-none absolute inset-x-0 top-0 h-56" aria-hidden /><div className="absolute inset-0 bg-gradient-to-r from-[#050d1d]/78 via-[#050d1d]/38 to-transparent" aria-hidden />
+        <div className="hero-top-glow pointer-events-none absolute inset-x-0 top-0 h-56" aria-hidden /><div className="absolute inset-0 bg-gradient-to-r from-[#1c1b18]/78 via-[#1c1b18]/38 to-transparent" aria-hidden />
         <div className="fog-drift pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-white/25 to-transparent blur-md" aria-hidden />
         <div className="relative mx-auto max-w-6xl px-4 pt-6 pb-10 sm:px-6 sm:pt-10 sm:pb-14">
           <div className="rise max-w-3xl">
-            <p className="eyebrow eyebrow-light rounded-full border border-cyan-300/40 bg-[#050d1d]/60 px-3.5 py-2 backdrop-blur">
+            <p className="eyebrow eyebrow-light rounded-full border border-amber-300/40 bg-[#1c1b18]/60 px-3.5 py-2 backdrop-blur">
               <CloudFog className="h-4 w-4" aria-hidden /> India · Winter fog season
             </p>
             <h1 className="font-display mt-3 text-3xl leading-[1.05] font-semibold text-white sm:text-5xl">
@@ -1329,7 +1330,7 @@ function Home({
               <br />
               <span className="text-amber-300">Track options. Know your rights. Tell family.</span>
             </h1>
-            <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-200 sm:text-lg">
+            <p className="mt-3 max-w-2xl text-base leading-relaxed text-stone-200 sm:text-lg">
               Paste the airline's message. FogRescue reads it, checks the official DGCA rules clause by clause, drafts your claim,
               and tracks it until the airline answers — or you escalate to AirSewa.
             </p>
@@ -1337,7 +1338,7 @@ function Home({
 
           <div className="rise mt-5 max-w-3xl boarding-pass tarmac-pass rounded-[28px] border border-white/25 bg-white/95 p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
             <p className="mb-2 text-xs font-extrabold tracking-widest text-amber-700 uppercase">Step 1 · Paste first — everything else follows</p>
-            <label htmlFor="sms-input" className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <label htmlFor="sms-input" className="flex items-center gap-2 text-base font-bold text-stone-900">
               <Sparkles className="h-5 w-5 text-amber-600" aria-hidden /> Paste your cancellation / delay SMS or email
             </label>
             <textarea
@@ -1346,20 +1347,20 @@ function Home({
               onChange={(e) => setText(e.target.value)}
               rows={4}
               placeholder="Example only (fictional): Dear Passenger, your flight XX-0000 Delhi to Hyderabad has been cancelled due to low visibility…"
-              className="mt-3 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/40"
+              className="mt-3 w-full rounded-2xl border border-stone-300 bg-white px-4 py-3 text-base text-stone-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/40"
             />
-            {text === SAMPLE_SMS ? <p className="mt-2"><span className="demo-badge">DEMO example — not your flight</span> <span className="text-xs font-semibold text-slate-600">This sample is made up so you can see how FogRescue works. Replace it with your own airline message for a real check.</span></p> : null}
+            {text === SAMPLE_SMS ? <p className="mt-2"><span className="demo-badge">DEMO example — not your flight</span> <span className="text-xs font-semibold text-stone-600">This sample is made up so you can see how FogRescue works. Replace it with your own airline message for a real check.</span></p> : null}
             {text.trim().length >= 10 ? (() => { const tri = smsTriage(text); return (
               <div className="sms-triage mt-3" role="status">
-                <p className="text-sm font-extrabold text-slate-900">SMS triage <span className="font-semibold text-slate-600">(spotted on your device — you confirm next, this decides nothing)</span></p>
+                <p className="text-sm font-extrabold text-stone-900">SMS triage <span className="font-semibold text-stone-600">(spotted on your device — you confirm next, this decides nothing)</span></p>
                 <p className="mt-2 flex flex-wrap gap-2">
                   <span className="triage-chip">{tri.kind}</span>
                   <span className="triage-chip flight-data">{tri.flight ?? "Flight number not spotted"}</span>
                   <span className="triage-chip">{tri.reason}</span>
                 </p>
-                <p className="mt-3 text-sm font-extrabold text-slate-900">PII x-ray</p>
-                {tri.pii.length ? <ul className="mt-1 list-disc pl-5 text-sm text-slate-700">{tri.pii.map((x) => <li key={x}>{x}</li>)}</ul>
-                : <p className="mt-1 text-sm text-slate-700">No PNR, email or phone spotted in this text.</p>}
+                <p className="mt-3 text-sm font-extrabold text-stone-900">PII x-ray</p>
+                {tri.pii.length ? <ul className="mt-1 list-disc pl-5 text-sm text-stone-700">{tri.pii.map((x) => <li key={x}>{x}</li>)}</ul>
+                : <p className="mt-1 text-sm text-stone-700">No PNR, email or phone spotted in this text.</p>}
               </div> ); })() : null}
             {error ? (
               <p role="alert" className="mt-2 text-sm font-semibold text-red-700">
@@ -1380,21 +1381,21 @@ function Home({
                   setText(SAMPLE_SMS);
                   setError("");
                 }}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 hover:border-amber-500"
+                className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-800 hover:border-amber-500"
               >
                 Try a DEMO sample message
               </button>
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 hover:border-amber-500">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-800 hover:border-amber-500">
                 <Camera className="h-4 w-4" aria-hidden /> {ocrBusy ? "Reading…" : "Upload screenshot"}
                 <input aria-label="Upload airline message screenshot" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={ocrBusy} onChange={(e) => { void onScreenshot(e.target.files?.[0]); e.target.value = ""; }} />
               </label>
-              <button type="button" onClick={onCheck} className="px-2 py-3 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline">
+              <button type="button" onClick={onCheck} className="px-2 py-3 text-sm font-semibold text-stone-600 underline-offset-2 hover:underline">
                 Enter details manually
               </button>
             </div>
-            {ocrStatus ? <p role="status" className="mt-2 text-sm font-semibold text-slate-700">{ocrStatus}</p> : null}
+            {ocrStatus ? <p role="status" className="mt-2 text-sm font-semibold text-stone-700">{ocrStatus}</p> : null}
             <div className="tarmac-stub" aria-hidden><span>FOGRESCUE · TARMAC PASS</span><span className="flight-data">GATE: YOUR RIGHTS</span><span>BOARDING: WHEN READY</span></div>
-            <p className="mt-3 text-xs leading-relaxed text-slate-500">
+            <p className="mt-3 text-xs leading-relaxed text-stone-500">
               Screenshot text is read on your device only — the image is never uploaded. Your message is read only to fill the form — you confirm every detail before any verdict. Nothing is sent to any airline
               from here.
             </p>
@@ -1408,17 +1409,17 @@ function Home({
             </p>
 
           <ul className="trust-strip mt-8 max-w-3xl" aria-label="Why you can trust FogRescue">
-            <li><Scale className="h-4 w-4 text-cyan-300" aria-hidden /> DGCA rules cited clause by clause</li>
+            <li><Scale className="h-4 w-4 text-amber-300" aria-hidden /> DGCA rules cited clause by clause</li>
             <li><ShieldCheck className="h-4 w-4 text-amber-300" aria-hidden /> No fake data — no invented seats, prices or status</li>
-            <li><ReceiptText className="h-4 w-4 text-cyan-300" aria-hidden /> Privacy: PNR stored encrypted, never in family messages</li>
+            <li><ReceiptText className="h-4 w-4 text-amber-300" aria-hidden /> Privacy: PNR stored encrypted, never in family messages</li>
             <li><BookOpenText className="h-4 w-4 text-amber-300" aria-hidden /> Hindi verdict + claim letter included</li>
-            <li><CalendarClock className="h-4 w-4 text-cyan-300" aria-hidden /> DGCA rules checked <time dateTime="2026-12-13">13 Dec 2026</time> · weather shows source + IST time</li>
-            <li><ShieldCheck className="h-4 w-4 text-cyan-300" aria-hidden /> Independent tool — not DGCA, AirSewa or any airline</li>
+            <li><CalendarClock className="h-4 w-4 text-amber-300" aria-hidden /> DGCA rules checked <time dateTime="2026-12-13">13 Dec 2026</time> · weather shows source + IST time</li>
+            <li><ShieldCheck className="h-4 w-4 text-amber-300" aria-hidden /> Independent tool — not DGCA, AirSewa or any airline</li>
           </ul>
           <div className="mt-8 grid max-w-3xl gap-3 sm:grid-cols-3">
-            <TiltButton onClick={onDelayed} className="tower-tool text-left"><Plane className="tilt-layer-3 h-6 w-6 text-amber-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">My flight is delayed</span><span className="tilt-layer-1 mt-1 block text-sm text-slate-200">Rebooking options + family ETA + rights</span></TiltButton>
-            <TiltButton onClick={onWeather} className="tower-tool text-left"><CloudFog className="tilt-layer-3 h-6 w-6 text-cyan-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">Winter fog alerts</span><span className="tilt-layer-1 mt-1 block text-sm text-slate-200">Airport visibility map across India</span></TiltButton>
-            <TiltButton onClick={onCheck} className="tower-tool text-left"><Scale className="tilt-layer-3 h-6 w-6 text-cyan-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">Check my rights</span><span className="tilt-layer-1 mt-1 block text-sm text-slate-200">DGCA verdict with clauses cited</span></TiltButton>
+            <TiltButton onClick={onDelayed} className="tower-tool text-left"><Plane className="tilt-layer-3 h-6 w-6 text-amber-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">My flight is delayed</span><span className="tilt-layer-1 mt-1 block text-sm text-stone-200">Rebooking options + family ETA + rights</span></TiltButton>
+            <TiltButton onClick={onWeather} className="tower-tool text-left"><CloudFog className="tilt-layer-3 h-6 w-6 text-amber-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">Winter fog alerts</span><span className="tilt-layer-1 mt-1 block text-sm text-stone-200">Airport visibility map across India</span></TiltButton>
+            <TiltButton onClick={onCheck} className="tower-tool text-left"><Scale className="tilt-layer-3 h-6 w-6 text-amber-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">Check my rights</span><span className="tilt-layer-1 mt-1 block text-sm text-stone-200">DGCA verdict with clauses cited</span></TiltButton>
           </div>
         </div>
         <div className="runway-strip relative" aria-hidden />
@@ -1586,7 +1587,7 @@ function Segmented<T extends string>({
   options,
 }: {
   label: string;
-  value: T;
+  value: T | null;
   onChange: (v: T) => void;
   options: { value: T; label: string }[];
 }) {
@@ -1639,6 +1640,7 @@ function CheckRights({
   const [hindiCopied, setHindiCopied] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  useEffect(() => { const u = account.data?.user; if (u) { setName((n) => n || u.name || ""); setEmail((e) => e || u.email || ""); } }, [account.data]);
   const [error, setError] = useState("");
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [scenarioChosen, setScenarioChosen] = useState(extractionNotes.length > 0);
@@ -1707,7 +1709,7 @@ function CheckRights({
         >
           <Segmented
             label="What happened?"
-            value={facts.disruptionType}
+            value={scenarioChosen ? facts.disruptionType : null}
             onChange={(v) => { set("disruptionType", v); setScenarioChosen(true); }}
             options={[
               { value: "cancelled", label: "Flight cancelled" },
@@ -2662,7 +2664,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
             <h2 className="flex items-center gap-2 font-bold">
               <Landmark className="h-5 w-5 text-amber-300" aria-hidden /> Escalate to AirSewa
             </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
+            <p className="mt-1.5 text-sm leading-relaxed text-stone-300">
               If the airline has not resolved this, file on the official AirSewa portal (para 3.9.2). The pack contains every field,
               the grievance summary with clauses, your case history, and the evidence checklist.
             </p>

@@ -3,11 +3,11 @@
   <desc id="desc">Subtle amber runway edge lights receding into layered winter fog under a deep navy sky.</desc>
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#0a1e38"/>
-      <stop offset="0.42" stop-color="#0a1a30"/>
-      <stop offset="0.66" stop-color="#27435f"/>
-      <stop offset="0.78" stop-color="#5d7d99"/>
-      <stop offset="1" stop-color="#0a1524"/>
+      <stop offset="0" stop-color="#2b2620"/>
+      <stop offset="0.42" stop-color="#26221d"/>
+      <stop offset="0.66" stop-color="#57493a"/>
+      <stop offset="0.78" stop-color="#8a7a68"/>
+      <stop offset="1" stop-color="#1c1b18"/>
     </linearGradient>
     <radialGradient id="horizonGlow" cx="72%" cy="68%" r="55%">
       <stop offset="0" stop-color="#f5c877" stop-opacity="0.34"/>
@@ -21,15 +21,15 @@
       <stop offset="1" stop-color="#f2a81d" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="tarmac" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2b3f55"/>
-      <stop offset="0.35" stop-color="#16263c"/>
-      <stop offset="1" stop-color="#040a14"/>
+      <stop offset="0" stop-color="#4d4238"/>
+      <stop offset="0.35" stop-color="#37302a"/>
+      <stop offset="1" stop-color="#141210"/>
     </linearGradient>
     <linearGradient id="fogBand" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#dbe7f2" stop-opacity="0"/>
-      <stop offset="0.25" stop-color="#dbe7f2" stop-opacity="0.55"/>
-      <stop offset="0.7" stop-color="#e8f0f8" stop-opacity="0.75"/>
-      <stop offset="1" stop-color="#dbe7f2" stop-opacity="0"/>
+      <stop offset="0" stop-color="#f0e7d8" stop-opacity="0"/>
+      <stop offset="0.25" stop-color="#f0e7d8" stop-opacity="0.55"/>
+      <stop offset="0.7" stop-color="#f7f1e5" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#f0e7d8" stop-opacity="0"/>
     </linearGradient>
     <filter id="blur28" x="-20%" y="-120%" width="140%" height="340%"><feGaussianBlur stdDeviation="28"/></filter>
     <filter id="blur14" x="-20%" y="-120%" width="140%" height="340%"><feGaussianBlur stdDeviation="14"/></filter>
@@ -42,10 +42,10 @@
 
   <!-- Top-of-hero fog + distant tower lights: background must read
        from the very top of the hero, not only at the runway bottom. -->
-  <ellipse cx="1240" cy="70" rx="620" ry="110" fill="#9fc0dd" opacity="0.20" filter="url(#blur28)"/>
-  <ellipse cx="420" cy="30" rx="520" ry="90" fill="#7fa8cc" opacity="0.14" filter="url(#blur28)"/>
-  <path d="M-60 150 C 360 110, 720 176, 1120 138 S 1480 112, 1680 152" fill="none" stroke="#e8f0f8" stroke-width="34" stroke-linecap="round" opacity="0.13" filter="url(#blur14)"/>
-  <path d="M-60 268 C 420 228, 820 292, 1240 252 S 1520 232, 1680 268" fill="none" stroke="#dbe7f2" stroke-width="26" stroke-linecap="round" opacity="0.10" filter="url(#blur14)"/>
+  <ellipse cx="1240" cy="70" rx="620" ry="110" fill="#cbbca4" opacity="0.20" filter="url(#blur28)"/>
+  <ellipse cx="420" cy="30" rx="520" ry="90" fill="#b8a78f" opacity="0.14" filter="url(#blur28)"/>
+  <path d="M-60 150 C 360 110, 720 176, 1120 138 S 1480 112, 1680 152" fill="none" stroke="#f7f1e5" stroke-width="34" stroke-linecap="round" opacity="0.13" filter="url(#blur14)"/>
+  <path d="M-60 268 C 420 228, 820 292, 1240 252 S 1520 232, 1680 268" fill="none" stroke="#f0e7d8" stroke-width="26" stroke-linecap="round" opacity="0.10" filter="url(#blur14)"/>
   <g>
     <circle cx="1330" cy="118" r="34" fill="url(#lamp)"/><circle cx="1330" cy="118" r="4" fill="#fff3d6"/>
     <circle cx="1428" cy="176" r="26" fill="url(#lamp)"/><circle cx="1428" cy="176" r="3.2" fill="#fff3d6"/>
@@ -54,18 +54,18 @@
   </g>
 
   <!-- Far fog shelf on the horizon -->
-  <ellipse cx="1150" cy="612" rx="720" ry="90" fill="#c9d9ea" opacity="0.30" filter="url(#blur28)"/>
-  <ellipse cx="380" cy="628" rx="560" ry="76" fill="#b8cbdf" opacity="0.22" filter="url(#blur28)"/>
+  <ellipse cx="1150" cy="612" rx="720" ry="90" fill="#e6dbc9" opacity="0.30" filter="url(#blur28)"/>
+  <ellipse cx="380" cy="628" rx="560" ry="76" fill="#ddd0bd" opacity="0.22" filter="url(#blur28)"/>
 
   <!-- Tarmac -->
   <path d="M0 900 L0 668 L1600 632 L1600 900 Z" fill="url(#tarmac)"/>
   <!-- Wet-tarmac sheen -->
-  <path d="M0 900 L0 720 L1600 678 L1600 900 Z" fill="#7fa3c4" opacity="0.07"/>
+  <path d="M0 900 L0 720 L1600 678 L1600 900 Z" fill="#b3a28c" opacity="0.07"/>
 
   <!-- Runway in perspective, right of centre so text stays clear -->
-  <path d="M880 900 L1132 640 L1212 640 L1420 900 Z" fill="#0a1626" opacity="0.82"/>
-  <path d="M880 900 L1132 640 M1420 900 L1212 640" stroke="#d7e5f2" stroke-width="3" opacity="0.28"/>
-  <g fill="#eef3f8" opacity="0.5">
+  <path d="M880 900 L1132 640 L1212 640 L1420 900 Z" fill="#201d19" opacity="0.82"/>
+  <path d="M880 900 L1132 640 M1420 900 L1212 640" stroke="#efe6d6" stroke-width="3" opacity="0.28"/>
+  <g fill="#faf6ee" opacity="0.5">
     <path d="M1164 664 h16 l3 22 h-22 Z"/>
     <path d="M1154 712 h28 l5 34 h-38 Z"/>
     <path d="M1140 782 h44 l8 56 h-60 Z"/>
@@ -98,10 +98,10 @@
 
   <!-- Layered fog banks drifting across -->
   <rect x="-100" y="560" width="1800" height="90" fill="url(#fogBand)" opacity="0.5" filter="url(#blur28)"/>
-  <ellipse cx="520" cy="690" rx="640" ry="78" fill="#dbe7f2" opacity="0.20" filter="url(#blur28)"/>
-  <ellipse cx="1240" cy="726" rx="620" ry="88" fill="#e2ecf6" opacity="0.22" filter="url(#blur28)"/>
-  <ellipse cx="760" cy="812" rx="820" ry="96" fill="#dbe7f2" opacity="0.16" filter="url(#blur28)"/>
-  <path d="M-60 486 C 340 452, 640 512, 1020 478 S 1460 452, 1680 492" fill="none" stroke="#e8f0f8" stroke-width="30" stroke-linecap="round" opacity="0.10" filter="url(#blur14)"/>
+  <ellipse cx="520" cy="690" rx="640" ry="78" fill="#f0e7d8" opacity="0.20" filter="url(#blur28)"/>
+  <ellipse cx="1240" cy="726" rx="620" ry="88" fill="#f4ecdd" opacity="0.22" filter="url(#blur28)"/>
+  <ellipse cx="760" cy="812" rx="820" ry="96" fill="#f0e7d8" opacity="0.16" filter="url(#blur28)"/>
+  <path d="M-60 486 C 340 452, 640 512, 1020 478 S 1460 452, 1680 492" fill="none" stroke="#f7f1e5" stroke-width="30" stroke-linecap="round" opacity="0.10" filter="url(#blur14)"/>
 
   <!-- Fine grain for a photographic finish -->
   <rect width="1600" height="900" filter="url(#grain)" opacity="0.5"/>
