@@ -282,31 +282,41 @@ test("ui v4: cockpit instruments, decision cockpit evidence checklist no fake pe
 });
 
 test("gemini round: sms triage + pii xray, entitlement ladder, gate agent card", async ({ page }) => {
+  // Scroll targets to viewport centre first: fixed bottom nav / sticky bars
+  // can cover a button at the scroll position Playwright picks on mobile CI.
+  const tap = async (loc: ReturnType<typeof page.getByRole>) => {
+    await loc.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await loc.click();
+  };
   await page.goto("/");
-  await page.getByRole("button", { name: /Try a DEMO sample message/ }).click();
+  await tap(page.getByRole("button", { name: /Try a DEMO sample message/ }));
   await expect(page.locator("main")).toContainText("SMS triage");
   await expect(page.locator("main")).toContainText("Cancellation spotted");
   await expect(page.locator("main")).toContainText("PII x-ray");
   await expect(page.locator("main")).toContainText(/PNR X7••••Q/);
   await expect(page.locator("main")).not.toContainText("PNR X7K2PQ — masked");
-  await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
-  await page.getByRole("button", { name: /Show my rights/ }).click();
+  await tap(page.locator("main").getByRole("button", { name: "Check my rights", exact: true }));
+  await tap(page.getByRole("button", { name: /Show my rights/ }));
   await expect(page.locator("main")).toContainText("Entitlement ladder", { timeout: 15_000 });
-  await page.getByRole("button", { name: "Show gate agent" }).click();
+  await tap(page.getByRole("button", { name: "Show gate agent" }));
   await expect(page.getByLabel("Show gate agent card")).toContainText("No PNR on this card");
   await expect(page.getByLabel("Show gate agent card")).not.toContainText("X7K2PQ");
-  await page.getByRole("button", { name: "Close gate agent card" }).click();
+  await tap(page.getByRole("button", { name: "Close gate agent card" }));
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
   expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
 });
 
 test("claude round: paste first, verdict receipt, said vs inferred", async ({ page }) => {
+  const tap = async (loc: ReturnType<typeof page.getByRole>) => {
+    await loc.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await loc.click();
+  };
   await page.goto("/");
   await expect(page.locator("main")).toContainText("Step 1 · Paste first");
-  await page.getByRole("button", { name: /Try a DEMO sample message/ }).click();
-  await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
-  await page.getByRole("button", { name: /Show my rights/ }).click();
+  await tap(page.getByRole("button", { name: /Try a DEMO sample message/ }));
+  await tap(page.locator("main").getByRole("button", { name: "Check my rights", exact: true }));
+  await tap(page.getByRole("button", { name: /Show my rights/ }));
   await expect(page.getByLabel("Verdict receipt")).toContainText(/owed to you/, { timeout: 15_000 });
   await expect(page.locator("main")).toContainText("Airline said vs inferred");
   await page.goto("/weather");
