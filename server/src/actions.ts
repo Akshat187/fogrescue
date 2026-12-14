@@ -425,6 +425,8 @@ const verdictSchema = z.object({
   verifiedOn: z.string(),
   hindi: z.object({ headline: z.string(), summary: z.string(), lines: z.array(z.string()), disclaimer: z.string() })
     .default({ headline: "", summary: "", lines: [], disclaimer: "" }),
+  consistency: z.object({ status: z.enum(["ok", "needs_information"]), issues: z.array(z.string()) })
+    .default({ status: "ok", issues: [] }),
 });
 const readinessSchema = z.object({ score: z.number().min(0).max(100), level: z.enum(["ready","nearly","not_ready"]), checklist: z.array(z.object({label:z.string(),done:z.boolean(),hint:z.string()})), note: z.string() });
 
@@ -445,7 +447,7 @@ function parseVerdict(json: string): Verdict {
     const v = verdictSchema.parse(JSON.parse(json));
     return v;
   } catch {
-    return { headline: "", summary: "", items: [], nextSteps: [], refundTimeline: "", extraordinary: false, statedReason: "", humanReview: null, disclaimer: "", evidenceStrength: { level: "weak", score: 0, missing: [], note: "" }, skeptic: { causeStatus: "not_stated", airlineClaims: [], dgcaRequires: [], note: "" }, ruleTrace: [], rulesVersion: "", verifiedOn: "", hindi: { headline: "", summary: "", lines: [], disclaimer: "" } };
+    return { headline: "", summary: "", items: [], nextSteps: [], refundTimeline: "", extraordinary: false, statedReason: "", humanReview: null, disclaimer: "", evidenceStrength: { level: "weak", score: 0, missing: [], note: "" }, skeptic: { causeStatus: "not_stated", airlineClaims: [], dgcaRequires: [], note: "" }, ruleTrace: [], rulesVersion: "", verifiedOn: "", hindi: { headline: "", summary: "", lines: [], disclaimer: "" }, consistency: { status: "ok", issues: [] } };
   }
 }
 

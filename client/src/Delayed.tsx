@@ -5,13 +5,16 @@ import { api, type ApiResponse } from "./api";
 import { formatVisibility, FRESHNESS_DEFINITION } from "./weather";
 
 type Result = ApiResponse<typeof api, "winterDisruption">;
-const input = "min-h-[44px] w-full rounded-xl border border-stone-600 bg-[#0d1b2e] px-3.5 py-3 text-base text-white placeholder:text-stone-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/30";
+const input = "min-h-[44px] w-full rounded-xl border border-stone-600 bg-[#292524] px-3.5 py-3 text-base text-white placeholder:text-stone-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/30";
 const label = "grid gap-1.5 text-sm font-bold text-stone-200";
 
+function parseDdMm(v: string): string { const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(v.trim()); if (!m) return ""; const d=Number(m[1]),mo=Number(m[2]),y=Number(m[3]); const dt=new Date(Date.UTC(y,mo-1,d)); if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d) return ""; return `${y}-${String(mo).padStart(2,"0")}-${String(d).padStart(2,"0")}`; }
+function spelled(iso: string): string { return new Date(`${iso}T12:00:00+05:30`).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"}); }
 export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWeather: () => void }) {
   const [airline, setAirline] = useState("");
   const [flightNumber, setFlightNumber] = useState("");
   const [flightDate, setFlightDate] = useState("");
+  const [flightDateText, setFlightDateText] = useState("");
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
   const [disruptionType, setDisruptionType] = useState<"delayed" | "cancelled" | "denied_boarding">("delayed");
@@ -76,7 +79,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className={label}>Airline<input aria-label="Airline" className={input} value={airline} onChange={(e) => setAirline(e.target.value)} placeholder="Example only: airline name" /></label>
               <label className={label}>Flight number<input aria-label="Flight number" className={`${input} flight-data`} value={flightNumber} onChange={(e) => setFlightNumber(e.target.value.toUpperCase())} placeholder="Example only: XX0000" /></label>
-              <label className={label}>Date (day/month/year)<input aria-label="Flight date" type="date" lang="en-IN" className={`${input} flight-data`} value={flightDate} onChange={(e) => setFlightDate(e.target.value)} /><span className="text-xs font-semibold text-stone-400">{flightDate ? `We read this as ${flightDate.split("-").reverse().join("/")} (DD/MM/YYYY).` : "Indian format: day first, then month. Nothing is pre-filled."}</span></label>
+              <label className={label}>Flight date (DD/MM/YYYY)<input aria-label="Flight date (DD/MM/YYYY)" inputMode="numeric" autoComplete="off" placeholder="DD/MM/YYYY" className={`${input} flight-data`} value={flightDateText} onChange={(e) => { setFlightDateText(e.target.value); setFlightDate(parseDdMm(e.target.value)); }} /><span className="text-xs font-semibold text-stone-400">{flightDate ? `We read this as ${spelled(flightDate)}.` : flightDateText ? "Use DD/MM/YYYY, day first — for example 15/12/2026." : "Indian format DD/MM/YYYY: day first, then month. Nothing is pre-filled."}</span></label>
               <label className={label}>What happened?
                 <select aria-label="What happened" className={input} value={disruptionType} onChange={(e) => setDisruptionType(e.target.value as typeof disruptionType)}>
                   <option value="delayed">Delayed</option><option value="cancelled">Cancelled</option><option value="denied_boarding">Denied boarding</option>
@@ -92,7 +95,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
               <label className={label}>Family member name (optional)<input aria-label="Family member name" className={input} value={familyName} onChange={(e) => setFamilyName(e.target.value)} placeholder="Example only: family" /></label>
               <label className={label}>New arrival time airline told you (optional)<input aria-label="Revised arrival time" className={input} value={etaText} onChange={(e) => setEtaText(e.target.value)} placeholder="Example only: 1:05 PM today" /></label>
             </div>
-            <p className="mt-3 text-xs text-stone-400">Do not enter your PNR here — this page never needs it, and family messages never contain it.</p>
+            <p className="mt-3 text-xs text-stone-400">Your entries stay on this page; use Check my rights for the full verdict. Do not enter your PNR here — this page never needs it, and family messages never contain it.</p>
             {formError ? <p role="alert" className="mt-3 font-semibold text-red-300">{formError}</p> : null}
             <div className="sticky-action mt-5">
             <button type="button" disabled={run.isPending} onClick={() => {
