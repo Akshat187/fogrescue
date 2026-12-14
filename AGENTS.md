@@ -224,3 +224,11 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   cursor verified in Playwright (nav/button/link/summary pointer,
   textarea text, map dot pointer, ATQ tooltip hover).
 - Professional UI round (14 Dec 2026): Aceternity-style 3D tilt showcase cards only (home tools/DGCA/steps; pointer-fine + hover + reduced-motion gated in JS+CSS, flat touch/keyboard), isometric vibrant fog-map polish (grid/extrusion/diamond caps, list fallback), trust timestamps (rules-checked 13 Dec 2026, semantic weather `<time>`), white-inner focus ring. No hallucinated road-rescue/passenger stats.
+- Review fixes (14 Dec 2026): og:image/twitter summary_large_image with
+  absolute URLs + canonical; 1200x630 PNG embedded base64 in
+  server/src/ogImage.ts served at /og-image.png (snapshot UTF-8-only,
+  scrapers ignore SVG). OG copy softened ("may owe you", proven-fog
+  expectation in meta + hero expectation-note + baked into image).
+  Independent disclaimer in footer (independent-note) + trust strip,
+  not only /disclaimer. Safe-area all four insets (left/right landscape
+  notch: bottom-nav, sticky deadline, footer).

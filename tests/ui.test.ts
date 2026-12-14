@@ -258,3 +258,50 @@ test("professional round: tilt showcase only, isometric map, trust timestamps, f
   assert.match(css, /\.tilt-layer-3\{transform:translateZ\(52px\)\}/);
   assert.match(css, /box-shadow:0 0 0 2px #ffffff,0 0 0 6px/);
 });
+
+test("review fixes: og/twitter large card, safe-area all sides, expectation, independent disclaimer", async () => {
+  const html = read("../client/index.html");
+  const app = read("../client/src/App.tsx");
+  const css = read("../client/src/theme.css");
+  // OG image + Twitter large card, absolute URLs (scrapers ignore relative/SVG)
+  assert.match(html, /property="og:image" content="https:\/\/fogrescue-production\.up\.railway\.app\/og-image\.png"/);
+  assert.match(html, /property="og:image:width" content="1200"/);
+  assert.match(html, /property="og:image:height" content="630"/);
+  assert.match(html, /property="og:image:alt"/);
+  assert.match(html, /name="twitter:card" content="summary_large_image"/);
+  assert.match(html, /name="twitter:image" content="https:\/\/fogrescue-production\.up\.railway\.app\/og-image\.png"/);
+  assert.match(html, /rel="canonical"/);
+  // Headline expectation: no "know exactly what the airline owes you" overpromise
+  assert.doesNotMatch(html, /know exactly what the airline owes you/);
+  assert.match(html, /check what DGCA rules may owe you/);
+  assert.match(html, /proven fog usually means no cash compensation/i);
+  assert.match(app, /Honest expectation first/);
+  assert.match(app, /cash compensation is usually/);
+  assert.match(app, /the airline and AirSewa decide/);
+  // Independent disclaimer visible in footer + trust strip, not only /disclaimer
+  assert.match(app, /independent-note/);
+  assert.match(app, /not affiliated with, endorsed by, or connected to the DGCA/);
+  assert.match(app, /Independent tool — not DGCA, AirSewa or any airline/);
+  // Safe-area: all four insets (landscape notch left/right were missing)
+  for (const side of ["top", "bottom", "left", "right"])
+    assert.match(css, new RegExp(`env\\(safe-area-inset-${side}\\)`));
+  assert.match(css, /\.bottom-nav-safe\{left:calc\(\.75rem \+ env\(safe-area-inset-left\)\)/);
+  assert.match(html, /viewport-fit=cover/);
+  // OG PNG itself: real PNG, 1200x630 (IHDR), reasonable size
+  const { OG_IMAGE_PNG, OG_IMAGE_PATH } = await import("../server/src/ogImage.ts");
+  assert.equal(OG_IMAGE_PATH, "/og-image.png");
+  assert.deepEqual([...OG_IMAGE_PNG.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.equal(OG_IMAGE_PNG.readUInt32BE(16), 1200);
+  assert.equal(OG_IMAGE_PNG.readUInt32BE(20), 630);
+  assert.ok(OG_IMAGE_PNG.length > 10_000 && OG_IMAGE_PNG.length < 300_000);
+});
+
+test("map north cluster: pillar tops never converge onto a neighbour centre", async () => {
+  const { fogPillarHeight, projectIndia } = await import("../client/src/weather.ts");
+  // ATQ (31.7096,74.7973) severe vs SXR (33.9871,74.7742) low was the
+  // live hover-steal: tops must stay beyond the 6-unit hit radius.
+  const atq = projectIndia(31.7096, 74.7973), sxr = projectIndia(33.9871, 74.7742);
+  const dy = Math.abs((atq.y - fogPillarHeight("severe")) - (sxr.y - fogPillarHeight("low")));
+  assert.ok(dy > 6, `ATQ/SXR pillar tops ${dy.toFixed(1)} units apart`);
+  assert.ok(fogPillarHeight("severe") <= 22);
+});

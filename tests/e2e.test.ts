@@ -233,3 +233,22 @@ test("static mobile/contrast guards for new UI (not a browser test)", () => {
   assert.match(app, /Site health is owner-only/, "admin denied message present");
   assert.match(app, /max-h-\[420px\][^"]*overflow-y-auto/, "airport list scrolls within mobile viewport");
 });
+
+test("e2e: og-image.png serves real 1200x630 PNG, HEAD ok, POST rejected", async () => {
+  const { base, close } = await startServer();
+  try {
+    const res = await fetch(base + "/og-image.png");
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "image/png");
+    const buf = Buffer.from(await res.arrayBuffer());
+    assert.deepEqual([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert.equal(buf.readUInt32BE(16), 1200);
+    assert.equal(buf.readUInt32BE(20), 630);
+    assert.equal(Number(res.headers.get("content-length")), buf.length);
+    const head = await fetch(base + "/og-image.png", { method: "HEAD" });
+    assert.equal(head.status, 200);
+    assert.equal((await head.arrayBuffer()).byteLength, 0);
+    const post = await fetch(base + "/og-image.png", { method: "POST" });
+    assert.equal(post.status, 405);
+  } finally { await close(); }
+});

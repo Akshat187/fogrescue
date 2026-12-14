@@ -13,6 +13,7 @@ import { allowAttempt, AUTH_LIMITS } from "./ratelimit.js";
 import { logger } from "./logger.js";
 import { turnstileStatus } from "./turnstile.js";
 import { startScheduler, type SchedulerStatus } from "./scheduler.js";
+import { OG_IMAGE_PATH, OG_IMAGE_PNG } from "./ogImage.js";
 import {
   createActionContext,
   createDatabase,
@@ -113,6 +114,20 @@ export function createFogRescueServer(
     });
     try {
       const url = new URL(request.url ?? "/", "http://localhost");
+      if (url.pathname === OG_IMAGE_PATH) {
+        // Social preview image (og:image / twitter:image). Public,
+        // static, no PII; long cache but revalidatable (not immutable,
+        // the filename is stable across redesigns).
+        if (request.method !== "GET" && request.method !== "HEAD") { sendJson(response, 405, { error: "Use GET." }); return; }
+        response.writeHead(200, {
+          "content-type": "image/png",
+          "content-length": OG_IMAGE_PNG.length,
+          "cache-control": "public, max-age=86400",
+          ...SECURITY_HEADERS,
+        });
+        response.end(request.method === "HEAD" ? undefined : OG_IMAGE_PNG);
+        return;
+      }
       if (url.pathname === "/healthz") {
         // Monitoring probe (UptimeRobot/BetterStack): proves the process
         // AND the database answer. No personal data, no case contents.

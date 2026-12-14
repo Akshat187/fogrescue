@@ -358,7 +358,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
             <path d={indiaOutlinePath()} fill="url(#india-land)" stroke="#475569" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"/>
             {map3d ? <path d={indiaOutlinePath()} fill="url(#iso-grid)" opacity="0.34" aria-hidden="true"/> : null}
             {[...entries].sort((a,b)=>{const ah=Number(a.airport.iata===hoverCode||a.airport.iata===code),bh=Number(b.airport.iata===hoverCode||b.airport.iata===code);if(ah!==bh)return ah-bh;const at=projectIndia(a.airport.lat,a.airport.lon).y-(map3d?fogPillarHeight(a.fogRisk):0),bt=projectIndia(b.airport.lat,b.airport.lon).y-(map3d?fogPillarHeight(b.fogRisk):0);return bt-at;}).map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);const h=map3d?fogPillarHeight(e.fogRisk):0;const topY=pt.y-h;const off=mapLabelOffset(e.airport.iata);const lx=pt.x+off.dx;const ly=topY+off.dy;return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onMouseEnter={()=>setHoverCode(e.airport.iata)} onMouseLeave={()=>setHoverCode(null)} onFocus={()=>setHoverCode(e.airport.iata)} onBlur={()=>setHoverCode(null)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer" data-iata={e.airport.iata}>
-              <circle className="map-hit" cx={pt.x} cy={topY} r="8" aria-hidden="true"/><ellipse cx={pt.x} cy={pt.y+2} rx={code===e.airport.iata?10:7.5} ry="3" fill="#0b1220" opacity="0.25" aria-hidden="true"/>
+              <circle className="map-hit" cx={pt.x} cy={topY} r="6" aria-hidden="true"/><ellipse cx={pt.x} cy={pt.y+2} rx={code===e.airport.iata?10:7.5} ry="3" fill="#0b1220" opacity="0.25" aria-hidden="true"/>
               {h>0?<line x1={pt.x} y1={pt.y} x2={pt.x} y2={topY} stroke={RISK_COLORS[e.fogRisk]} strokeWidth={code===e.airport.iata?4:3} strokeLinecap="round" aria-hidden="true"/>:null}
               <circle className="map-marker" cx={pt.x} cy={topY} r={code===e.airport.iata||hoverCode===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#0b1220":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
               {h>0?<polygon className="map-iso-cap" points={`${pt.x},${topY-11} ${pt.x+8},${topY-6} ${pt.x},${topY-1} ${pt.x-8},${topY-6}`} fill={RISK_COLORS[e.fogRisk]} stroke="#ffffff" strokeWidth="1" opacity="0.92" aria-hidden="true"/>:null}<circle cx={pt.x-2} cy={topY-2} r="2" fill="#ffffff" opacity="0.75" aria-hidden="true"/>
@@ -1082,6 +1082,10 @@ export function App() {
             everything yourself. It is not a law firm and does not replace the airline, AirSewa, or legal advice. Rules can change;
             check the latest DGCA circulars before filing.
           </p>
+          <p className="independent-note">
+            FogRescue is an independent tool. It is not affiliated with, endorsed by, or connected to the DGCA, the Ministry
+            of Civil Aviation, AirSewa, or any airline.
+          </p>
           <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
             <a className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline" href="https://www.goindigo.in/content/dam/s6web/in/en/assets/static-pages/conditions-of-carriage/D3M_M4_R4_Jan2023.pdf" target="_blank" rel="noreferrer">
               DGCA CAR Part IV (PDF)
@@ -1328,6 +1332,12 @@ function Home({
               Paste the airline's message. FogRescue reads it, checks the official DGCA rules clause by clause, drafts your claim,
               and tracks it until the airline answers — or you escalate to AirSewa.
             </p>
+            <p className="expectation-note">
+              <span aria-hidden>⚠</span>
+              <span><strong>Honest expectation first:</strong> if fog is the proven cause, cash compensation is usually
+              <strong> not payable</strong> under DGCA rules — but an alternate flight or full refund, meals/hotel on long
+              waits, and refund deadlines may still apply. FogRescue checks your facts; the airline and AirSewa decide.</span>
+            </p>
           </div>
 
           <div className="rise mt-8 max-w-3xl boarding-pass tarmac-pass rounded-[28px] border border-white/25 bg-white/95 p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
@@ -1401,6 +1411,7 @@ function Home({
             <li><ReceiptText className="h-4 w-4 text-cyan-300" aria-hidden /> Privacy: PNR stored encrypted, never in family messages</li>
             <li><BookOpenText className="h-4 w-4 text-amber-300" aria-hidden /> Hindi verdict + claim letter included</li>
             <li><CalendarClock className="h-4 w-4 text-cyan-300" aria-hidden /> DGCA rules checked <time dateTime="2026-12-13">13 Dec 2026</time> · weather shows source + IST time</li>
+            <li><ShieldCheck className="h-4 w-4 text-cyan-300" aria-hidden /> Independent tool — not DGCA, AirSewa or any airline</li>
           </ul>
           <div className="mt-8 grid max-w-3xl gap-3 sm:grid-cols-3">
             <TiltButton onClick={onDelayed} className="tower-tool text-left"><Plane className="tilt-layer-3 h-6 w-6 text-amber-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">My flight is delayed</span><span className="tilt-layer-1 mt-1 block text-sm text-slate-200">Rebooking options + family ETA + rights</span></TiltButton>
