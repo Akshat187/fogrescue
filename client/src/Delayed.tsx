@@ -24,7 +24,8 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
   const [formError, setFormError] = useState("");
   const [watchStatus, setWatchStatus] = useState<"unknown"|"on_time"|"delayed"|"cancelled">("unknown");
   const [shareLink, setShareLink] = useState("");
-  const watches = useQuery({ queryKey: ["familyWatches"], queryFn: () => api.listFamilyWatches({}) });
+  const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}), staleTime: 30_000 });
+  const watches = useQuery({ queryKey: ["familyWatches", account.data?.user?.email ?? "guest"], queryFn: () => api.listFamilyWatches({}), enabled: !account.isPending, refetchOnWindowFocus: true });
   const saveWatch = useMutation({
     mutationFn: () => api.createFamilyWatch({ airline, flightNumber, origin, destination, flightDate, departureTime: "", status: watchStatus, delayHours: delayHours === "" ? null : Number(delayHours), etaText, reasonCategory }),
     onSuccess: (r) => { setShareLink(`${location.origin}${r.sharePath}`); void watches.refetch(); },
@@ -75,7 +76,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className={label}>Airline<input aria-label="Airline" className={input} value={airline} onChange={(e) => setAirline(e.target.value)} placeholder="Example only: airline name" /></label>
               <label className={label}>Flight number<input aria-label="Flight number" className={`${input} flight-data`} value={flightNumber} onChange={(e) => setFlightNumber(e.target.value.toUpperCase())} placeholder="Example only: XX0000" /></label>
-              <label className={label}>Date<input aria-label="Flight date" type="date" className={`${input} flight-data`} value={flightDate} onChange={(e) => setFlightDate(e.target.value)} /><span className="text-xs font-semibold text-slate-400">Pick your flight date — nothing is pre-filled for you.</span></label>
+              <label className={label}>Date (day/month/year)<input aria-label="Flight date" type="date" lang="en-IN" className={`${input} flight-data`} value={flightDate} onChange={(e) => setFlightDate(e.target.value)} /><span className="text-xs font-semibold text-slate-400">{flightDate ? `We read this as ${flightDate.split("-").reverse().join("/")} (DD/MM/YYYY).` : "Indian format: day first, then month. Nothing is pre-filled."}</span></label>
               <label className={label}>What happened?
                 <select aria-label="What happened" className={input} value={disruptionType} onChange={(e) => setDisruptionType(e.target.value as typeof disruptionType)}>
                   <option value="delayed">Delayed</option><option value="cancelled">Cancelled</option><option value="denied_boarding">Denied boarding</option>
@@ -221,7 +222,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
                   </> : null}
                 </li>))}
             </ul>
-          ) : <p className="empty-state-dark mt-4 text-sm">No saved family watches yet (or you are not logged in). Save this flight above to get one family link.</p>}
+          ) : <p className="empty-state-dark mt-4 text-sm">{account.isPending ? "Checking your account…" : account.data?.user ? "No saved family watches yet for your account." : "Log in to save a family watch."} Save this flight above to get one family link.</p>}
         </section>
       </section>
     </main>

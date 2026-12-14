@@ -113,6 +113,16 @@ async function fetchJson(url: string, fetchFn: FetchFn, headers?: Record<string,
 }
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+export function metarVisibilityM(raw: string | null): number | null {
+  if (!raw) return null;
+  if (/\bCAVOK\b/.test(raw)) return 10000;
+  const tokens = raw.split(/\s+/);
+  for (const tok of tokens) {
+    if (/^\d{4}$/.test(tok)) { const n = Number(tok); return n === 9999 ? 10000 : n; }
+    const rvr = /^R\d{2}[LCR]?\/(\d{4})/.exec(tok); if (rvr) return Number(rvr[1]);
+  }
+  return null;
+}
 export function parseMetar(airport: Airport, row: any, fetchedAt = new Date().toISOString()): WeatherReport {
   // AviationWeather visib is statute miles (number or "10+"); convert to m.
   let visM: number | null = null;
@@ -121,6 +131,7 @@ export function parseMetar(airport: Airport, row: any, fetchedAt = new Date().to
   const observedAt = typeof row?.reportTime === "string" ? row.reportTime : typeof row?.obsTime === "number" ? new Date(row.obsTime * 1000).toISOString() : null;
   const f = freshnessLabel(observedAt, Date.parse(fetchedAt));
   const raw = typeof row?.rawOb === "string" ? row.rawOb : null;
+  const rawVis = metarVisibilityM(raw); if (rawVis != null) visM = rawVis; // raw METAR metres win over statute-mile conversion (3500 must not become 3492)
   const foggy = raw ? /\b(FG|BR|HZ)\b/.test(raw) : false;
   return {
     airport, kind: "observed", source: "AviationWeather METAR (observed at airport)",
