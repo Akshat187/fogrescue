@@ -74,6 +74,10 @@ export type Verdict = {
   ruleTrace: { step: string; label: string; detail: string }[];
   rulesVersion: string;
   verifiedOn: string;
+  // Review round 3: deterministic cross-field consistency. Contradictory
+  // facts must be flagged, never turned into a clean entitled verdict or
+  // a demand letter.
+  consistency: { status: "ok" | "needs_information"; issues: string[] };
   // Hindi (Devanagari) plain-language result, generated deterministically
   // from the same verdict — never machine-translated entitlement text.
   hindi: { headline: string; summary: string; lines: string[]; disclaimer: string };
@@ -235,6 +239,26 @@ export function hindiVerdict(f: Facts, v: Omit<Verdict, "hindi">): Verdict["hind
   lines.push("अगला कदम: एयरलाइन को लिखित शिकायत भेजें, शिकायत संदर्भ संख्या लें, फिर Nodal Officer और ज़रूरत पड़े तो AirSewa (airsewa.gov.in) पर शिकायत करें।");
   if (v.humanReview) lines.push("कुछ बातें इंसान को देखनी होंगी — ऊपर अंग्रेज़ी विवरण में 'needs a human look' पढ़ें या किसी की मदद लें।");
   return { headline, summary, lines, disclaimer: HINDI_DISCLAIMER };
+}
+
+export function consistencyIssues(f: Facts, todayIst: string = istToday()): string[] {
+  const issues: string[] = [];
+  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.flightDate);
+  const validDate = !!dm && (() => { const y=+dm[1]!,mo=+dm[2]!,d=+dm[3]!; const dt=new Date(Date.UTC(y,mo-1,d)); return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d; })();
+  if (f.flightDate && !validDate) issues.push("Flight date is not a real calendar date — correct it before relying on this verdict.");
+  if (validDate && f.flightDate > todayIst && f.disruptionType !== "cancelled")
+    issues.push("This flight date is in the future (IST), so this disruption cannot have happened yet — preview only.");
+  if (f.disruptionType === "denied_boarding" && f.reasonCategory !== "overbooking" && f.reasonCategory !== "unknown")
+    issues.push("Denied boarding with a non-overbooking cause recorded — confirm which event actually happened.");
+  if (f.disruptionType === "denied_boarding" && f.downgraded === true)
+    issues.push("Denied boarding and involuntary downgrade cannot both happen on the same flight — confirm which one happened.");
+  if (f.origin.trim() && f.destination.trim() && f.origin.trim().toLowerCase() === f.destination.trim().toLowerCase())
+    issues.push("Origin and destination are the same — correct the route before relying on this verdict.");
+  if ((f.delayHours != null && (f.delayHours < 0 || f.delayHours > 168)) || (f.blockTimeHours != null && (f.blockTimeHours <= 0 || f.blockTimeHours > 24)))
+    issues.push("Delay or flight-duration hours look impossible — correct them before relying on this verdict.");
+  if (f.disruptionType === "delayed" && f.noticeTiming === "over_2_weeks")
+    issues.push("A delay informed 2+ weeks ahead is unusual — check whether this was really a cancellation or schedule change.");
+  return issues;
 }
 
 export function istToday(now = new Date()): string {
@@ -559,6 +583,8 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
     humanNotes.push(
       "The cause of this disruption is not confirmed, and several answers above flip completely depending on the real cause. Get the airline to state the recorded cause in writing before relying on the compensation lines.",
     );
+  const issues = consistencyIssues(f, todayIst);
+  for (const issue of issues) if (!humanNotes.includes(issue)) humanNotes.unshift(issue);
   const humanReview = humanNotes.length ? humanNotes.slice(0, 3).join(" ") : null;
 
   const verdict: Omit<Verdict, "hindi"> = {
@@ -576,6 +602,7 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
     disclaimer: DISCLAIMER,
     rulesVersion: RULES_VERSION,
     verifiedOn: RULES_VERIFIED_ON,
+    consistency: { status: issues.length ? "needs_information" : "ok", issues },
   };
   return { ...verdict, hindi: hindiVerdict(f, verdict) };
 }
@@ -609,7 +636,8 @@ export function claimLetter(
   opts: { passengerName: string; pnr: string; contactEmail: string; evidenceText: string; language?: "en" | "hi" },
 ): string {
   if (opts.language === "hi") return claimLetterHindi(f, verdict, opts);
-  const entitled = verdict.items.filter((i) => i.status === "entitled");
+  const blocked = verdict.consistency?.status === "needs_information";
+  const entitled = blocked ? [] : verdict.items.filter((i) => i.status === "entitled");
   const uniqueEntitled = [...new Map(entitled.map(i=>[i.title,i])).values()];
   const asks = uniqueEntitled.map((i, idx) => `${idx + 1}. ${i.title} — ${i.detail} (${i.clause})`).join("\n");
   const disruptionWord =
@@ -623,7 +651,7 @@ I was booked on ${routeLine(f) || "the flight mentioned below"}${opts.pnr ? `, P
 
 Under the DGCA Civil Aviation Requirements (Section 3, Series M, Part IV, Rev. 4), I request the following:
 
-${asks || "1. A clear written statement of the facilities/refund applicable to my booking under CAR Part IV."}
+${blocked ? "PREVIEW ONLY — facts need correction before sending: " + verdict.consistency.issues.join(" ") + "\n\n1. A clear written statement of the recorded cause and the facilities/refund applicable to my booking under CAR Part IV." : asks || "1. A clear written statement of the facilities/refund applicable to my booking under CAR Part IV."}
 
 Refund timeline: ${verdict.refundTimeline}
 ${verdict.extraordinary ? "\nI understand that compensation is not payable where a disruption is clearly attributable to meteorological conditions (para 1.5 / 3.3.4) — and I am not claiming it on that basis. But that exception is not automatic, so please confirm in writing: (1) the specific cause recorded for THIS flight (not the day's general disruption), (2) the weather/visibility evidence relied on (for example the METAR/RVR readings and any ATC restriction in force at the scheduled departure time), and (3) whether other flights were operating at the airport at that time. If the recorded cause was crew duty limits, aircraft rotation, or another operational reason rather than the weather itself, please say so, as the normal compensation rules would then apply. My requests above are for the alternate flight / refund and facilities the CAR provides in all cases.\n" : ""}
@@ -645,7 +673,8 @@ export function claimLetterHindi(
   opts: { passengerName: string; pnr: string; contactEmail: string; evidenceText: string },
 ): string {
   const disruption = f.disruptionType === "cancelled" ? "रद्द कर दी गई" : f.disruptionType === "delayed" ? "में देरी हुई" : "पर बोर्डिंग से इनकार किया गया";
-  const asks = verdict.hindi.lines.map((l, i) => `${i + 1}. ${l}`).join("\n");
+  const blockedHi = verdict.consistency?.status === "needs_information";
+  const asks = blockedHi ? "केवल पूर्वावलोकन — भेजने से पहले तथ्य ठीक करें। कृपया दर्ज कारण और लागू सुविधा/रिफंड लिखित में बताएँ।" : verdict.hindi.lines.map((l, i) => `${i + 1}. ${l}`).join("\n");
   return `विषय: उड़ान ${f.disruptionType === "cancelled" ? "रद्द" : f.disruptionType === "delayed" ? "देरी" : "बोर्डिंग से इनकार"} — DGCA CAR Section 3, Series M, Part IV के तहत अनुरोध${f.flightNumber ? ` (${f.flightNumber}${f.flightDate ? ", " + f.flightDate : ""})` : ""}
 
 प्रिय ${f.airline || "एयरलाइन"} ग्राहक सेवा / Nodal Officer,

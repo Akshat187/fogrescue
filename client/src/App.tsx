@@ -330,6 +330,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
     <section className="panel mt-6 p-5 sm:p-6" aria-label="India airport weather-risk map and list">
       <h2 className="font-display text-2xl font-semibold">Airport weather risk across India</h2>
       <p className="mt-1 text-sm font-semibold">{batch.data?.label??"Weather risk only — this is not delay or cancellation data."}</p>
+      <p className="mt-1 text-sm" role="status">Feed status: {batch.isLoading ? "loading…" : batch.error && !batch.data ? "unavailable — nothing guessed" : batchStale ? "degraded — some airports showing last-known-good retained data" : "live"} · Showing {shown.length} of {entries.length} airports{batch.data ? ` (${entries.filter(e=>e.status==="ok").length} reporting, ${batch.data.failures} unavailable)` : ""}{lastSuccessAt ? ` · Last updated ${formatIstTime(lastSuccessAt)} IST` : ""}</p>
       <p className="mt-1 text-sm font-semibold">{batch.data?.indicatorLabel??FOG_RISK_INDICATOR_LABEL}</p>
       {batch.isLoading?<div className="mt-4 grid gap-3" role="status" aria-label="Loading all airports"><p className="font-semibold">Loading all airports…</p><div className="skeleton h-24" aria-hidden /><div className="skeleton h-14" aria-hidden /><div className="skeleton h-14" aria-hidden /></div>:!batch.data?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Airport weather list unavailable right now. Nothing is guessed — pick an airport below to try a single check, or press Refresh now.</p>:<>
       <p className="mt-1 text-sm text-[var(--dim)]">Sorted worst indicator first · Batch assembled {formatIstTime(batch.data.generatedAt)} (assembly time, not data time){lastSuccessAt?<> · Last successful provider fetch {formatIstTime(lastSuccessAt)}</>:null}{batchStale?" · STALE — some airports are showing retained data (see notes)":""} · {batch.data.summary.severe} severe, {batch.data.summary.high} high, {batch.data.summary.moderate} moderate, {batch.data.summary.low} low{batch.data.failures>0?`, ${batch.data.failures} unavailable (shown honestly, not guessed)`:""}</p>
@@ -344,23 +345,23 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
           <svg viewBox="0 0 295 330" className={`map-frame w-full max-w-[340px] rounded-3xl ${map3d ? "map-3d" : ""}`} role="group" aria-label="Schematic 3D map of India with airport pillars coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each marker is a button.">
             <defs>
               <linearGradient id="india-land" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#e0f2fe" /><stop offset="55%" stopColor="#bae6fd" /><stop offset="100%" stopColor="#7dd3fc" />
+                <stop offset="0%" stopColor="#faf7f0" /><stop offset="55%" stopColor="#f0e6d2" /><stop offset="100%" stopColor="#e7d3ac" />
               </linearGradient>
               <pattern id="iso-grid" width="18" height="10" patternUnits="userSpaceOnUse" patternTransform="skewX(-32)">
                 <path d="M0 0H18M0 0V10" fill="none" stroke="#ffffff" strokeWidth="0.7" opacity="0.5" />
               </pattern>
             </defs>
             {map3d ? <>
-              <path d={indiaOutlinePath()} transform="translate(0 14)" fill="#1e3a5f" opacity="0.55" aria-hidden="true"/>
-              <path d={indiaOutlinePath()} transform="translate(0 9)" fill="#2c5282" opacity="0.65" aria-hidden="true"/>
-              <path d={indiaOutlinePath()} transform="translate(0 4)" fill="#3b6ea5" opacity="0.8" aria-hidden="true"/>
+              <path d={indiaOutlinePath()} transform="translate(0 14)" fill="#44403c" opacity="0.55" aria-hidden="true"/>
+              <path d={indiaOutlinePath()} transform="translate(0 9)" fill="#57534e" opacity="0.65" aria-hidden="true"/>
+              <path d={indiaOutlinePath()} transform="translate(0 4)" fill="#78716c" opacity="0.8" aria-hidden="true"/>
             </> : null}
             <path d={indiaOutlinePath()} fill="url(#india-land)" stroke="#475569" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"/>
             {map3d ? <path d={indiaOutlinePath()} fill="url(#iso-grid)" opacity="0.34" aria-hidden="true"/> : null}
             {[...entries].sort((a,b)=>{const ah=Number(a.airport.iata===hoverCode||a.airport.iata===code),bh=Number(b.airport.iata===hoverCode||b.airport.iata===code);if(ah!==bh)return ah-bh;const at=projectIndia(a.airport.lat,a.airport.lon).y-(map3d?fogPillarHeight(a.fogRisk):0),bt=projectIndia(b.airport.lat,b.airport.lon).y-(map3d?fogPillarHeight(b.fogRisk):0);return bt-at;}).map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);const h=map3d?fogPillarHeight(e.fogRisk):0;const topY=pt.y-h;const off=mapLabelOffset(e.airport.iata);const lx=pt.x+off.dx;const ly=topY+off.dy;return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onMouseEnter={()=>setHoverCode(e.airport.iata)} onMouseLeave={()=>setHoverCode(null)} onFocus={()=>setHoverCode(e.airport.iata)} onBlur={()=>setHoverCode(null)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer" data-iata={e.airport.iata}>
               <circle className="map-hit" cx={pt.x} cy={topY} r="6" aria-hidden="true"/><ellipse cx={pt.x} cy={pt.y+2} rx={code===e.airport.iata?10:7.5} ry="3" fill="#1c1917" opacity="0.25" aria-hidden="true"/>
               {h>0?<line x1={pt.x} y1={pt.y} x2={pt.x} y2={topY} stroke={RISK_COLORS[e.fogRisk]} strokeWidth={code===e.airport.iata?4:3} strokeLinecap="round" aria-hidden="true"/>:null}
-              <circle className="map-marker" cx={pt.x} cy={topY} r={code===e.airport.iata||hoverCode===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#1c1917":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
+              <circle className="map-marker" data-unavailable={e.status==="unavailable" || undefined} cx={pt.x} cy={topY} r={code===e.airport.iata||hoverCode===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#1c1917":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
               {h>0?<polygon className="map-iso-cap" points={`${pt.x},${topY-11} ${pt.x+8},${topY-6} ${pt.x},${topY-1} ${pt.x-8},${topY-6}`} fill={RISK_COLORS[e.fogRisk]} stroke="#ffffff" strokeWidth="1" opacity="0.92" aria-hidden="true"/>:null}<circle cx={pt.x-2} cy={topY-2} r="2" fill="#ffffff" opacity="0.75" aria-hidden="true"/>
               <text x={lx} y={ly} textAnchor={off.anchor} fontSize="8.5" fontWeight="800" fill="#1c1917" stroke="#ffffff" strokeWidth="2.5" paintOrder="stroke">{e.airport.iata}</text>
             </g>;})}
@@ -435,7 +436,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       <p className="mt-1 text-sm text-[var(--dim)]">Live status needs a flight-data provider key on the server. Without it FogRescue says so plainly — it never invents a status.</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <label className="grid gap-1 text-sm font-bold">Flight number<input aria-label="Flight number" className={inputCls} value={flight} onChange={e=>setFlight(e.target.value)} placeholder="Example only: XX0000"/></label>
-        <label className="grid gap-1 text-sm font-bold">Date (IST)<input aria-label="Flight date" type="date" className={inputCls} value={date} onChange={e=>setDate(e.target.value)}/></label>
+        <DateField label="Flight date (DD/MM/YYYY)" value={date} onChange={setDate} />
         <button type="button" disabled={!flight.trim()||fs.isPending} onClick={()=>fs.mutate()} className={`${btnPrimary} self-end`}>{fs.isPending?"Checking…":"Check flight"}</button>
       </div>
       {fs.error?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Could not check that flight. Please try again.</p>:null}
@@ -617,6 +618,44 @@ const inputCls =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-strong)]/30";
 const btnPrimary =
   "inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#ffb52e] to-[var(--accent-strong)] px-6 py-3.5 text-base font-extrabold tracking-tight text-[var(--on-accent)] shadow-[0_14px_30px_-10px_rgb(242_168_29/0.75)] transition hover:brightness-105 hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-50";
+// DD/MM/YYYY text entry (review round 3): native date inputs render
+// mm/dd/yyyy in many locales and silently swap day/month for Indian
+// passengers. Accept day-first text, store ISO, echo spelled-out date.
+export function parseDdMmYyyy(v: string): string {
+  const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(v.trim());
+  if (!m) return "";
+  const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return "";
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+export function isoToDdMmYyyy(iso: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split("-").reverse().join("/") : "";
+}
+export function spelledDate(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
+  return new Date(`${iso}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE });
+}
+function DateField({ label, value, onChange, hint }: { label: string; value: string; onChange: (iso: string) => void; hint?: string }) {
+  const [text, setText] = useState(() => isoToDdMmYyyy(value));
+  useEffect(() => { setText(isoToDdMmYyyy(value)); }, [value]);
+  const invalid = text.trim() !== "" && parseDdMmYyyy(text) === "";
+  return (
+    <Field label={label} hint={invalid ? "Use DD/MM/YYYY, day first — for example 15/12/2026." : value ? `We read this as ${spelledDate(value)}.` : hint ?? "Indian format DD/MM/YYYY: day first, then month."}>
+      <input aria-label={label} inputMode="numeric" autoComplete="off" placeholder="DD/MM/YYYY" className={inputCls} value={text}
+        aria-invalid={invalid || undefined}
+        onChange={(e) => { setText(e.target.value); onChange(parseDdMmYyyy(e.target.value)); }} />
+    </Field>
+  );
+}
+// Mask identifiers for on-screen display (screenshots). Copy/download/mail
+// still use the real text, behind explicit "with real details" actions.
+export function maskIdentifiers(text: string): string {
+  return text
+    .replace(/\bPNR[:\s]*[A-Z0-9]{6}\b/gi, "PNR ••••••")
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "•••@•••")
+    .replace(/(?:\+91[\s-]?)?[6-9]\d{9}\b/g, "••••••••••");
+}
 const btnGhost =
   "inline-flex items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 shadow-sm text-sm font-semibold text-[var(--text)] transition hover:border-[var(--accent)] disabled:opacity-50";
 
@@ -726,6 +765,12 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
             {hindi.lines.map((l) => <li key={l}>{l}</li>)}
           </ul>
         ) : null}
+        {verdict.consistency?.status === "needs_information" ? (
+          <div role="alert" className="cockpit-panel mt-3 border border-amber-300/60">
+            <p className="font-bold text-amber-200">Facts need correction — preview only, do not send a claim yet</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-stone-200">{verdict.consistency.issues.map((i) => <li key={i}>{i}</li>)}</ul>
+          </div>
+        ) : null}
         {verdict.statedReason ? (
           <p className="cockpit-panel mt-3 text-sm leading-relaxed">
             <strong className="text-white">Airline's stated reason:</strong> {verdict.statedReason}
@@ -831,6 +876,10 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
       ) : null}
       <p className="border-t border-[var(--border)] px-5 py-3 text-xs leading-relaxed text-[var(--dim)] sm:px-7">
         {verdict.rulesVersion} · Last verified {verdict.verifiedOn}. Plain-language summary — the official CAR text prevails.
+      </p>
+      <p className="border-t border-[var(--border)] px-5 py-3 text-xs leading-relaxed text-[var(--dim)] sm:px-7">
+        How this was decided: AI/on-device reading only fills the form from your message; the verdict itself comes from FogRescue's fixed deterministic DGCA rules table ({verdict.rulesVersion}, verified {verdict.verifiedOn}) — never from a model. Independent guidance, not legal advice.
+        {" "}<ReportIssue compact />
       </p>
       {verdict.disclaimer ? (
         <p className="border-t border-[var(--border)] px-5 py-3 text-xs leading-relaxed text-[var(--dim)] sm:px-7">{lang === "hi" && hindi ? hindi.disclaimer : verdict.disclaimer}</p>
@@ -985,7 +1034,7 @@ export function App() {
         <span className="brand-mark font-bold tracking-tight text-white"><span className="brand-badge"><CloudFog className="h-5 w-5" aria-hidden /></span><span>FogRescue<span className="block text-[10px] font-extrabold tracking-[.18em] text-amber-300 uppercase">Control tower</span></span></span>
         <nav aria-label="Desktop sections" className="mt-6 grid gap-1">
           {([["home","Home"],["delayed","My flight is delayed"],["check","Check my rights"],["cases","My cases"],["dashboard","Dashboard"],["weather","Fog watch"],["rights","DGCA rights"]] as [View,string][]).map(([v,label])=><span key={v} className="grid">{navBtn(v,label)}</span>)}
-          {authPending?<span className="auth-pending" aria-busy="true" aria-label="Checking account">Checking account…</span>:<span className="grid">{account.data?.user?navBtn("account","Account"):navBtn("login","Log in")}</span>}
+          {authPending?<span className="auth-pending skeleton" aria-busy="true" aria-label="Checking account" role="status" />:<span className="grid">{account.data?.user?navBtn("account","Account"):navBtn("login","Log in")}</span>}
         </nav>
         <p className="mt-auto text-xs leading-relaxed text-stone-400">Real data only. DGCA rules decide rights — AI never does.</p>
       </aside> : null}
@@ -1002,13 +1051,13 @@ export function App() {
           {navBtn("dashboard", "Dashboard", "Dash")}
           {navBtn("weather", "Fog watch", "Fog")}
           {navBtn("rights", "DGCA rights", "DGCA")}
-          {authPending ? <span className="auth-pending" aria-busy="true" aria-label="Checking account">Checking…</span> : account.data?.user ? navBtn("account", "Account", "Account") : navBtn("login", "Log in", "Log in")}
+          {authPending ? <span className="auth-pending skeleton" aria-busy="true" aria-label="Checking account" role="status" /> : account.data?.user ? navBtn("account", "Account", "Account") : navBtn("login", "Log in", "Log in")}
           <span
             className="ml-auto inline-flex min-w-0 max-w-[13rem] items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--dim)]"
             title={ownerMode ? "Owner mode" : account.data?.user ? `Signed in as ${account.data.user.email}` : "Guest — checking is free; log in to save cases"}
           >
             <UserRound className="h-3.5 w-3.5" aria-hidden />
-            <span className="hidden truncate sm:inline" title={account.data?.user?.email}>{authPending ? "Checking…" : ownerMode ? "Owner mode" : account.data?.user ? account.data.user.email : "Guest · this browser"}</span>
+            <span className="hidden truncate sm:inline" title={account.data?.user?.email}>{authPending ? "…" : ownerMode ? "Owner mode" : account.data?.user ? account.data.user.email : "Guest · this browser"}</span>
             {ownerMode ? <span className="rounded-full bg-[var(--accent-strong)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--on-accent)]">Owner</span> : null}
           </span>
           <a
@@ -1086,7 +1135,9 @@ export function App() {
           </p>
           <p className="mt-2">
             FogRescue is an independent tool. It is not affiliated with, endorsed by, or connected to the DGCA, the Ministry
-            of Civil Aviation, AirSewa, or any airline.
+            of Civil Aviation, AirSewa, or any airline. Family-share links expire in 7 days and can be revoked by the traveller;
+            exported files contain your case details (PNRs masked) — store them like documents, not screenshots. Rebooking options
+            shown are official airline channels only, never live seat availability.
           </p>
           <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
             <a className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline" href="https://www.goindigo.in/content/dam/s6web/in/en/assets/static-pages/conditions-of-carriage/D3M_M4_R4_Jan2023.pdf" target="_blank" rel="noreferrer">
@@ -1114,7 +1165,7 @@ export function App() {
 
 // Phase 1: report a wrong rule / bounced grievance email. No personal
 // data asked; server masks anything pasted by mistake.
-function ReportIssue() {
+function ReportIssue({ compact = false }: { compact?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"wrong_rule" | "bounced_email" | "other">("wrong_rule");
   const [airline, setAirline] = useState("");
@@ -1130,7 +1181,7 @@ function ReportIssue() {
     return (
       <p className="mt-4">
         <button type="button" onClick={() => setOpen(true)} className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline">
-          Report a wrong rule or bounced email
+          {compact ? "Report a wrong rule here" : "Report a wrong rule or bounced email"}
         </button>
       </p>
     );
@@ -1644,6 +1695,23 @@ function CheckRights({
   const [error, setError] = useState("");
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [scenarioChosen, setScenarioChosen] = useState(extractionNotes.length > 0);
+  const [showOptional, setShowOptional] = useState(extractionNotes.length > 0);
+  // Draft autosave (facts + evidence only, never PNR/name/email) so a
+  // stressed passenger on a weak airport network loses nothing.
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("fogrescue-check-draft");
+      if (raw && extractionNotes.length === 0 && !facts.airline && !facts.flightNumber) {
+        const d = JSON.parse(raw) as { facts?: Facts; evidence?: string };
+        if (d.facts) { setFacts({ ...EMPTY_FACTS, ...d.facts }); setScenarioChosen(true); }
+        if (d.evidence) setEvidence(d.evidence);
+      }
+    } catch { /* draft is best-effort */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    try { localStorage.setItem("fogrescue-check-draft", JSON.stringify({ facts, evidence })); } catch { /* best-effort */ }
+  }, [facts, evidence]);
   const verdictRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setBannerDismissed(false);
@@ -1678,7 +1746,7 @@ function CheckRights({
     <main className="mx-auto max-w-6xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
       <h1 className="font-display text-3xl font-semibold sm:text-4xl">Check your rights</h1>
       <p className="mt-2 max-w-2xl text-base leading-relaxed text-[var(--dim)]">
-        Confirm the facts below. The verdict comes from a fixed DGCA rules table — the same clauses an airline or AirSewa officer
+        Step 1: what happened, the reason, and the date. Optional details can wait. Confirm the facts below. The verdict comes from a fixed DGCA rules table — the same clauses an airline or AirSewa officer
         will check — never from a guess. Anything left as “Not sure” is treated as needs-information, never as a “no”.
       </p>
 
@@ -1750,9 +1818,7 @@ function CheckRights({
             <Field label="To">
               <input {...FIELDS.checkRights.destination} aria-label="To airport or city" className={inputCls} value={facts.destination} onChange={(e) => set("destination", e.target.value)} placeholder="Hyderabad (HYD)" />
             </Field>
-            <Field label="Flight date (day/month/year)" hint={facts.flightDate ? `We read this as ${facts.flightDate.split("-").reverse().join("/")} (DD/MM/YYYY).` : "Indian format: day first, then month."}>
-              <input aria-label="Flight date" type="date" lang="en-IN" className={inputCls} value={/^\d{4}-\d{2}-\d{2}$/.test(facts.flightDate) ? facts.flightDate : ""} onChange={(e) => set("flightDate", e.target.value)} />
-            </Field>
+            <DateField label="Flight date (DD/MM/YYYY)" value={facts.flightDate} onChange={(iso) => set("flightDate", iso)} />
             <Field label="Scheduled departure time">
               <input aria-label="Scheduled departure time" type="time" className={inputCls} value={/^\d{2}:\d{2}$/.test(facts.departureTime) ? facts.departureTime : ""} onChange={(e) => set("departureTime", e.target.value)} />
             </Field>
@@ -1788,6 +1854,10 @@ function CheckRights({
             )}
           </div>
 
+          <button type="button" aria-expanded={showOptional} onClick={() => setShowOptional((v) => !v)} className={btnGhost}>
+            {showOptional ? "Hide optional details" : "Add optional details (booking, payment, downgrade)"}
+          </button>
+          {showOptional ? <>
           <div className="grid gap-4 sm:grid-cols-2">
             <Segmented
               label="Booked through"
@@ -1856,6 +1926,7 @@ function CheckRights({
           <Field label="Reason in the airline's words" hint="Copy it exactly if you have it — it matters for the weather exception.">
             <input {...FIELDS.checkRights.reasonText} aria-label="Reason in the airline's words" className={inputCls} value={facts.reasonText} onChange={(e) => set("reasonText", e.target.value)} placeholder="e.g. low visibility / fog at Delhi" />
           </Field>
+          </> : null}
           <Field label="Airline message (evidence)">
             <textarea {...FIELDS.checkRights.evidenceText} aria-label="Airline message evidence" className={inputCls} rows={3} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Paste the SMS/email here so it stays with your case." />
           </Field>
@@ -1878,9 +1949,10 @@ function CheckRights({
               <section aria-label="Hindi claim letter" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
                 <h3 className="font-bold">हिंदी दावा पत्र (Hindi claim letter)</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">Same DGCA clauses, in Hindi. Review it, add your name/contact, and send it yourself — FogRescue never sends it for you.</p>
-                <textarea aria-label="Hindi claim letter text" readOnly rows={10} value={result.hindiLetter} className={cx(inputCls, "mt-3 text-sm leading-relaxed")} />
+                <p className="mt-2 text-xs font-semibold text-[var(--dim)]">Identifiers masked on screen for screenshot safety. Copy uses the real letter.</p>
+                <textarea aria-label="Hindi claim letter text" readOnly rows={10} value={maskIdentifiers(result.hindiLetter)} className={cx(inputCls, "mt-3 text-sm leading-relaxed")} />
                 <button type="button" className={cx(btnGhost, "mt-3")} onClick={async () => { try { await navigator.clipboard.writeText(result.hindiLetter); setHindiCopied(true); } catch { setHindiCopied(false); } }}>
-                  <ClipboardCopy className="h-4 w-4" aria-hidden /> {hindiCopied ? "Copied!" : "Copy Hindi letter"}
+                  <ClipboardCopy className="h-4 w-4" aria-hidden /> {hindiCopied ? "Copied!" : "Copy Hindi letter with real details"}
                 </button>
               </section>
               <section aria-label="Save as a case" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
@@ -1994,7 +2066,7 @@ function CasesList({ onOpen, onCheck, onLogin }: { onOpen: (id: number) => void;
           {account.data?.user
             ? "Account cases are available after login on any device. Any older guest cases in this browser are shown only while their private access key remains here."
             : "Cases below are older guest cases unlocked by a private key stored only in this browser. If you clear browser data, that key cannot be recovered. New cases are saved to an account."}
-          {" "}Finished cases are automatically deleted {account.data?.retentionDays ?? 180} days after their last update; download your letter and AirSewa pack if you need them longer.
+          {" "}Export and delete-account controls live only in Account, behind stronger confirmation. Finished cases are automatically deleted {account.data?.retentionDays ?? 180} days after their last update; download your letter and AirSewa pack if you need them longer.
         </p>
         {!account.data?.user && !account.data?.ownerMode ? <button type="button" onClick={onLogin} className={`${btnGhost} mt-3`}>Log in to save cases</button> : null}
         {(account.data?.ownerMode || ownerHash) ? (
@@ -2210,6 +2282,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   });
   const [letter, setLetter] = useState<string | null>(null);
   const [letterLang, setLetterLang] = useState<"en" | "hi">("en");
+  const [revealLetter, setRevealLetter] = useState(false);
   const [reply, setReply] = useState("");
   const [analysis, setAnalysis] = useState<ApiResponse<typeof api, "analyseReply"> | null>(null);
   const [noteTitle, setNoteTitle] = useState("");
@@ -2521,13 +2594,19 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               <button type="button" aria-pressed={letterLang === "en"} onClick={() => setLetterLang("en")} className={cx("rounded-full px-3 py-1 text-sm font-bold", letterLang === "en" ? "bg-[var(--accent-strong)] text-[var(--on-accent)]" : "text-[var(--dim)]")}>English letter</button>
               <button type="button" aria-pressed={letterLang === "hi"} onClick={() => setLetterLang("hi")} className={cx("rounded-full px-3 py-1 text-sm font-bold", letterLang === "hi" ? "bg-[var(--accent-strong)] text-[var(--on-accent)]" : "text-[var(--dim)]")}>हिंदी पत्र</button>
             </div>
+            <p className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--dim)]">
+              {revealLetter ? "Real identifiers visible — do not screenshot or share this view." : "Identifiers masked on screen for screenshot safety."}
+              <button type="button" aria-pressed={revealLetter} onClick={() => setRevealLetter((v) => !v)} className="font-bold text-[var(--accent)] underline-offset-2 hover:underline">
+                {revealLetter ? "Mask identifiers" : "Reveal real details to edit"}
+              </button>
+            </p>
             <textarea
               {...FIELDS.saveClaimLetter.letter} aria-label="Claim letter text"
-              className={cx(inputCls, "mt-4 font-mono text-[13px] leading-relaxed")}
+              className={cx(inputCls, "mt-2 font-mono text-[13px] leading-relaxed")}
               rows={16}
-              value={letterText}
-              readOnly={letterLang === "hi"}
-              onChange={(e) => { if (letterLang === "en") setLetter(e.target.value); }}
+              value={revealLetter ? letterText : maskIdentifiers(letterText)}
+              readOnly={letterLang === "hi" || !revealLetter}
+              onChange={(e) => { if (letterLang === "en" && revealLetter) setLetter(e.target.value); }}
             />
             {contactsQ.data?.contacts ? (
               <div className="mt-3 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed">
@@ -2559,6 +2638,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
                 Use the Nodal Officer address published on the airline's own grievance page — FogRescue never guesses an address.
               </p>
             ) : null}
+            <p className="mt-2 text-xs text-[var(--dim)]">Contact bounced or wrong? <ReportIssue compact /></p>
             <div className="mt-3">
               <Field label="Send to (airline email)" hint="Pick a verified contact above, or paste one from the airline's grievance page.">
                 <input aria-label="Airline email address" type="email" className={inputCls} value={nodalEmail} onChange={(e) => setNodalEmail(e.target.value)} placeholder="nodal@airline.example" />
@@ -2566,10 +2646,10 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
             </div>
             <div className="mt-4 flex flex-wrap gap-2.5">
               <button type="button" onClick={() => void copyText(letterText, "Claim letter")} className={btnPrimary}>
-                <ClipboardCopy className="h-4 w-4" aria-hidden /> Copy letter
+                <ClipboardCopy className="h-4 w-4" aria-hidden /> Copy letter with real details
               </button>
               <button type="button" onClick={() => downloadPdf("fogrescue-claim-letter.pdf", "Claim letter to the airline", englishLetter)} className={btnGhost}>
-                <Download className="h-4 w-4" aria-hidden /> Download letter PDF
+                <Download className="h-4 w-4" aria-hidden /> Download letter PDF (real details)
               </button>
               <a href={mailto} className={btnGhost}>
                 <Send className="h-4 w-4" aria-hidden /> Open in my mail app
@@ -2856,6 +2936,7 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
 }
 
 function RightsLibrary({ onCheck }: { onCheck: () => void }) {
+  const [scenarioFilter, setScenarioFilter] = useState<string>("all");
   const sections: { title: string; icon: typeof Plane; rows: [string, string, string][] }[] = [
     {
       title: "Flight cancelled by the airline",
@@ -2923,8 +3004,13 @@ function RightsLibrary({ onCheck }: { onCheck: () => void }) {
         </p>
       </div>
 
+      <nav aria-label="Rights contents" className="sticky top-2 z-10 mt-6 flex flex-wrap gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">
+        {[["all","All scenarios"],...sections.map((s)=>[s.title,s.title] as [string,string])].map(([v,label]) => (
+          <button key={v} type="button" aria-pressed={scenarioFilter===v} onClick={() => setScenarioFilter(v!)} className="filter-chip">{label}</button>
+        ))}
+      </nav>
       <div className="mt-8 space-y-8">
-        {sections.map((s) => (
+        {sections.filter((s) => scenarioFilter === "all" || s.title === scenarioFilter).map((s) => (
           <section key={s.title} aria-label={s.title} className="overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)]">
             <h2 className="flex items-center gap-2.5 border-b border-[var(--border)] bg-[var(--surface-2)] px-5 py-4 text-lg font-bold sm:px-7">
               <s.icon className="h-5 w-5 text-[var(--accent)]" aria-hidden /> {s.title}
