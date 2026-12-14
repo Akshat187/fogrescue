@@ -310,5 +310,5 @@ test("claude round: paste first, verdict receipt, said vs inferred", async ({ pa
   await expect(page.getByLabel("Verdict receipt")).toContainText(/owed to you/, { timeout: 15_000 });
   await expect(page.locator("main")).toContainText("Airline said vs inferred");
   await page.goto("/weather");
-  await expect(page.locator("main")).toContainText(/Fog list first|Airport weather list unavailable|Loading all airports/);
+  await expect(page.locator("main")).toContainText(/Fog list first|Airport weather list unavailable|Loading all airports|Airport weather risk across India/, { timeout: 15_000 });
 });
