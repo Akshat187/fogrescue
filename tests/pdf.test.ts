@@ -85,3 +85,29 @@ test("homepage background: premium fog runway, no cartoon plane silhouette", () 
   assert.match(svg, /runway/i);
   assert.match(svg, /fog/i);
 });
+
+test("live bugs: north map labels spread, tooltip, auth pending, hero top, nav pill", async () => {
+  const { fogPillarHeight, mapLabelOffset, projectIndia } = await import("../client/src/weather.ts");
+  const north: Record<string,[number,number]> = { SXR:[33.9871,74.7742], ATQ:[31.7096,74.7973], IXC:[30.6735,76.7885], DEL:[28.5562,77.1], JAI:[26.8242,75.8122] };
+  const boxes = Object.entries(north).map(([code,[lat,lon]]) => {
+    const pt = projectIndia(lat,lon), off = mapLabelOffset(code);
+    const x = pt.x + off.dx, y = pt.y - fogPillarHeight("severe") + off.dy;
+    const w = 20; // ~3 chars at 8.5px
+    return { code, x1: off.anchor==="end"?x-w:off.anchor==="middle"?x-w/2:x, x2: off.anchor==="end"?x:off.anchor==="middle"?x+w/2:x+w, y };
+  });
+  for (let i=0;i<boxes.length;i++) for (let j=i+1;j<boxes.length;j++) {
+    const a=boxes[i]!, b=boxes[j]!;
+    const overlap = a.x1 < b.x2 && b.x1 < a.x2 && Math.abs(a.y-b.y) < 9;
+    assert.equal(overlap, false, `${a.code}/${b.code} labels overlap ${JSON.stringify([a,b])}`);
+  }
+  assert.equal(mapLabelOffset("ATQ").anchor, "end");
+  assert.equal(mapLabelOffset("IXC").anchor, "start");
+  const app = read("../client/src/App.tsx"), css = read("../client/src/theme.css");
+  assert.match(app, /map-tooltip/); assert.match(app, /onMouseEnter=\{\(\)=>setHoverCode/);
+  assert.match(app, /data-iata=\{e\.airport\.iata\}/); assert.match(app, /className="map-hit"/);
+  assert.match(app, /authPending \? <span className="auth-pending"/);
+  assert.match(app, /hero-bg absolute inset-0/); assert.match(css, /\.hero-bg\{object-position:72% 16%\}/);
+  assert.match(css, /\.nav-pill:not\(\[aria-current="page"\]\):hover/);
+  assert.match(css, /\.desktop-rail nav button:not\(\[aria-current="page"\]\):hover/);
+  assert.match(css, /\.weather-map-dot text\{pointer-events:none\}/);
+});

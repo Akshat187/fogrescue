@@ -3,7 +3,7 @@
   <desc id="desc">Subtle amber runway edge lights receding into layered winter fog under a deep navy sky.</desc>
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#040b18"/>
+      <stop offset="0" stop-color="#0a1e38"/>
       <stop offset="0.42" stop-color="#0a1a30"/>
       <stop offset="0.66" stop-color="#27435f"/>
       <stop offset="0.78" stop-color="#5d7d99"/>
@@ -39,6 +39,19 @@
 
   <rect width="1600" height="900" fill="url(#sky)"/>
   <rect width="1600" height="900" fill="url(#horizonGlow)"/>
+
+  <!-- Top-of-hero fog + distant tower lights: background must read
+       from the very top of the hero, not only at the runway bottom. -->
+  <ellipse cx="1240" cy="70" rx="620" ry="110" fill="#9fc0dd" opacity="0.20" filter="url(#blur28)"/>
+  <ellipse cx="420" cy="30" rx="520" ry="90" fill="#7fa8cc" opacity="0.14" filter="url(#blur28)"/>
+  <path d="M-60 150 C 360 110, 720 176, 1120 138 S 1480 112, 1680 152" fill="none" stroke="#e8f0f8" stroke-width="34" stroke-linecap="round" opacity="0.13" filter="url(#blur14)"/>
+  <path d="M-60 268 C 420 228, 820 292, 1240 252 S 1520 232, 1680 268" fill="none" stroke="#dbe7f2" stroke-width="26" stroke-linecap="round" opacity="0.10" filter="url(#blur14)"/>
+  <g>
+    <circle cx="1330" cy="118" r="34" fill="url(#lamp)"/><circle cx="1330" cy="118" r="4" fill="#fff3d6"/>
+    <circle cx="1428" cy="176" r="26" fill="url(#lamp)"/><circle cx="1428" cy="176" r="3.2" fill="#fff3d6"/>
+    <circle cx="1246" cy="206" r="22" fill="url(#lamp)"/><circle cx="1246" cy="206" r="2.8" fill="#fff3d6"/>
+    <circle cx="1510" cy="96" r="20" fill="url(#lamp)"/><circle cx="1510" cy="96" r="2.6" fill="#fff3d6"/>
+  </g>
 
   <!-- Far fog shelf on the horizon -->
   <ellipse cx="1150" cy="612" rx="720" ry="90" fill="#c9d9ea" opacity="0.30" filter="url(#blur28)"/>

@@ -388,3 +388,58 @@ test("3d map: toggle, markers keyboard, labels present", async ({ page }) => {
     await expect(page.locator("main")).toContainText(/Flat fog map|3D fog map/);
   }
 });
+
+test("live bugs: hero bg at top, nav hover pill, computed cursors", async ({ page }) => {
+  await page.goto("/");
+  const hero = page.locator("img.hero-bg");
+  await expect(hero).toBeVisible();
+  const heroInfo = await hero.evaluate((e) => {
+    const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    const sr = e.parentElement!.getBoundingClientRect(); return { top: r.top - sr.top, height: r.height, objectPosition: cs.objectPosition, opacity: cs.opacity };
+  });
+  expect(heroInfo.top).toBeLessThanOrEqual(1);
+  expect(heroInfo.height).toBeGreaterThan(300);
+  expect(heroInfo.objectPosition).toContain("16%");
+  expect(heroInfo.opacity).toBe("1");
+  // Nav hover pill: inactive nav button gains a background on hover.
+  const nav = page.locator("nav button.nav-pill:not([aria-current='page']):visible").first();
+  const before = await nav.evaluate((e) => getComputedStyle(e).backgroundColor);
+  await nav.hover();
+  await page.waitForTimeout(250);
+  const after = await nav.evaluate((e) => ({ bg: getComputedStyle(e).backgroundColor, cursor: getComputedStyle(e).cursor }));
+  expect(after.bg).not.toBe(before);
+  expect(after.cursor).toBe("pointer");
+  const cursors = await page.evaluate(() => {
+    const pick = (sel: string) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).cursor : "missing:" + sel; };
+    return { textarea: pick("textarea"), summary: pick("summary"), link: pick("footer a") };
+  });
+  expect(cursors.textarea).toBe("text");
+  if (!cursors.summary.startsWith("missing")) expect(cursors.summary).toBe("pointer");
+  expect(cursors.link).toBe("pointer");
+});
+
+test("live bugs: auth pending placeholder, no Log in flicker", async ({ page }) => {
+  await page.route("**/actions", async (route) => {
+    const body = route.request().postData() ?? "";
+    if (body.includes('"getAccount"')) {
+      await new Promise((r) => setTimeout(r, 900));
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ result: { user: null, ownerMode: false } }) });
+    } else await route.continue();
+  });
+  await page.goto("/");
+  await expect(page.locator(".auth-pending:visible").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log in", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Log in", exact: true }).first()).toBeVisible({ timeout: 5000 });
+});
+
+test("live bugs: 3D map ATQ hover tooltip + pointer cursor", async ({ page }) => {
+  await page.goto("/weather");
+  const atq = page.locator('.weather-map-dot[data-iata="ATQ"]');
+  await expect(atq).toBeVisible({ timeout: 20_000 });
+  expect(await atq.evaluate((e) => getComputedStyle(e).cursor)).toBe("pointer");
+  await atq.locator(".map-marker").hover({ force: true });
+  const tip = page.locator(".map-tooltip");
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText(/Amritsar \(ATQ\)/);
+  await expect(tip).toContainText(/Visibility|Unavailable/);
+});
