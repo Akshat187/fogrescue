@@ -206,3 +206,10 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   API with download fallback (no wa.me text link for the report; family
   link/ETA text shares unchanged). Hindi letter stays copy-only (PDF
   font is Latin-only, never silently strip Devanagari).
+- Cursor/3D-map/hero round (14 Dec 2026): pointer cursor restored on all
+  clickables (Tailwind v4 default was dead), hover/active states, text
+  cursor in inputs. Fog map is 3D (tilt, extruded outline, fog pillars by
+  band, offset labels BOM/PNQ/BLR no overlap, 2D toggle, reduced-motion
+  flat, accessible list fallback unchanged). Homepage hero is a subtle
+  premium fog-runway scene (edge lights into fog, grain, no plane
+  silhouette/cartoon).

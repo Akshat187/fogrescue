@@ -52,3 +52,36 @@ test("login page: visible details, show password, hints", () => {
   assert.match(app, /showPw \? "Hide" : "Show"/);
   assert.match(app, /no account needed/);
 });
+
+test("cursor: pointer on all clickables, not-allowed disabled, text in inputs", () => {
+  const css = read("../client/src/theme.css");
+  assert.match(css, /button:not\(:disabled\),a\[href\]/);
+  assert.match(css, /\[role="button"\]:not\(\[aria-disabled="true"\]\),summary,select/);
+  assert.match(css, /button:disabled,\[aria-disabled="true"\]\{cursor:not-allowed\}/);
+  assert.match(css, /textarea\{cursor:text\}/);
+  assert.match(css, /@media\(hover:hover\)/);
+});
+
+
+test("3D fog map: pillar heights, label offsets avoid BOM/PNQ and BLR overlap, list fallback stays", async () => {
+  const { fogPillarHeight, mapLabelOffset, projectIndia } = await import("../client/src/weather.ts");
+  assert.ok(fogPillarHeight("severe") > fogPillarHeight("high"));
+  assert.ok(fogPillarHeight("high") > fogPillarHeight("low"));
+  const bom = projectIndia(19.0896, 72.8656), pnq = projectIndia(18.5822, 73.9197);
+  const bl = mapLabelOffset("BOM"), pl = mapLabelOffset("PNQ");
+  assert.equal(bl.anchor, "end"); assert.equal(pl.anchor, "start");
+  assert.ok(bom.x + bl.dx < pnq.x + pl.dx - 20, "BOM/PNQ labels separated");
+  assert.equal(mapLabelOffset("BLR").anchor, "end");
+  const app = read("../client/src/App.tsx");
+  assert.match(app, /3D fog map/);
+  assert.match(app, /Switch to 2D/);
+  assert.match(app, /accessible list beside the map/);
+  assert.match(app, /Fog list first/);
+});
+
+test("homepage background: premium fog runway, no cartoon plane silhouette", () => {
+  const svg = read("../client/src/assets/fog-runway-hero.svg");
+  assert.doesNotMatch(svg, /aircraft|aeroplane|silhouette|Parked/i);
+  assert.match(svg, /runway/i);
+  assert.match(svg, /fog/i);
+});

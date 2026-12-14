@@ -106,3 +106,26 @@ export function visibilityBarPct(visibilityM: number | null | undefined): number
   if (visibilityM == null || !Number.isFinite(visibilityM) || visibilityM < 0) return null;
   return Math.min(100, Math.round(Math.sqrt(Math.min(visibilityM, 10000) / 10000) * 100));
 }
+
+/** 3D fog map: pillar height by indicator band (severe tallest). */
+export function fogPillarHeight(band: string): number {
+  return band === "severe" ? 34 : band === "high" ? 26 : band === "moderate" ? 18 : band === "low" ? 10 : 6;
+}
+
+/** Label offsets (dx, dy, anchor) so close airports never overlap:
+ * BOM/PNQ (Mumbai/Pune) and BLR with HYD/MAA are the tight clusters. */
+export const MAP_LABEL_OFFSETS: Record<string, { dx: number; dy: number; anchor: "start" | "end" | "middle" }> = {
+  BOM: { dx: -9, dy: 2, anchor: "end" },
+  PNQ: { dx: 9, dy: 10, anchor: "start" },
+  BLR: { dx: -9, dy: 8, anchor: "end" },
+  HYD: { dx: 9, dy: -4, anchor: "start" },
+  MAA: { dx: 9, dy: 6, anchor: "start" },
+  DEL: { dx: 9, dy: -4, anchor: "start" },
+  LKO: { dx: 9, dy: 8, anchor: "start" },
+  IXC: { dx: -9, dy: -2, anchor: "end" },
+  CCU: { dx: 9, dy: 4, anchor: "start" },
+  PAT: { dx: 9, dy: -6, anchor: "start" },
+};
+export function mapLabelOffset(iata: string) {
+  return MAP_LABEL_OFFSETS[iata] ?? { dx: 9, dy: 3, anchor: "start" as const };
+}
