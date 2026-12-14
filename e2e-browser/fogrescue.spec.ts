@@ -506,3 +506,29 @@ test("consensus fixes: hidden admin, guest clarity, family recovery, login", asy
   const pasteTop = await page.locator("#sms-input").evaluate((e) => e.getBoundingClientRect().top + window.scrollY);
   expect(pasteTop).toBeLessThan(900);
 });
+
+test("warm ivory terracotta: sms hero, next strip, tabular, 48px actions", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".sms-hero")).toBeVisible();
+  await expect(page.getByLabel("What happens next")).toContainText(/confirm the details we spotted/);
+  const styles = await page.evaluate(() => {
+    const hero = document.querySelector(".sms-hero")!;
+    const body = getComputedStyle(document.body);
+    return {
+      bg: body.backgroundColor,
+      heroBorderTop: getComputedStyle(hero).borderTopColor,
+      tabular: body.fontVariantNumeric,
+    };
+  });
+  // Ivory page (250,246,238), terracotta hero edge (194,65,12).
+  expect(styles.bg).toBe("rgb(250, 246, 238)");
+  expect(styles.heroBorderTop).toBe("rgb(194, 65, 12)");
+  expect(styles.tabular).toContain("tabular-nums");
+  for (const name of [/Check my rights/, /Try a DEMO sample message/, /Enter details manually/]) {
+    const box = await page.getByRole("button", { name }).first().boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
+  }
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
+  const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+});

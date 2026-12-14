@@ -51,7 +51,7 @@ export const RISK_COLORS: Record<FogRiskBand, string> = {
   high: "#c2410c",
   moderate: "#b45309",
   low: "#15803d",
-  unknown: "#6b7280",
+  unknown: "#80716b",
 };
 
 /** Legend rows: band, visibility threshold, plain meaning. */
