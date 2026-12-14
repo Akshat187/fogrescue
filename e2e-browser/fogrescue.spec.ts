@@ -280,3 +280,80 @@ test("ui v4: cockpit instruments, decision cockpit evidence checklist no fake pe
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
   expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
 });
+
+test("gemini round: sms triage + pii xray, entitlement ladder, gate agent card", async ({ page }) => {
+  // Scroll targets to viewport centre first: fixed bottom nav / sticky bars
+  // can cover a button at the scroll position Playwright picks on mobile CI.
+  const tap = async (loc: ReturnType<typeof page.getByRole>) => {
+    await loc.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await loc.click();
+  };
+  await page.goto("/");
+  await tap(page.getByRole("button", { name: /Try a DEMO sample message/ }));
+  await expect(page.locator("main")).toContainText("SMS triage");
+  await expect(page.locator("main")).toContainText("Cancellation spotted");
+  await expect(page.locator("main")).toContainText("PII x-ray");
+  await expect(page.locator("main")).toContainText(/PNR X7••••Q/);
+  await expect(page.locator("main")).not.toContainText("PNR X7K2PQ — masked");
+  await tap(page.locator("main").getByRole("button", { name: "Check my rights", exact: true }));
+  await tap(page.getByRole("button", { name: /Show my rights/ }));
+  await expect(page.locator("main")).toContainText("Entitlement ladder", { timeout: 15_000 });
+  await tap(page.getByRole("button", { name: "Show gate agent" }));
+  await expect(page.getByLabel("Show gate agent card")).toContainText("No PNR on this card");
+  await expect(page.getByLabel("Show gate agent card")).not.toContainText("X7K2PQ");
+  await tap(page.getByRole("button", { name: "Close gate agent card" }));
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
+  const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+});
+
+test("claude round: paste first, verdict receipt, said vs inferred", async ({ page }) => {
+  const tap = async (loc: ReturnType<typeof page.getByRole>) => {
+    await loc.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await loc.click();
+  };
+  await page.goto("/");
+  await expect(page.locator("main")).toContainText("Step 1 · Paste first");
+  await tap(page.getByRole("button", { name: /Try a DEMO sample message/ }));
+  await tap(page.locator("main").getByRole("button", { name: "Check my rights", exact: true }));
+  await tap(page.getByRole("button", { name: /Show my rights/ }));
+  await expect(page.getByLabel("Verdict receipt")).toContainText(/owed to you/, { timeout: 15_000 });
+  await expect(page.locator("main")).toContainText("Airline said vs inferred");
+  await page.goto("/weather");
+  await expect(page.locator("main")).toContainText(/Fog list first|Airport weather list unavailable|Loading all airports|Airport weather risk across India/, { timeout: 15_000 });
+});
+
+test("tester: login details, verdict no overflow, PDF download + WhatsApp PDF fallback", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByLabel("What an account gives you")).toContainText("Saved cases");
+  await page.getByLabel("Password", { exact: true }).fill("secret123");
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("secret123");
+  await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /Try a DEMO sample message/ }).click();
+  await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
+  await page.getByRole("button", { name: /Show my rights/ }).click();
+  await expect(page.locator("main")).toContainText("Entitlement ladder", { timeout: 15_000 });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  const chipOverflow = await page.evaluate(() =>
+    [...document.querySelectorAll(".clause-badge")].some((e) => e.scrollWidth > e.clientWidth + 1));
+  expect(chipOverflow).toBe(false);
+
+  const dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download PDF", exact: true }).click();
+  const download = await dl;
+  expect(download.suggestedFilename()).toBe("fogrescue-rights-report.pdf");
+  const path = await download.path();
+  const fs = await import("node:fs");
+  expect(fs.readFileSync(path!, "utf8").startsWith("%PDF-")).toBe(true);
+
+  // Headless Chromium has no file-share target: WhatsApp button must fall
+  // back to downloading the PDF (never a wa.me text link).
+  const dl2 = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Share PDF on WhatsApp/ }).click();
+  expect((await dl2).suggestedFilename()).toBe("fogrescue-rights-report.pdf");
+  await expect(page.locator("main")).toContainText(/attach it in WhatsApp/);
+});

@@ -1042,7 +1042,7 @@ export const Actions = {
         events: events.map((e) => ({ title: e.title, detail: e.detail, eventDate: e.eventDate })),
       });
       await logEvent(ctx, "airsewa_pack");
-      return { filename: `fogrescue-airsewa-pack-case-${row.id}.txt`, content };
+      return { filename: `fogrescue-airsewa-pack-case-${row.id}.pdf`, content };
     },
   }),
 

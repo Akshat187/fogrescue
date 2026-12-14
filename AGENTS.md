@@ -187,3 +187,22 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   next action) + timeline panel, desktop left rail (lg+, header
   hidden) + mobile companion bottom nav with active state. UI only;
   DGCA/server untouched. Tests tests/ui.test.ts v4 + Playwright v4.
+- Gemini round (13 Dec 2026, Neon — Nano model does not exist in
+  either Gemini account picker; never claim Nano was used): tarmac
+  boarding-pass stub, local SMS triage + PII x-ray (masked, decides
+  nothing), entitlement ladder (strongest first), Show gate agent
+  card (no PNR), evidence locker (present/missing counts, no /100).
+- Claude round (13 Dec 2026): paste-first hero label, verdict
+  receipt (owed/not owed/needs proof counts from real items),
+  airline-said vs inferred panel, sticky deadline bottom bar on
+  case page, fog list first on mobile with stale rows hatched,
+  trust strip retained.
+- Screenshot-bug + PDF round (14 Dec 2026): clause/status chips wrap
+  (no nowrap overflow), rule-trace detail in minmax(0,1fr) column (was
+  one-word lines in node column), layout grids minmax(0,...). Login page
+  shows account benefits + show/hide password + hints. Downloads are
+  branded PDFs (client/src/pdf.ts, no deps): AirSewa pack, claim letter,
+  rights report — never .txt. WhatsApp shares the PDF file via Web Share
+  API with download fallback (no wa.me text link for the report; family
+  link/ETA text shares unchanged). Hindi letter stays copy-only (PDF
+  font is Latin-only, never silently strip Devanagari).

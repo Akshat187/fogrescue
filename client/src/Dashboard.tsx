@@ -104,7 +104,7 @@ function CellList({ title, cells }: { title: string; cells: Array<{ label: strin
 export function CommunityPanel() {
   const q = useQuery({ queryKey: ["community"], queryFn: () => api.communityAnalytics({}), staleTime: 300_000 });
   return (
-    <section aria-labelledby="community-heading" className="panel p-5 sm:p-6">
+    <section aria-labelledby="community-heading" className="panel evidence-locker p-5 sm:p-6">
       <p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">Community · unverified</p>
       <h2 id="community-heading" className="font-display mt-1 text-2xl font-semibold">What passengers are reporting</h2>
       {q.isPending ? <div role="status" aria-label="Loading community figures"><p className="mt-2 text-sm text-[var(--dim)]">Loading community figures…</p><div className="skeleton mt-3 h-20" aria-hidden /></div> : null}
@@ -191,7 +191,7 @@ export function DocumentsPanel({ caseId, accessToken }: { caseId: number; access
 
   return (
     <section aria-labelledby="documents-heading" className="panel p-5 sm:p-6">
-      <h2 id="documents-heading" className="font-display text-2xl font-semibold">Evidence documents</h2>
+      <h2 id="documents-heading" className="font-display text-2xl font-semibold">Evidence locker</h2>
       <p className="mt-1 text-sm text-[var(--dim)]">
         Attach your ticket, cancellation SMS screenshot, boarding pass, airline reply, refund proof or bills
         (PDF/PNG/JPG/WebP/text, up to ~1.5 MB). FogRescue checks the real file type, fingerprints it to catch
@@ -213,7 +213,7 @@ export function DocumentsPanel({ caseId, accessToken }: { caseId: number; access
       {q.data ? (
         <>
           <p className="mt-4 text-sm">
-            Evidence score: <strong>{q.data.evidence.score}/100 ({q.data.evidence.level})</strong>
+            Evidence locker: <strong>{q.data.evidence.present.length} kind{q.data.evidence.present.length === 1 ? "" : "s"} present · {q.data.evidence.missing.length} missing</strong> ({q.data.evidence.level})
             {q.data.evidence.present.length ? <> · Have: {q.data.evidence.present.join(", ")}</> : null}
             {q.data.evidence.missing.length ? <> · Missing: {q.data.evidence.missing.join(", ")}</> : null}
           </p>

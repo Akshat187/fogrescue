@@ -9,7 +9,7 @@ test("contrast: light dashboard forces dark text tokens in both OS modes", () =>
   assert.match(tail, /--bg:#f4f6fa/);
   assert.doesNotMatch(tail, /--text:#eef3f8/);
   const app = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf8");
-  assert.match(app, /mode==="login"\?"Log in"/);
+  assert.match(app, /mode === "login" \? "Log in"/);
   assert.doesNotMatch(app, /has no user accounts/);
   assert.ok(app.indexOf("<BackBar") < app.indexOf('view === "check"'), "back bar renders before check view (top)");
 });
