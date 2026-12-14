@@ -41,7 +41,7 @@ import { ocrScreenshot, validateScreenshotFile } from "./ocr";
 import heroImg from "./assets/fog-runway-hero.svg";
 import { DelayedPage, FamilyPage } from "./Delayed";
 import { formatIstDateTime, formatIstTime, istToday, IST_TIME_ZONE } from "./ist";
-import { filterWeatherEntries, searchWeatherEntries, visibilityBarPct, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, lastSuccessfulFetchAt, oldestSuccessfulFetchAt, projectIndia, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
+import { filterWeatherEntries, searchWeatherEntries, visibilityBarPct, fogPillarHeight, mapLabelOffset, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, lastSuccessfulFetchAt, oldestSuccessfulFetchAt, projectIndia, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
 import { DashboardPage, DocumentsPanel, TurnstileWidget } from "./Dashboard";
 import { downloadPdf, sharePdf } from "./pdf";
 
@@ -247,6 +247,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
   const [date,setDate]=useState(()=>istToday());
   const [riskFilter,setRiskFilter]=useState<WeatherRiskFilter>("all");
   const [airportSearch,setAirportSearch]=useState("");
+  const [map3d,setMap3d]=useState(true);
   const forceRef=useRef(false);
   const [lastAttemptAt,setLastAttemptAt]=useState<number|null>(null);
   const [paused,setPaused]=useState(()=>typeof document!=="undefined"&&(document.visibilityState!=="visible"||!navigator.onLine));
@@ -303,14 +304,33 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       <p className="mt-1 text-xs text-[var(--dim)]">Providers: {batch.data.providers.active.join(" → ")}. {batch.data.providers.imdNote}</p>
       <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <figure className="order-2 md:order-1">
-          <svg viewBox="0 0 295 310" className="map-frame w-full max-w-[320px] rounded-3xl" role="group" aria-label="Schematic map of India with airport dots coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each dot is a button.">
-            <path d={indiaOutlinePath()} fill="#e8eef7" stroke="#94a3b8" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true"/>
-            {entries.map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer">
-              <circle cx={pt.x} cy={pt.y} r={code===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#0b1220":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
-              <text x={pt.x+8} y={pt.y+3} fontSize="8.5" fontWeight="700" fill="#0b1220">{e.airport.iata}</text>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-sm font-extrabold">{map3d ? "3D fog map" : "Flat fog map"} <span className="font-semibold text-[var(--dim)]">— pillar height = fog-risk band</span></p>
+            <button type="button" aria-pressed={map3d} onClick={()=>setMap3d(v=>!v)} className="tap rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-sm font-bold">{map3d ? "Switch to 2D" : "Switch to 3D"}</button>
+          </div>
+          <div className={map3d ? "map-3d-scene" : ""}>
+          <svg viewBox="0 0 295 330" className={`map-frame w-full max-w-[340px] rounded-3xl ${map3d ? "map-3d" : ""}`} role="group" aria-label="Schematic 3D map of India with airport pillars coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each marker is a button.">
+            <defs>
+              <linearGradient id="india-land" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#dbeafe" /><stop offset="100%" stopColor="#93c5fd" />
+              </linearGradient>
+            </defs>
+            {map3d ? <>
+              <path d={indiaOutlinePath()} transform="translate(0 14)" fill="#1e3a5f" opacity="0.55" aria-hidden="true"/>
+              <path d={indiaOutlinePath()} transform="translate(0 9)" fill="#2c5282" opacity="0.65" aria-hidden="true"/>
+              <path d={indiaOutlinePath()} transform="translate(0 4)" fill="#3b6ea5" opacity="0.8" aria-hidden="true"/>
+            </> : null}
+            <path d={indiaOutlinePath()} fill="url(#india-land)" stroke="#64748b" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true"/>
+            {entries.map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);const h=map3d?fogPillarHeight(e.fogRisk):0;const topY=pt.y-h;const off=mapLabelOffset(e.airport.iata);const lx=pt.x+off.dx;const ly=topY+off.dy;return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer">
+              <ellipse cx={pt.x} cy={pt.y+2} rx={code===e.airport.iata?10:7.5} ry="3" fill="#0b1220" opacity="0.25" aria-hidden="true"/>
+              {h>0?<line x1={pt.x} y1={pt.y} x2={pt.x} y2={topY} stroke={RISK_COLORS[e.fogRisk]} strokeWidth={code===e.airport.iata?4:3} strokeLinecap="round" aria-hidden="true"/>:null}
+              <circle cx={pt.x} cy={topY} r={code===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#0b1220":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
+              <circle cx={pt.x-2} cy={topY-2} r="2" fill="#ffffff" opacity="0.75" aria-hidden="true"/>
+              <text x={lx} y={ly} textAnchor={off.anchor} fontSize="8.5" fontWeight="800" fill="#0b1220" stroke="#ffffff" strokeWidth="2.5" paintOrder="stroke">{e.airport.iata}</text>
             </g>;})}
           </svg>
-          <figcaption className="mt-2 text-xs text-[var(--dim)]">Schematic outline of India (hand-drawn for orientation, not an official boundary, not to scale; no external map tiles). Dots are projected from airport coordinates and labelled by code. Tap a dot, tab to it and press Enter, or use the list for exact values.</figcaption>
+          </div>
+          <figcaption className="mt-2 text-xs text-[var(--dim)]">Schematic 3D outline of India (hand-drawn for orientation, not an official boundary, not to scale; no external map tiles). Taller pillar = worse fog-risk band. Labels are offset so close airports (Mumbai/Pune, Bengaluru) do not overlap. Tap a marker, tab to it and press Enter, switch to 2D, or use the accessible list beside the map for exact values.</figcaption>
           <ul className="mt-3 grid gap-1 text-xs" aria-label="FogRescue fog-risk indicator legend">
             {RISK_LEGEND.map(r=><li key={r.band} className="flex items-center gap-2"><span aria-hidden="true" className="inline-block h-3 w-3 shrink-0 rounded-full border border-white shadow" style={{background:RISK_COLORS[r.band]}}/><span><strong>{r.label}</strong> — {r.threshold}</span></li>)}
           </ul>
@@ -1250,10 +1270,10 @@ function Home({
       <section className="relative overflow-hidden bg-[#050d1d] text-white">
         <img
           src={heroImg}
-          alt="Illustration of an airport runway in thick winter fog, amber runway lights fading into mist beside a parked airplane"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-90"
+          alt="" aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover object-[72%_center] opacity-95"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#0b1220]/55 via-transparent to-[#0b1220]/85" aria-hidden />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#050d1d]/82 via-[#050d1d]/45 to-transparent" aria-hidden />
         <div className="fog-drift pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-white/25 to-transparent blur-md" aria-hidden />
         <div className="relative mx-auto max-w-6xl px-4 pt-12 pb-10 sm:px-6 sm:pt-20 sm:pb-16">
           <div className="rise max-w-3xl">

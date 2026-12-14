@@ -220,7 +220,7 @@ test("static mobile/contrast guards for new UI (not a browser test)", () => {
   const app = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf8");
   const html = readFileSync(new URL("../client/index.html", import.meta.url), "utf8");
   assert.match(html, /name="viewport"[^>]*width=device-width/, "mobile viewport meta present");
-  assert.match(app, /Schematic outline of India/, "schematic India outline map present");
+  assert.match(app, /Schematic 3D outline of India/, "schematic India outline map present");
   assert.match(app, /not an official boundary/, "outline labelled not an official boundary");
   assert.match(app, /FogRescue fog-risk indicator legend/, "indicator legend present");
   assert.match(app, /Refresh now/, "manual refresh present");

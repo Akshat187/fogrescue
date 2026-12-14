@@ -410,3 +410,20 @@ footer a,footer button{min-height:48px}
 .verdict-receipt span{flex:1 1 9rem;text-align:center}
 main{min-width:0}
 img,svg{max-width:100%}
+/* Cursor + hover (14 Dec 2026): Tailwind v4 preflight leaves buttons at
+   cursor:default, so clickables looked dead. Restore pointer everywhere. */
+button:not(:disabled),a[href],[role="button"]:not([aria-disabled="true"]),summary,select,label[for],input[type="checkbox"],input[type="radio"],input[type="file"],.weather-map-dot{cursor:pointer}
+button:disabled,[aria-disabled="true"]{cursor:not-allowed}
+input[type="text"],input[type="email"],input[type="password"],input[type="search"],input[type="tel"],input[type="url"],input[type="number"],textarea{cursor:text}
+@media(hover:hover){
+  button:not(:disabled):hover{filter:brightness(1.05)}
+  a[href]:hover{filter:brightness(1.08)}
+  a[href]:not([class*="rounded"]):hover{text-decoration:underline}
+  summary:hover{color:var(--accent)}
+  .weather-map-dot:hover{opacity:.85}
+}
+button:not(:disabled):active,a[href]:active{filter:brightness(.97)}
+/* 3D fog map tilt + depth */
+.map-3d-scene{perspective:900px}
+.map-3d{transform:rotateX(14deg);transform-origin:50% 85%;box-shadow:0 34px 44px -22px rgb(8 21 37/.55);background:linear-gradient(180deg,#0b1e3a,#12325e)}
+@media(prefers-reduced-motion:reduce){.map-3d{transform:none}}

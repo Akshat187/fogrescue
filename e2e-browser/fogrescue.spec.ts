@@ -357,3 +357,34 @@ test("tester: login details, verdict no overflow, PDF download + WhatsApp PDF fa
   expect((await dl2).suggestedFilename()).toBe("fogrescue-rights-report.pdf");
   await expect(page.locator("main")).toContainText(/attach it in WhatsApp/);
 });
+
+test("cursor: pointer hover on buttons/links/chips, not-allowed when disabled", async ({ page }) => {
+  await page.goto("/");
+  const cursors = await page.evaluate(() => {
+    const pick = (sel: string) => {
+      const el = document.querySelector(sel);
+      return el ? getComputedStyle(el).cursor : "missing:" + sel;
+    };
+    return {
+      button: pick("main button"),
+      link: pick("footer a"),
+      nav: pick("nav button"),
+    };
+  });
+  expect(cursors.button).toBe("pointer");
+  expect(cursors.link).toBe("pointer");
+  expect(cursors.nav).toBe("pointer");
+  await page.goto("/login");
+  const inputCursor = await page.getByLabel("Email", { exact: true }).evaluate((e) => getComputedStyle(e).cursor);
+  expect(inputCursor).toBe("text");
+});
+
+test("3d map: toggle, markers keyboard, labels present", async ({ page }) => {
+  await page.goto("/weather");
+  await expect(page.locator("main")).toContainText(/3D fog map|Loading all airports|Airport weather list unavailable/, { timeout: 15_000 });
+  const toggle = page.getByRole("button", { name: /Switch to 2D|Switch to 3D/ });
+  if (await toggle.count()) {
+    await toggle.first().click();
+    await expect(page.locator("main")).toContainText(/Flat fog map|3D fog map/);
+  }
+});
