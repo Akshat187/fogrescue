@@ -109,5 +109,5 @@ test("live bugs: north map labels spread, tooltip, auth pending, hero top, nav p
   assert.match(app, /hero-bg absolute inset-0/); assert.match(css, /\.hero-bg\{object-position:72% 16%\}/);
   assert.match(css, /\.nav-pill:not\(\[aria-current="page"\]\):hover/);
   assert.match(css, /\.desktop-rail nav button:not\(\[aria-current="page"\]\):hover/);
-  assert.match(css, /\.weather-map-dot text\{pointer-events:none\}/);
+  assert.match(css, /\.weather-map-dot text,\.weather-map-dot line,\.weather-map-dot ellipse\{pointer-events:none\}/);
 });
