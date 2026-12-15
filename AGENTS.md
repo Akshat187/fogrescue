@@ -270,3 +270,13 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   with terracotta top edge + "Next: confirm → verdict → letter" strip,
   next-action tile/card/instrument terracotta-highlighted, tabular numerals
   on body/flight-data/time/metrics, 48px targets everywhere (no 44px left).
+
+- Vibrant warm-lamp UI (15 Dec 2026, vibrant.design inspiration, Akshat
+  request): lamp-glow espresso hero (.lamp-hero radial amber halos + grain
+  overlay, reduced-motion off), bento tool grid (dark lamp-lit lead tile),
+  glowing route markers (route-plane/node-dot/airway runway-light glow),
+  sepia parchment fog map (.map-frame #f7ead2, glowing map markers),
+  sepia marker highlight on hero promise (.highlight-sepia), paper grain on
+  .panel, serif display (Newsreader) + mono eyebrow/data pairing, dark CTA
+  (.cta-dark espresso + amber edge on btnPrimary). Zero blue still enforced
+  by tests/warm-theme.test.ts (vibrant case added).

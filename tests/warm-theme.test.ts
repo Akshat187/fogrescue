@@ -72,3 +72,24 @@ test("review fixes: scenario not preselected, route titles, identity prefill", (
   assert.match(app, /saved case/);
   assert.doesNotMatch(app, /<BackBar label=\{view\}/);
 });
+
+test("vibrant warm-lamp UI: glow, bento, glowing route, sepia map, grain, dark CTA", () => {
+  const app = read("../client/src/App.tsx");
+  const css = read("../client/src/theme.css");
+  const layer = css.slice(css.indexOf("Vibrant warm-lamp UI"));
+  assert.match(app, /lamp-hero relative overflow-hidden/);
+  assert.match(app, /highlight-sepia">Track options\. Know your rights\. Tell family\./);
+  assert.match(app, /bento-grid mt-8/);
+  assert.match(app, /"cta-dark inline-flex/);
+  assert.match(layer, /\.lamp-hero::before\{[^}]*radial-gradient\(560px 380px/);
+  assert.match(layer, /\.lamp-hero::after\{[^}]*background-size:5px 5px/); // grain
+  assert.match(layer, /\.bento-grid\{display:grid/);
+  assert.match(layer, /\.route-plane\{[^}]*box-shadow:[^}]*rgb\(255 181 46/);
+  assert.match(layer, /\.route-node-dot\{[^}]*0 0 18px rgb\(255 181 46/);
+  assert.match(layer, /\.map-frame\{[^}]*#f7ead2/); // sepia map
+  assert.match(layer, /\.weather-map-dot \.map-marker\{filter:drop-shadow/);
+  assert.match(layer, /\.highlight-sepia\{background:linear-gradient/);
+  assert.match(layer, /\.cta-dark\{background:linear-gradient\(180deg,#292019,#1a1205\)!important/);
+  assert.match(layer, /\.font-display\{font-family:var\(--font-serif\)/);
+  assert.match(layer, /prefers-reduced-motion:reduce/);
+});
