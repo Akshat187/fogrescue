@@ -13,6 +13,8 @@ Camera,
 Check,
 ChevronDown,
 CircleHelp,
+Clock,
+Info,
 ClipboardCopy,
 CloudFog,
 Download,
@@ -224,7 +226,7 @@ function AccountPage({user,go,onLogout,onDeleted}:{user:AuthUser|null;go:(v:View
     </div>
   </section>
   <div className="mt-6 grid gap-4 sm:grid-cols-3">
-    <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Next action</p><p className="mt-2 font-bold">{next?next.title:(cases.data?.cases.length?`${cases.data.cases.length} saved case${cases.data.cases.length===1?"":"s"} · no immediate deadline`:"No urgent deadline")}</p><p className="mt-1 text-sm text-[var(--dim)]">{next?next.message:(cases.data?.cases.length?"Open My cases to send or follow up your claim letter.":"Start a rights check when a flight is disrupted.")}</p></section>
+    <section className="next-action-card rounded-3xl p-5"><p className="flex items-center gap-2 text-xs font-extrabold tracking-widest uppercase text-[var(--terra-ink)]"><ArrowRight className="h-4 w-4" aria-hidden /> Next action</p><p className="mt-2 font-bold">{next?next.title:(cases.data?.cases.length?`${cases.data.cases.length} saved case${cases.data.cases.length===1?"":"s"} · no immediate deadline`:"No urgent deadline")}</p><p className="mt-1 text-sm text-[var(--dim)]">{next?next.message:(cases.data?.cases.length?"Open My cases to send or follow up your claim letter.":"Start a rights check when a flight is disrupted.")}</p></section>
     <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">My cases</p><p className="font-display mt-2 text-4xl font-semibold">{cases.isLoading?"…":cases.data?.cases.length??0}</p><button onClick={()=>go("cases")} className="mt-2 font-semibold text-[var(--accent)]">Open cases →</button></section>
     <NotificationsPanel/>
     <section className="rounded-3xl border border-[var(--border)] bg-white p-5"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Account</p><button onClick={onLogout} className={cx(btnGhost,"mt-3")}><LogOut className="h-4 w-4"/> Log out</button></section>
@@ -356,7 +358,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
               <path d={indiaOutlinePath()} transform="translate(0 9)" fill="#57534e" opacity="0.65" aria-hidden="true"/>
               <path d={indiaOutlinePath()} transform="translate(0 4)" fill="#78716c" opacity="0.8" aria-hidden="true"/>
             </> : null}
-            <path d={indiaOutlinePath()} fill="url(#india-land)" stroke="#475569" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"/>
+            <path d={indiaOutlinePath()} fill="url(#india-land)" stroke="#695047" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"/>
             {map3d ? <path d={indiaOutlinePath()} fill="url(#iso-grid)" opacity="0.34" aria-hidden="true"/> : null}
             {[...entries].sort((a,b)=>{const ah=Number(a.airport.iata===hoverCode||a.airport.iata===code),bh=Number(b.airport.iata===hoverCode||b.airport.iata===code);if(ah!==bh)return ah-bh;const at=projectIndia(a.airport.lat,a.airport.lon).y-(map3d?fogPillarHeight(a.fogRisk):0),bt=projectIndia(b.airport.lat,b.airport.lon).y-(map3d?fogPillarHeight(b.fogRisk):0);return bt-at;}).map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);const h=map3d?fogPillarHeight(e.fogRisk):0;const topY=pt.y-h;const off=mapLabelOffset(e.airport.iata);const lx=pt.x+off.dx;const ly=topY+off.dy;return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onMouseEnter={()=>setHoverCode(e.airport.iata)} onMouseLeave={()=>setHoverCode(null)} onFocus={()=>setHoverCode(e.airport.iata)} onBlur={()=>setHoverCode(null)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer" data-iata={e.airport.iata}>
               <circle className="map-hit" cx={pt.x} cy={topY} r="6" aria-hidden="true"/><ellipse cx={pt.x} cy={pt.y+2} rx={code===e.airport.iata?10:7.5} ry="3" fill="#1c1917" opacity="0.25" aria-hidden="true"/>
@@ -617,7 +619,7 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
 const inputCls =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-strong)]/30";
 const btnPrimary =
-  "inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#ffb52e] to-[var(--accent-strong)] px-6 py-3.5 text-base font-extrabold tracking-tight text-[var(--on-accent)] shadow-[0_14px_30px_-10px_rgb(242_168_29/0.75)] transition hover:brightness-105 hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#c2410c] to-[#9a3412] px-6 py-3.5 min-h-[48px] text-base font-extrabold tracking-tight text-[var(--on-accent)] shadow-[0_14px_30px_-10px_rgb(194_65_12/0.65)] transition hover:brightness-105 hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-50";
 // DD/MM/YYYY text entry (review round 3): native date inputs render
 // mm/dd/yyyy in many locales and silently swap day/month for Indian
 // passengers. Accept day-first text, store ISO, echo spelled-out date.
@@ -657,7 +659,7 @@ export function maskIdentifiers(text: string): string {
     .replace(/(?:\+91[\s-]?)?[6-9]\d{9}\b/g, "••••••••••");
 }
 const btnGhost =
-  "inline-flex items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 shadow-sm text-sm font-semibold text-[var(--text)] transition hover:border-[var(--accent)] disabled:opacity-50";
+  "inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 shadow-sm text-sm font-semibold text-[var(--text)] transition hover:border-[var(--accent)] disabled:opacity-50";
 
 // Human check (Phase 2, CAPTCHA-ready): when the AI reader is under burst
 // load the server asks for a one-time challenge. The user answers here and
@@ -706,11 +708,12 @@ function isChallengeError(e: unknown): boolean {
 // colour is only a secondary cue, never the sole signal.
 type BadgeTone = "good" | "warn" | "bad" | "info" | "neutral";
 function StatusBadge({ label, tone = "info" }: { label: string; tone?: BadgeTone }) {
-  return <span className={cx("status-chip status-badge", `status-badge-${tone}`)}>{label}</span>;
+  const Icon = tone === "good" ? BadgeCheck : tone === "bad" ? X : tone === "warn" ? AlertTriangle : tone === "neutral" ? CircleHelp : Info;
+  return <span className={cx("status-chip status-badge", `status-badge-${tone}`)}><Icon className="h-3.5 w-3.5" aria-hidden />{label}</span>;
 }
 function FreshnessBadge({ label, tone = "info" }: { label: string; tone?: BadgeTone }) {
   const cls = tone === "good" ? "freshness-badge-good" : tone === "warn" ? "freshness-badge-warn" : tone === "neutral" ? "freshness-badge-neutral" : "";
-  return <span className={cx("freshness-badge", cls)}>{label}</span>;
+  return <span className={cx("freshness-badge", cls)}><Clock className="h-3.5 w-3.5" aria-hidden />{label}</span>;
 }
 function freshnessTone(freshness: string): BadgeTone {
   return freshness === "fresh" ? "good" : freshness === "stale" ? "warn" : freshness === "unknown" ? "neutral" : "info";
@@ -858,7 +861,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
                   label={item.status === "entitled" ? "Entitled" : item.status === "not_entitled" ? "Not entitled" : item.status === "ask" ? "Ask the airline" : "Uncertain — needs proof"}
                   tone={item.status === "entitled" ? "good" : item.status === "not_entitled" ? "bad" : "warn"}
                 />
-                <span className="clause-badge">DGCA clause: {item.clause}</span>
+                <span className="clause-badge"><Scale className="h-3.5 w-3.5" aria-hidden />DGCA clause: {item.clause}</span>
               </p>
               <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{item.detail}</p>
             </div>
@@ -1064,7 +1067,7 @@ export function App() {
             href="https://airsewa.gov.in"
             target="_blank"
             rel="noreferrer"
-            className="hidden min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-stone-500 px-3.5 py-2 text-sm font-semibold text-stone-200 hover:border-amber-400 hover:text-white 2xl:inline-flex"
+            className="hidden min-h-[48px] shrink-0 items-center gap-1.5 rounded-full border border-stone-500 px-3.5 py-2 text-sm font-semibold text-stone-200 hover:border-amber-400 hover:text-white 2xl:inline-flex"
           >
             <Landmark className="h-4 w-4" aria-hidden /> AirSewa portal
           </a>
@@ -1387,7 +1390,7 @@ function Home({
             </p>
           </div>
 
-          <div className="rise mt-5 max-w-3xl boarding-pass tarmac-pass rounded-[28px] border border-white/25 bg-white/95 p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
+          <div className="rise mt-5 max-w-3xl sms-hero boarding-pass tarmac-pass rounded-[28px] p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
             <p className="mb-2 text-xs font-extrabold tracking-widest text-amber-700 uppercase">Step 1 · Paste first — everything else follows</p>
             <label htmlFor="sms-input" className="flex items-center gap-2 text-base font-bold text-stone-900">
               <Sparkles className="h-5 w-5 text-amber-600" aria-hidden /> Paste your cancellation / delay SMS or email
@@ -1432,19 +1435,26 @@ function Home({
                   setText(SAMPLE_SMS);
                   setError("");
                 }}
-                className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-800 hover:border-amber-500"
+                className="inline-flex min-h-[48px] items-center rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-800 hover:border-orange-700"
               >
                 Try a DEMO sample message
               </button>
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-800 hover:border-amber-500">
+              <label className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-800 hover:border-orange-700">
                 <Camera className="h-4 w-4" aria-hidden /> {ocrBusy ? "Reading…" : "Upload screenshot"}
                 <input aria-label="Upload airline message screenshot" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={ocrBusy} onChange={(e) => { void onScreenshot(e.target.files?.[0]); e.target.value = ""; }} />
               </label>
-              <button type="button" onClick={onCheck} className="px-2 py-3 text-sm font-semibold text-stone-600 underline-offset-2 hover:underline">
+              <button type="button" onClick={onCheck} className="inline-flex min-h-[48px] items-center px-2 py-3 text-sm font-semibold text-stone-600 underline-offset-2 hover:underline">
                 Enter details manually
               </button>
             </div>
             {ocrStatus ? <p role="status" className="mt-2 text-sm font-semibold text-stone-700">{ocrStatus}</p> : null}
+            <p className="sms-next" aria-label="What happens next">
+              <span className="sms-next-step"><strong>Next:</strong> confirm the details we spotted</span>
+              <ArrowRight className="h-4 w-4" aria-hidden />
+              <span className="sms-next-step">clause-by-clause DGCA verdict</span>
+              <ArrowRight className="h-4 w-4" aria-hidden />
+              <span className="sms-next-step">claim letter you send yourself</span>
+            </p>
             <div className="tarmac-stub" aria-hidden><span>FOGRESCUE · TARMAC PASS</span><span className="flight-data">GATE: YOUR RIGHTS</span><span>BOARDING: WHEN READY</span></div>
             <p className="mt-3 text-xs leading-relaxed text-stone-500">
               Screenshot text is read on your device only — the image is never uploaded. Your message is read only to fill the form — you confirm every detail before any verdict. Nothing is sent to any airline
@@ -2480,7 +2490,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
       <section aria-label="Case cockpit" className="case-cockpit mt-6">
         <div className="cockpit-tile"><span className="cockpit-tile-label">Status</span><strong>{STATUS_LABELS[c.status] ?? c.status}</strong><span>{progressText(c.status)}</span></div>
         <div className="cockpit-tile"><span className="cockpit-tile-label">Next deadline</span><strong>{nextDeadline ? new Date(`${nextDeadline.dueAt}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE }) : "None set"}</strong><span>{nextDeadline ? (deadlineDays != null && deadlineDays < 0 ? `${Math.abs(deadlineDays)} day${Math.abs(deadlineDays) === 1 ? "" : "s"} overdue — act now` : deadlineDays === 0 ? "Due today" : `In ${deadlineDays} day${deadlineDays === 1 ? "" : "s"}`) : "Mark the claim sent to start deadline tracking"}</span></div>
-        <div className="cockpit-tile"><span className="cockpit-tile-label">Next action</span><strong>{NEXT_STEP_TEXT[c.status] ?? ""}</strong></div>
+        <div className="cockpit-tile next-action-tile"><span className="cockpit-tile-label">Next action</span><strong>{NEXT_STEP_TEXT[c.status] ?? ""}</strong></div>
       </section>
       <section aria-label="Case progress" className="mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
         <h2 className="font-bold">Case progress</h2>

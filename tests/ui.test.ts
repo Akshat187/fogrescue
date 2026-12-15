@@ -52,19 +52,19 @@ test("home: DEMO-labelled sample, trust strip, clear 3 steps", () => {
   assert.match(app, /Send the claim and track it/);
 });
 
-test("weather UI: search, selected detail panel, visibility bar, mono METAR; cockpit CSS 44px/safe-area", () => {
+test("weather UI: search, selected detail panel, visibility bar, mono METAR; cockpit CSS 48px/safe-area", () => {
   const app = read("../client/src/App.tsx");
   assert.match(app, /aria-label="Search airports"/);
   assert.match(app, /aria-label="Selected airport detail"/);
   assert.match(app, /visibility-bar/);
   assert.match(app, /Visibility not reported — no bar is drawn/);
   const css = read("../client/src/theme.css");
-  assert.match(css, /min-height:2\.75rem/);
+  assert.match(css, /min-height:3rem/);
   assert.match(css, /\.flight-data\{[^}]*ui-monospace/);
   assert.match(css, /env\(safe-area-inset-bottom\)/);
   assert.match(css, /\.bottom-nav-safe/);
   // contrast fix preserved
-  assert.match(css, /color-scheme:light;--bg:#f4f6fa;--surface:#ffffff;--surface-2:#eef2f8;--text:#0b1220/);
+  assert.match(css, /color-scheme:light;--bg:#faf6f4;--surface:#ffffff;--surface-2:#f8f1ee;--text:#20110b/);
 });
 
 test("polish: single Dashboard nav, wrapping nav, truncated chip, boarding label contrast", () => {
@@ -92,13 +92,13 @@ test("tower premium v2: chips, route visual, timeline, skeletons, empty states, 
   // Motion only under no-preference; global reduced-motion kill-switch stays.
   assert.match(css, /@media \(prefers-reduced-motion:no-preference\)\{[^}]*\.status-chip-live/);
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\*\{animation:none!important;transition:none!important\}\}/);
-  // 44px targets + strong focus ring.
-  assert.match(css, /\.tap\{min-height:44px/);
-  assert.match(css, /footer a,footer button\{min-height:44px/);
+  // 48px targets + strong focus ring.
+  assert.match(css, /\.tap\{min-height:48px/);
+  assert.match(css, /footer a,footer button\{min-height:48px/);
   assert.match(css, /:focus-visible\{outline:2px solid var\(--accent-strong\);outline-offset:2px;box-shadow:0 0 0 5px/);
-  assert.match(css, /\.bottom-nav button\{color:#cbd8e6;min-height:52px\}/);
+  assert.match(css, /\.bottom-nav button\{color:#e6d2cb;min-height:52px\}/);
   // Light-token contrast fix still forced.
-  assert.match(css, /color-scheme:light;--bg:#f4f6fa;--surface:#ffffff;--surface-2:#eef2f8;--text:#0b1220/);
+  assert.match(css, /color-scheme:light;--bg:#faf6f4;--surface:#ffffff;--surface-2:#f8f1ee;--text:#20110b/);
 });
 
 test("tower premium v2 surfaces: home/delayed/family/weather/dashboard use new components, no fake defaults", () => {
@@ -128,7 +128,7 @@ test("tower premium v2 surfaces: home/delayed/family/weather/dashboard use new c
   assert.doesNotMatch(delayed, /useState\("DEL"\)/);
 });
 
-test("ui v3: midnight/cyan/amber, exact headline, entitlement cards, badges, cases search/filter, 48px", () => {
+test("ui v3: espresso/terracotta/amber, exact headline, entitlement cards, badges, cases search/filter, 48px", () => {
   const app = read("../client/src/App.tsx");
   const css = read("../client/src/theme.css");
   // Exact homepage headline; paste hero + trust strip preserved.
@@ -136,14 +136,14 @@ test("ui v3: midnight/cyan/amber, exact headline, entitlement cards, badges, cas
   assert.doesNotMatch(app, /Your journey doesn't stop at a delay/);
   assert.match(app, /Paste your cancellation \/ delay SMS or email/);
   assert.match(app, /trust-strip/);
-  // Palette: midnight navy + cyan secondary + amber primary; white on dark.
-  assert.match(css, /--midnight:#050d1d/);
-  assert.match(css, /--cyan:#22d3ee/);
-  assert.match(css, /--cyan-ink:#0e5a73/);
+  // Palette: espresso + terracotta secondary + amber highlight; white on dark.
+  assert.match(css, /--espresso-deep:#1d0b05/);
+  assert.match(css, /--terra:#de6032/);
+  assert.match(css, /--terra-ink:#6f2b12/);
   assert.match(css, /\.tower-header\{[^}]*color:#ffffff/);
   assert.match(css, /\.tower-card\{[^}]*color:#ffffff/);
   // Light-token contrast fix still forced.
-  assert.match(css, /color-scheme:light;--bg:#f4f6fa;--surface:#ffffff;--surface-2:#eef2f8;--text:#0b1220/);
+  assert.match(css, /color-scheme:light;--bg:#faf6f4;--surface:#ffffff;--surface-2:#f8f1ee;--text:#20110b/);
   // Reusable badges with text labels, applied to verdict/weather/cases.
   assert.match(css, /\.status-badge\{/);
   assert.match(css, /\.freshness-badge\{/);
@@ -197,7 +197,7 @@ test("ui v4: cockpit, rule trace, evidence checklist no fake %, rail + mobile co
   assert.match(css, /\.desktop-rail\{/);
   assert.match(css, /\.rule-trace-step\{/);
   assert.match(css, /\.cockpit-instruments\{/);
-  assert.match(css, /color-scheme:light;--bg:#f4f6fa/);
+  assert.match(css, /color-scheme:light;--bg:#faf6f4/);
 });
 
 test("gemini round: tarmac pass, sms triage, pii xray, ladder, gate agent, evidence locker", () => {

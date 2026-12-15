@@ -29,16 +29,16 @@
 
 :root {
   color-scheme: light dark;
-  --bg: #e9eef3;
-  --surface: #fbfcfe;
-  --surface-2: #eef3f8;
-  --text: #0b1220;
-  --dim: #51637a;
-  --border: #c9d5e1;
+  --bg: #f3ece9;
+  --surface: #fefcfb;
+  --surface-2: #f8f1ee;
+  --text: #20110b;
+  --dim: #7a5c51;
+  --border: #e1cfc9;
   --accent: #b97a0a;
   --accent-strong: #f2a81d;
   --on-accent: #1a1205;
-  --ink: #0b1220;
+  --ink: #20110b;
   --good: #177a4c;
   --good-bg: #e2f3e9;
   --bad: #b23a32;
@@ -55,16 +55,16 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b1220;
-    --surface: #121e30;
-    --surface-2: #182740;
-    --text: #eef3f8;
-    --dim: #9db0c4;
-    --border: #2a3d57;
+    --bg: #20110b;
+    --surface: #301a12;
+    --surface-2: #402318;
+    --text: #f8f1ee;
+    --dim: #c4a79d;
+    --border: #57362a;
     --accent: #f2a81d;
     --accent-strong: #f2a81d;
     --on-accent: #1a1205;
-    --ink: #060b14;
+    --ink: #140a06;
     --good: #4cc38a;
     --good-bg: #123325;
     --bad: #f08a80;
@@ -84,7 +84,7 @@ body {
 
 @layer base {
   button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
-    min-height: 2.5rem;
+    min-height: 3rem;
   }
 }
 
@@ -106,10 +106,10 @@ body {
 }
 
 /* ===== Premium tarmac / boarding-pass layer (13 Dec 2026) ===== */
-:root{--shadow-card:0 1px 2px rgb(11 18 32/.05),0 12px 32px -12px rgb(11 18 32/.18);--shadow-lift:0 2px 4px rgb(11 18 32/.06),0 24px 48px -16px rgb(11 18 32/.28);--ring:0 0 0 4px rgb(242 168 29/.25)}
+:root{--shadow-card:0 1px 2px rgb(32 17 11/.05),0 12px 32px -12px rgb(32 17 11/.18);--shadow-lift:0 2px 4px rgb(32 17 11/.06),0 24px 48px -16px rgb(32 17 11/.28);--ring:0 0 0 4px rgb(242 168 29/.25)}
 @media (prefers-color-scheme:dark){:root{--shadow-card:0 1px 2px rgb(0 0 0/.4),0 16px 40px -16px rgb(0 0 0/.7);--shadow-lift:0 24px 56px -16px rgb(0 0 0/.8)}}
 html{scroll-behavior:smooth}
-body{background:radial-gradient(1100px 520px at 85% -10%,rgb(242 168 29/.14),transparent 60%),radial-gradient(900px 500px at -10% 0%,rgb(56 130 246/.12),transparent 55%),var(--bg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{background:radial-gradient(1100px 520px at 85% -10%,rgb(242 168 29/.14),transparent 60%),radial-gradient(900px 500px at -10% 0%,rgb(226 116 76/.12),transparent 55%),var(--bg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 ::selection{background:rgb(242 168 29/.45)}
 .font-display{letter-spacing:-.015em}
 /* Cards: depth + hairline highlight */
@@ -121,7 +121,7 @@ button:active,a:active{transform:scale(.98)}
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
 /* Boarding-pass perforation */
 .boarding-pass{position:relative}
-.boarding-pass::before{content:"";position:absolute;left:14px;right:14px;top:0;height:2px;background-image:linear-gradient(90deg,rgb(11 18 32/.28) 55%,transparent 45%);background-size:12px 2px;background-repeat:repeat-x;opacity:.7}
+.boarding-pass::before{content:"";position:absolute;left:14px;right:14px;top:0;height:2px;background-image:linear-gradient(90deg,rgb(32 17 11/.28) 55%,transparent 45%);background-size:12px 2px;background-repeat:repeat-x;opacity:.7}
 .boarding-pass::after{content:"✈  FOGRESCUE · BOARDING PASS FOR YOUR RIGHTS";position:absolute;top:-26px;right:6px;font:700 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.18em;color:#f2c14e}
 /* Mono flight-code feel for pills/labels */
 [class*="tracking-wide"][class*="uppercase"],[class*="tracking-widest"]{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -129,7 +129,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 textarea,input,select{transition:border-color .2s ease,box-shadow .2s ease}
 textarea:focus,input:focus,select:focus{box-shadow:var(--ring)}
 /* Header glass */
-header{box-shadow:0 8px 32px -16px rgb(11 18 32/.35)}
+header{box-shadow:0 8px 32px -16px rgb(32 17 11/.35)}
 /* WhatsApp prominence */
 a[aria-label="Share rights report on WhatsApp"]{box-shadow:0 12px 28px -10px rgb(31 170 85/.65);border-radius:16px!important;padding:14px 22px!important}
 @media(max-width:640px){a[aria-label="Share rights report on WhatsApp"]{width:100%}h1{font-size:2.35rem!important;line-height:1.08!important}}
@@ -140,19 +140,19 @@ ol[aria-label="Claim progress steps"]{row-gap:1.25rem}
 
 /* Premium light dashboard — force light tokens in BOTH OS modes.
    Bug fixed 13 Dec 2026: light bg override left dark-mode near-white
-   --text (#eef3f8) on light surfaces, making headings/logo/back
+   --text (#f8f1ee) on light surfaces, making headings/logo/back
    arrows/verdict invisible for dark-OS users. */
-:root{color-scheme:light;--bg:#f4f6fa;--surface:#ffffff;--surface-2:#eef2f8;--text:#0b1220;--dim:#43566e;--border:#cbd8e6;--accent:#9a6508;--accent-strong:#f2a81d;--on-accent:#1a1205;--ink:#0b1220;--good:#146c43;--good-bg:#e2f3e9;--bad:#a93226;--bad-bg:#fae7e4;--warn:#7d5606;--warn-bg:#fbf0d3}
+:root{color-scheme:light;--bg:#faf6f4;--surface:#ffffff;--surface-2:#f8f1ee;--text:#20110b;--dim:#6e4e43;--border:#e6d2cb;--accent:#9a6508;--accent-strong:#f2a81d;--on-accent:#1a1205;--ink:#20110b;--good:#146c43;--good-bg:#e2f3e9;--bad:#a93226;--bad-bg:#fae7e4;--warn:#7d5606;--warn-bg:#fbf0d3}
 body{color:var(--text)}
 @media(max-width:640px){main{padding-bottom:5.5rem}}
 
-/* Premium aviation control tower (13 Dec 2026): dark navy surfaces are
+/* Premium aviation control tower (13 Dec 2026): dark espresso surfaces are
    explicit components with white text; light dashboard tokens above stay
    forced for readable forms/verdicts (contrast fix preserved). */
-.tower-header{background:linear-gradient(90deg,#060d1a,#0b1a30 55%,#0d2242);box-shadow:0 10px 36px -14px rgb(6 13 26/.8)}
-.tower-bg{background:radial-gradient(1000px 480px at 85% -10%,rgb(242 168 29/.16),transparent 60%),radial-gradient(900px 520px at -10% 10%,rgb(56 130 246/.18),transparent 55%),linear-gradient(180deg,#060d1a,#0a1830 45%,#0b1220)}
-.tower-card{border-radius:28px;border:1px solid rgb(100 140 190/.35);background:linear-gradient(160deg,rgb(18 38 66/.92),rgb(10 24 46/.94));box-shadow:0 24px 56px -20px rgb(0 0 0/.75),inset 0 1px 0 rgb(255 255 255/.08);color:#eef3f8}
-.tower-tool{border-radius:24px;border:1px solid rgb(255 255 255/.18);background:rgb(8 20 40/.72);padding:18px;backdrop-filter:blur(8px);transition:transform .2s ease,border-color .2s ease}
+.tower-header{background:linear-gradient(90deg,#1a0b06,#30150b 55%,#421b0d);box-shadow:0 10px 36px -14px rgb(26 11 6/.8)}
+.tower-bg{background:radial-gradient(1000px 480px at 85% -10%,rgb(242 168 29/.16),transparent 60%),radial-gradient(900px 520px at -10% 10%,rgb(226 116 76/.18),transparent 55%),linear-gradient(180deg,#1a0b06,#30140a 45%,#20110b)}
+.tower-card{border-radius:28px;border:1px solid rgb(190 124 100/.35);background:linear-gradient(160deg,rgb(66 31 18/.92),rgb(46 20 10/.94));box-shadow:0 24px 56px -20px rgb(0 0 0/.75),inset 0 1px 0 rgb(255 255 255/.08);color:#f8f1ee}
+.tower-tool{border-radius:24px;border:1px solid rgb(255 255 255/.18);background:rgb(40 17 8/.72);padding:18px;backdrop-filter:blur(8px);transition:transform .2s ease,border-color .2s ease}
 .tower-tool:hover{transform:translateY(-3px);border-color:rgb(242 168 29/.65)}
 .boarding-pass-dark{position:relative;overflow:hidden}
 .boarding-pass-dark::after{content:"FOGRESCUE · DISRUPTION PASS";position:absolute;top:14px;right:16px;font:700 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.18em;color:rgb(255 255 255/.82)}
@@ -161,23 +161,23 @@ body{color:var(--text)}
 
 /* Fog watch schematic map: keyboard focus must be visible on SVG dots. */
 .weather-map-dot { outline: none; }
-.weather-map-dot:focus-visible circle { stroke: #0b1220; stroke-width: 3; }
-.weather-map-dot:hover circle { stroke: #0b1220; }
+.weather-map-dot:focus-visible circle { stroke: #20110b; stroke-width: 3; }
+.weather-map-dot:hover circle { stroke: #20110b; }
 
-/* ===== Cockpit UI round (13 Dec 2026): navy/amber identity, mono flight
-   data, 44px touch targets, sticky mobile action, safe-area insets.
+/* ===== Cockpit UI round (13 Dec 2026): espresso/amber identity, mono flight
+   data, 48px touch targets, sticky mobile action, safe-area insets.
    Light dashboard tokens above stay forced (contrast fix preserved);
-   dark navy surfaces remain explicit components with white text. ===== */
-:root{--cockpit-navy:#0a1830;--cockpit-amber:#f2a81d}
+   dark espresso surfaces remain explicit components with white text. ===== */
+:root{--cockpit-espresso:#30140a;--cockpit-amber:#f2a81d}
 .flight-data{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 @layer base{
-  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.75rem}
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:3rem}
 }
 .trust-strip{display:flex;flex-wrap:wrap;gap:.5rem}
-.trust-strip li{display:inline-flex;align-items:center;gap:.45rem;border:1px solid rgb(255 255 255/.28);background:rgb(6 13 26/.55);color:#eef3f8;border-radius:999px;padding:.55rem .9rem;font-size:.85rem;font-weight:700;backdrop-filter:blur(6px)}
+.trust-strip li{display:inline-flex;align-items:center;gap:.45rem;border:1px solid rgb(255 255 255/.28);background:rgb(26 11 6/.55);color:#f8f1ee;border-radius:999px;padding:.55rem .9rem;font-size:.85rem;font-weight:700;backdrop-filter:blur(6px)}
 .demo-badge{display:inline-flex;align-items:center;gap:.4rem;border:1.5px dashed #b45309;background:#fbf0d3;color:#7d5606;border-radius:999px;padding:.3rem .75rem;font-size:.75rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
 .visibility-bar{height:12px;border-radius:999px;background:linear-gradient(90deg,#b91c1c 0 23%,#c2410c 23% 32%,#b45309 32% 55%,#15803d 55% 100%);position:relative;overflow:visible}
-.visibility-bar-marker{position:absolute;top:-4px;width:4px;height:20px;border-radius:2px;background:#0b1220;box-shadow:0 0 0 2px #fff;transform:translateX(-50%)}
+.visibility-bar-marker{position:absolute;top:-4px;width:4px;height:20px;border-radius:2px;background:#20110b;box-shadow:0 0 0 2px #fff;transform:translateX(-50%)}
 .bottom-nav-safe{bottom:calc(.75rem + env(safe-area-inset-bottom));padding-bottom:calc(.375rem + env(safe-area-inset-bottom))}
 @media(max-width:639px){
   /* Static full-width CTA: a sticky-bottom button overlayed the first
@@ -190,17 +190,17 @@ body{color:var(--text)}
 html,body{overflow-x:clip}
 
 /* ===== Tower Premium v2 (13 Dec 2026): control-tower refinement =====
-   UI only. Light tokens above stay forced (contrast fix); dark navy
+   UI only. Light tokens above stay forced (contrast fix); dark espresso
    surfaces stay explicit with white text. All motion is disabled by the
    existing prefers-reduced-motion:reduce kill-switch above. */
-:root{--tower-line:rgb(242 168 29/.55);--panel-shadow:0 1px 2px rgb(11 18 32/.05),0 18px 44px -18px rgb(11 18 32/.28),inset 0 1px 0 rgb(255 255 255/.9);--panel-shadow-dark:0 28px 64px -24px rgb(0 0 0/.85),inset 0 1px 0 rgb(255 255 255/.1)}
+:root{--tower-line:rgb(242 168 29/.55);--panel-shadow:0 1px 2px rgb(32 17 11/.05),0 18px 44px -18px rgb(32 17 11/.28),inset 0 1px 0 rgb(255 255 255/.9);--panel-shadow-dark:0 28px 64px -24px rgb(0 0 0/.85),inset 0 1px 0 rgb(255 255 255/.1)}
 h1,h2,h3{text-wrap:balance}
 p,li{text-wrap:pretty}
 .eyebrow{display:inline-flex;align-items:center;gap:.5rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.72rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
 .eyebrow::before{content:"";width:1.6rem;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--accent-strong),transparent)}
 .eyebrow-light{color:#f2c14e}
 .eyebrow-dark{color:var(--accent)}
-.panel{border-radius:28px;border:1px solid var(--border);background:linear-gradient(180deg,#fff,#fbfcfe);box-shadow:var(--panel-shadow)}
+.panel{border-radius:28px;border:1px solid var(--border);background:linear-gradient(180deg,#fff,#fefcfb);box-shadow:var(--panel-shadow)}
 .panel-dark{box-shadow:var(--panel-shadow-dark)}
 /* Status chips: dot + label, never colour alone (label text stays). */
 .status-chip{display:inline-flex;align-items:center;gap:.45rem;border-radius:999px;border:1px solid transparent;padding:.32rem .75rem;font-size:.78rem;font-weight:800;letter-spacing:.01em;white-space:nowrap}
@@ -208,33 +208,33 @@ p,li{text-wrap:pretty}
 .chip-good{background:var(--good-bg);color:var(--good);border-color:rgb(20 108 67/.25)}
 .chip-warn{background:var(--warn-bg);color:var(--warn);border-color:rgb(125 86 6/.3)}
 .chip-bad{background:var(--bad-bg);color:var(--bad);border-color:rgb(169 50 38/.28)}
-.chip-info{background:#e3edfb;color:#1d4e89;border-color:rgb(29 78 137/.25)}
+.chip-info{background:#fbeae3;color:#893a1d;border-color:rgb(137 58 29/.25)}
 .chip-neutral{background:var(--surface-2);color:var(--dim);border-color:var(--border)}
 .chip-dark{background:rgb(242 168 29/.14);color:#f2c14e;border-color:rgb(242 168 29/.45)}
 .chip-dark-good{background:rgb(76 195 138/.16);color:#7fe3ae;border-color:rgb(76 195 138/.45)}
 .chip-dark-bad{background:rgb(240 138 128/.16);color:#ffb3a7;border-color:rgb(240 138 128/.5)}
-.chip-dark-neutral{background:rgb(255 255 255/.08);color:#cbd8e6;border-color:rgb(255 255 255/.25)}
+.chip-dark-neutral{background:rgb(255 255 255/.08);color:#e6d2cb;border-color:rgb(255 255 255/.25)}
 @media (prefers-reduced-motion:no-preference){
   .status-chip-live::before{animation:chip-pulse 2.2s ease-in-out infinite}
   @keyframes chip-pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgb(242 168 29/.45)}50%{opacity:.65;box-shadow:0 0 0 5px rgb(242 168 29/0)}}
-  .skeleton{background-image:linear-gradient(100deg,rgb(11 18 32/.07) 40%,rgb(11 18 32/.14) 50%,rgb(11 18 32/.07) 60%);background-size:200% 100%;animation:skeleton-sheen 1.6s ease-in-out infinite}
+  .skeleton{background-image:linear-gradient(100deg,rgb(32 17 11/.07) 40%,rgb(32 17 11/.14) 50%,rgb(32 17 11/.07) 60%);background-size:200% 100%;animation:skeleton-sheen 1.6s ease-in-out infinite}
   .skeleton-dark{background-image:linear-gradient(100deg,rgb(255 255 255/.07) 40%,rgb(255 255 255/.16) 50%,rgb(255 255 255/.07) 60%);background-size:200% 100%;animation:skeleton-sheen 1.6s ease-in-out infinite}
   @keyframes skeleton-sheen{from{background-position:120% 0}to{background-position:-80% 0}}
   .route-plane{animation:route-glide 3.2s ease-in-out infinite alternate}
   @keyframes route-glide{from{transform:translate(calc(-50% - 5px),-50%)}to{transform:translate(calc(-50% + 5px),-50%)}}
 }
-.skeleton,.skeleton-dark{border-radius:14px;background-color:rgb(11 18 32/.07);min-height:1rem}
+.skeleton,.skeleton-dark{border-radius:14px;background-color:rgb(32 17 11/.07);min-height:1rem}
 .skeleton-dark{background-color:rgb(255 255 255/.08)}
 .empty-state{border:1.5px dashed var(--border);border-radius:24px;background:linear-gradient(180deg,var(--surface),var(--surface-2));padding:1.4rem;text-align:center}
-.empty-state-dark{border:1.5px dashed rgb(255 255 255/.28);border-radius:24px;background:rgb(255 255 255/.04);padding:1.4rem;text-align:center;color:#cbd8e6}
+.empty-state-dark{border:1.5px dashed rgb(255 255 255/.28);border-radius:24px;background:rgb(255 255 255/.04);padding:1.4rem;text-align:center;color:#e6d2cb}
 /* Route visual: endpoint nodes + dashed airway. */
 .route-visual{display:flex;align-items:center;gap:.7rem}
 .route-node{display:flex;flex-direction:column;align-items:center;gap:.3rem;min-width:3.2rem}
-.route-node-dot{width:.72rem;height:.72rem;border-radius:999px;border:3px solid var(--accent-strong);background:#0b1220;box-shadow:0 0 0 4px rgb(242 168 29/.18)}
+.route-node-dot{width:.72rem;height:.72rem;border-radius:999px;border:3px solid var(--accent-strong);background:#20110b;box-shadow:0 0 0 4px rgb(242 168 29/.18)}
 .route-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:1.55rem;font-weight:800;letter-spacing:.04em;line-height:1;color:#fff}
-.route-city{font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9db0c4}
+.route-city{font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#c4a79d}
 .route-airway{position:relative;flex:1;height:2px;min-width:3rem;background-image:linear-gradient(90deg,rgb(242 168 29/.95) 55%,transparent 45%);background-size:13px 2px;background-repeat:repeat-x}
-.route-plane{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#f2c14e;background:#13294d;border:1px solid rgb(242 168 29/.55);border-radius:999px;padding:.38rem;width:1.9rem;height:1.9rem}
+.route-plane{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#f2c14e;background:#4d2213;border:1px solid rgb(242 168 29/.55);border-radius:999px;padding:.38rem;width:1.9rem;height:1.9rem}
 /* Timeline (what-to-do / copilot / escalation). */
 .timeline{position:relative;display:grid;gap:.85rem}
 .timeline-item{position:relative;display:grid;grid-template-columns:2.2rem 1fr;gap:.85rem;align-items:start}
@@ -245,7 +245,7 @@ p,li{text-wrap:pretty}
 /* Metric tiles + stat cards. */
 .metric-tile{border-radius:20px;border:1px solid var(--border);background:linear-gradient(180deg,#fff,var(--surface-2));padding:.95rem 1rem;box-shadow:inset 0 1px 0 #fff}
 .stat-card{position:relative;overflow:hidden}
-.stat-card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,var(--accent-strong),rgb(56 130 246/.75))}
+.stat-card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,var(--accent-strong),rgb(226 116 76/.75))}
 .stat-num{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 /* Runway edge lights strip (decorative). */
 .runway-strip{height:10px;background-image:radial-gradient(circle at 5px 5px,#f2c14e 3px,rgb(242 193 78/.25) 4px,transparent 5px);background-size:34px 10px;background-repeat:repeat-x;opacity:.85}
@@ -256,21 +256,21 @@ p,li{text-wrap:pretty}
 .tower-header nav button[aria-current="page"]{box-shadow:0 8px 22px -8px rgb(242 168 29/.95)}
 .brand-mark{display:inline-flex;align-items:center;gap:.55rem}
 .brand-badge{display:inline-flex;align-items:center;justify-content:center;width:2.1rem;height:2.1rem;border-radius:.8rem;background:linear-gradient(160deg,#ffb52e,#d98a06);color:#1a1205;box-shadow:0 10px 24px -10px rgb(242 168 29/.95)}
-/* Mobile bottom nav: navy glass tower bar. */
-.bottom-nav{background:linear-gradient(180deg,rgb(13 31 60/.96),rgb(6 13 26/.97));border:1px solid rgb(242 168 29/.4);box-shadow:0 24px 48px -16px rgb(6 13 26/.75);backdrop-filter:blur(14px)}
-.bottom-nav button{color:#cbd8e6;min-height:52px}
+/* Mobile bottom nav: espresso glass tower bar. */
+.bottom-nav{background:linear-gradient(180deg,rgb(60 26 13/.96),rgb(26 11 6/.97));border:1px solid rgb(242 168 29/.4);box-shadow:0 24px 48px -16px rgb(26 11 6/.75);backdrop-filter:blur(14px)}
+.bottom-nav button{color:#e6d2cb;min-height:52px}
 .bottom-nav button[aria-current="page"]{background:linear-gradient(180deg,#ffb52e,#f2a81d);color:#1a1205;box-shadow:0 10px 24px -10px rgb(242 168 29/.95)}
-/* Focus: double ring, visible on light and navy. */
+/* Focus: double ring, visible on light and espresso. */
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px;box-shadow:0 0 0 5px rgb(242 168 29/.28)}
-/* 44px targets for chip/link-style controls. */
-.tap{min-height:44px;display:inline-flex;align-items:center}
-footer a,footer button{min-height:44px;display:inline-flex;align-items:center}
+/* 48px targets for chip/link-style controls. */
+.tap{min-height:48px;display:inline-flex;align-items:center}
+footer a,footer button{min-height:48px;display:inline-flex;align-items:center}
 /* Weather list rows + selected detail. */
 .weather-row{transition:border-color .18s ease,background-color .18s ease,transform .18s ease}
 @media(hover:hover){.weather-row:hover{transform:translateX(2px);border-color:var(--accent)}}
 .weather-row[aria-pressed="true"]{box-shadow:inset 4px 0 0 var(--accent-strong),var(--shadow-card)}
 .risk-chip{display:inline-flex;align-items:center;gap:.4rem;border-radius:999px;padding:.28rem .7rem;font-size:.74rem;font-weight:900;letter-spacing:.05em;text-transform:uppercase;border:1px solid currentColor;background:#fff}
-.map-frame{background:radial-gradient(420px 260px at 50% 0%,rgb(56 130 246/.14),transparent 65%),linear-gradient(180deg,#eef3fa,#e2ebf6);border:1px solid var(--border)}
+.map-frame{background:radial-gradient(420px 260px at 50% 0%,rgb(226 116 76/.14),transparent 65%),linear-gradient(180deg,#faf1ee,#f6e7e2);border:1px solid var(--border)}
 /* Tower cards: amber hairline top edge + deeper gradient. */
 .tower-card{position:relative}
 .tower-card::before{content:"";position:absolute;inset:0 1.4rem auto 1.4rem;height:1px;background:linear-gradient(90deg,transparent,var(--tower-line),transparent);pointer-events:none}
@@ -278,63 +278,63 @@ footer a,footer button{min-height:44px;display:inline-flex;align-items:center}
 .tower-tool:focus-visible{border-color:var(--accent-strong)}
 /* How-it-works connector on desktop. */
 @media(min-width:640px){.steps-connector{position:relative}.steps-connector::before{content:"";position:absolute;left:12%;right:12%;top:2.6rem;height:2px;background-image:linear-gradient(90deg,rgb(185 122 10/.65) 55%,transparent 45%);background-size:13px 2px;background-repeat:repeat-x}}
-.step-num{display:inline-flex;align-items:center;justify-content:center;width:2.6rem;height:2.6rem;border-radius:999px;background:#0b1220;color:#f2c14e;font-family:ui-monospace,Menlo,monospace;font-weight:900;box-shadow:0 12px 26px -12px rgb(11 18 32/.8)}
+.step-num{display:inline-flex;align-items:center;justify-content:center;width:2.6rem;height:2.6rem;border-radius:999px;background:#20110b;color:#f2c14e;font-family:ui-monospace,Menlo,monospace;font-weight:900;box-shadow:0 12px 26px -12px rgb(32 17 11/.8)}
 @media(max-width:640px){
   .route-code{font-size:1.3rem}
   .tower-card{border-radius:22px}
   .panel{border-radius:22px}
 }
 
-/* ===== UI v3 (13 Dec 2026): midnight navy + cyan + amber =====
-   Amber stays the primary action colour; cyan is the secondary accent
+/* ===== UI v3 (13 Dec 2026): midnight espresso + terracotta + amber =====
+   Amber stays the primary action colour; terracotta is the secondary accent
    (eyebrows, clause/source labels, hairlines, weather detail). The forced
    light dashboard tokens above are untouched (contrast fix preserved);
-   dark navy surfaces below carry explicit white text. */
+   dark espresso surfaces below carry explicit white text. */
 :root{
-  --midnight:#050d1d;
-  --navy:#0a1f3d;
-  --navy-2:#0d2a52;
-  --cyan:#22d3ee;
-  --cyan-soft:#a5f3fc;
-  --cyan-ink:#0e5a73;
-  --cyan-bg:#e0f7fc;
+  --espresso-deep:#1d0b05;
+  --espresso:#3d180a;
+  --espresso-2:#52200d;
+  --terra:#de6032;
+  --terra-soft:#f2c1af;
+  --terra-ink:#6f2b12;
+  --terra-bg:#fae8e2;
   --amber:#f2a81d;
 }
-/* Midnight surfaces: explicit white text, cyan secondary glow. */
-.tower-header{background:linear-gradient(90deg,var(--midnight),var(--navy) 55%,var(--navy-2));color:#ffffff;border-bottom:1px solid rgb(34 211 238/.45)!important}
-.tower-bg{background:radial-gradient(1000px 480px at 85% -10%,rgb(242 168 29/.16),transparent 60%),radial-gradient(900px 520px at -10% 10%,rgb(34 211 238/.2),transparent 55%),linear-gradient(180deg,var(--midnight),var(--navy) 45%,#0b1220);color:#ffffff}
-.tower-card{background:linear-gradient(160deg,rgb(13 42 82/.94),rgb(5 13 29/.96));border-color:rgb(34 211 238/.35);color:#ffffff}
-.tower-card::before{background:linear-gradient(90deg,transparent,rgb(34 211 238/.7),var(--tower-line),transparent)}
-.bottom-nav{background:linear-gradient(180deg,rgb(10 31 61/.97),rgb(5 13 29/.98));border-color:rgb(34 211 238/.45);color:#ffffff}
-.eyebrow::before{background:linear-gradient(90deg,var(--cyan),var(--accent-strong),transparent)}
-.eyebrow-light{color:var(--cyan-soft)}
-.eyebrow-dark{color:var(--cyan-ink)}
-.stat-card::before{background:linear-gradient(90deg,var(--accent-strong),var(--cyan))}
-.map-frame{background:radial-gradient(420px 260px at 50% 0%,rgb(34 211 238/.18),transparent 65%),linear-gradient(180deg,#eef7fb,#e2eef6)}
-.weather-row[aria-pressed="true"]{box-shadow:inset 4px 0 0 var(--cyan),var(--shadow-card)}
+/* Midnight surfaces: explicit white text, terracotta secondary glow. */
+.tower-header{background:linear-gradient(90deg,var(--espresso-deep),var(--espresso) 55%,var(--espresso-2));color:#ffffff;border-bottom:1px solid rgb(222 96 50/.45)!important}
+.tower-bg{background:radial-gradient(1000px 480px at 85% -10%,rgb(242 168 29/.16),transparent 60%),radial-gradient(900px 520px at -10% 10%,rgb(222 96 50/.2),transparent 55%),linear-gradient(180deg,var(--espresso-deep),var(--espresso) 45%,#20110b);color:#ffffff}
+.tower-card{background:linear-gradient(160deg,rgb(82 32 13/.94),rgb(29 11 5/.96));border-color:rgb(222 96 50/.35);color:#ffffff}
+.tower-card::before{background:linear-gradient(90deg,transparent,rgb(222 96 50/.7),var(--tower-line),transparent)}
+.bottom-nav{background:linear-gradient(180deg,rgb(61 24 10/.97),rgb(29 11 5/.98));border-color:rgb(222 96 50/.45);color:#ffffff}
+.eyebrow::before{background:linear-gradient(90deg,var(--terra),var(--accent-strong),transparent)}
+.eyebrow-light{color:var(--terra-soft)}
+.eyebrow-dark{color:var(--terra-ink)}
+.stat-card::before{background:linear-gradient(90deg,var(--accent-strong),var(--terra))}
+.map-frame{background:radial-gradient(420px 260px at 50% 0%,rgb(222 96 50/.18),transparent 65%),linear-gradient(180deg,#fbf1ee,#f6e7e2)}
+.weather-row[aria-pressed="true"]{box-shadow:inset 4px 0 0 var(--terra),var(--shadow-card)}
 /* Reusable badges: text label always present, never colour alone. */
 .status-badge{display:inline-flex;align-items:center;gap:.45rem;border-radius:999px;border:1px solid transparent;padding:.34rem .78rem;font-size:.78rem;font-weight:800;letter-spacing:.01em;white-space:nowrap}
 .status-badge::before{content:"";width:.5rem;height:.5rem;border-radius:999px;background:currentColor;flex-shrink:0}
 .status-badge-good{background:var(--good-bg);color:var(--good);border-color:rgb(20 108 67/.3)}
 .status-badge-warn{background:var(--warn-bg);color:var(--warn);border-color:rgb(125 86 6/.35)}
 .status-badge-bad{background:var(--bad-bg);color:var(--bad);border-color:rgb(169 50 38/.32)}
-.status-badge-info{background:var(--cyan-bg);color:var(--cyan-ink);border-color:rgb(14 90 115/.3)}
+.status-badge-info{background:var(--terra-bg);color:var(--terra-ink);border-color:rgb(111 43 18/.3)}
 .status-badge-neutral{background:var(--surface-2);color:var(--dim);border-color:var(--border)}
-.freshness-badge{display:inline-flex;align-items:center;gap:.4rem;border-radius:999px;border:1px solid rgb(14 90 115/.3);background:var(--cyan-bg);color:var(--cyan-ink);padding:.3rem .72rem;font-size:.74rem;font-weight:800;white-space:normal}
+.freshness-badge{display:inline-flex;align-items:center;gap:.4rem;border-radius:999px;border:1px solid rgb(111 43 18/.3);background:var(--terra-bg);color:var(--terra-ink);padding:.3rem .72rem;font-size:.74rem;font-weight:800;white-space:normal}
 .freshness-badge::before{content:"";width:.45rem;height:.45rem;border-radius:999px;background:currentColor;flex-shrink:0}
 .freshness-badge-good{background:var(--good-bg);color:var(--good);border-color:rgb(20 108 67/.3)}
 .freshness-badge-warn{background:var(--warn-bg);color:var(--warn);border-color:rgb(125 86 6/.35)}
 .freshness-badge-neutral{background:var(--surface-2);color:var(--dim);border-color:var(--border)}
 /* Entitlement cards (verdict): one clear card per DGCA item. */
-.entitlement-card{border:1px solid var(--border);border-left:5px solid var(--cyan);border-radius:22px;background:linear-gradient(180deg,#ffffff,#f7fafc);box-shadow:var(--shadow-card);padding:1.05rem 1.15rem}
+.entitlement-card{border:1px solid var(--border);border-left:5px solid var(--terra);border-radius:22px;background:linear-gradient(180deg,#ffffff,#fcf8f7);box-shadow:var(--shadow-card);padding:1.05rem 1.15rem}
 .entitlement-card[data-status="entitled"]{border-left-color:var(--good)}
 .entitlement-card[data-status="not_entitled"]{border-left-color:var(--bad)}
 .entitlement-card[data-status="uncertain"],.entitlement-card[data-status="ask"]{border-left-color:var(--amber)}
-.clause-badge{display:inline-flex;align-items:center;border-radius:8px;background:var(--cyan-bg);color:var(--cyan-ink);border:1px solid rgb(14 90 115/.25);padding:.22rem .55rem;font-size:.72rem;font-weight:800;white-space:nowrap}
+.clause-badge{display:inline-flex;align-items:center;border-radius:8px;background:var(--terra-bg);color:var(--terra-ink);border:1px solid rgb(111 43 18/.25);padding:.22rem .55rem;font-size:.72rem;font-weight:800;white-space:nowrap}
 /* Cases search + status filter chips (client-side, real cases only). */
 .filter-chip{display:inline-flex;align-items:center;gap:.4rem;min-height:48px;border-radius:999px;border:1px solid var(--border);background:#ffffff;color:var(--text);padding:.55rem 1rem;font-size:.875rem;font-weight:800}
-.filter-chip:hover{border-color:var(--cyan-ink)}
-.filter-chip[aria-pressed="true"]{background:var(--navy);border-color:var(--cyan);color:#ffffff;box-shadow:0 10px 24px -12px rgb(5 13 29/.8)}
+.filter-chip:hover{border-color:var(--terra-ink)}
+.filter-chip[aria-pressed="true"]{background:var(--espresso);border-color:var(--terra);color:#ffffff;box-shadow:0 10px 24px -12px rgb(29 11 5/.8)}
 .case-search-input{min-height:48px}
 /* 48px touch targets globally (buttons/nav/chips/inputs), safe-area kept. */
 @layer base{
@@ -352,51 +352,51 @@ footer a,footer button{min-height:48px}
 /* UI v4: disruption + DGCA decision cockpit, desktop rail, mobile companion */
 .desktop-rail{display:none}
 @media(min-width:1024px){
- .desktop-rail{position:fixed;inset:0 auto 0 0;z-index:40;display:flex;width:15.5rem;flex-direction:column;padding:1.25rem 1rem;background:linear-gradient(180deg,#050d1d,#0a1a30);color:#fff;border-right:1px solid rgb(85 197 232/.25)}
+ .desktop-rail{position:fixed;inset:0 auto 0 0;z-index:40;display:flex;width:15.5rem;flex-direction:column;padding:1.25rem 1rem;background:linear-gradient(180deg,#1d0b05,#30140a);color:#fff;border-right:1px solid rgb(228 126 89/.25)}
  .desktop-rail nav button{justify-content:flex-start;text-align:left;border-radius:14px;padding:.7rem .9rem}
  .app-main{margin-left:15.5rem}
 }
-.mobile-companion-btn{color:#cbd5e1}
+.mobile-companion-btn{color:#e1d1cb}
 .mobile-companion-active{background:linear-gradient(180deg,#ffb52e,#f2a81d);color:#1a1205;box-shadow:0 10px 24px -10px rgb(242 168 29/.8)}
-.cockpit-head{background:linear-gradient(135deg,#050d1d,#10243a 60%,#0e3a4d);color:#fff}
-.cockpit-panel{border:1px solid rgb(85 197 232/.3);border-radius:16px;background:rgb(255 255 255/.06);padding:.85rem 1rem;color:#e2e8f0}
+.cockpit-head{background:linear-gradient(135deg,#1d0b05,#3a1b10 60%,#4d1f0e);color:#fff}
+.cockpit-panel{border:1px solid rgb(228 126 89/.3);border-radius:16px;background:rgb(255 255 255/.06);padding:.85rem 1rem;color:#f0e6e2}
 .cockpit-panel strong{color:#fff}
 .evidence-count{display:inline-flex;border-radius:999px;background:rgb(244 185 95/.18);color:#fcd9a0;border:1px solid rgb(244 185 95/.45);padding:.15rem .6rem;font-size:.75rem;font-weight:800}
 .rule-trace{position:relative;display:grid;gap:.6rem}
-.rule-trace-step{position:relative;display:grid;grid-template-columns:2.2rem 1fr;column-gap:.7rem;align-items:start;border:1px solid rgb(85 197 232/.25);border-radius:16px;background:rgb(255 255 255/.05);padding:.8rem 1rem;color:#fff;font-size:.9rem}
+.rule-trace-step{position:relative;display:grid;grid-template-columns:2.2rem 1fr;column-gap:.7rem;align-items:start;border:1px solid rgb(228 126 89/.25);border-radius:16px;background:rgb(255 255 255/.05);padding:.8rem 1rem;color:#fff;font-size:.9rem}
 .rule-trace-step strong{color:#fff}
 .rule-trace-node{display:flex;height:2rem;width:2rem;align-items:center;justify-content:center;border-radius:999px;background:#f2a81d;color:#1a1205;font-family:ui-monospace,monospace;font-size:.8rem;font-weight:900}
 .cockpit-instruments{display:grid;gap:.75rem;grid-template-columns:repeat(2,1fr)}
 @media(min-width:900px){.cockpit-instruments{grid-template-columns:repeat(4,1fr)}}
-.instrument{border:1px solid rgb(85 197 232/.3);border-radius:20px;background:linear-gradient(160deg,rgb(255 255 255/.09),rgb(255 255 255/.03));padding:1rem;color:#fff;box-shadow:0 18px 36px -24px rgb(0 0 0/.9)}
-.instrument span{display:block;font-size:.68rem;font-weight:900;letter-spacing:.16em;text-transform:uppercase;color:#7dd3fc}
+.instrument{border:1px solid rgb(228 126 89/.3);border-radius:20px;background:linear-gradient(160deg,rgb(255 255 255/.09),rgb(255 255 255/.03));padding:1rem;color:#fff;box-shadow:0 18px 36px -24px rgb(0 0 0/.9)}
+.instrument span{display:block;font-size:.68rem;font-weight:900;letter-spacing:.16em;text-transform:uppercase;color:#eca68d}
 .instrument strong{display:block;margin-top:.35rem;font-size:1.05rem;line-height:1.25}
-.instrument small{display:block;margin-top:.3rem;color:#cbd5e1;line-height:1.4}
+.instrument small{display:block;margin-top:.3rem;color:#e1d1cb;line-height:1.4}
 .premium-error{border:1px solid rgb(248 113 113/.55);border-radius:16px;background:rgb(127 29 29/.35);padding:.9rem 1rem}
 .case-cockpit{display:grid;gap:.75rem}
 @media(min-width:760px){.case-cockpit{grid-template-columns:1fr 1fr 1.6fr}}
-.cockpit-tile{border-radius:22px;background:linear-gradient(150deg,#050d1d,#10243a);color:#fff;padding:1.1rem 1.2rem;box-shadow:var(--shadow-card)}
+.cockpit-tile{border-radius:22px;background:linear-gradient(150deg,#1d0b05,#3a1b10);color:#fff;padding:1.1rem 1.2rem;box-shadow:var(--shadow-card)}
 .cockpit-tile-label{display:block;font-size:.68rem;font-weight:900;letter-spacing:.16em;text-transform:uppercase;color:#f4b95f}
 .cockpit-tile strong{display:block;margin-top:.4rem;line-height:1.35}
-.cockpit-tile span:not(.cockpit-tile-label){display:block;margin-top:.3rem;color:#cbd5e1;font-size:.875rem}
+.cockpit-tile span:not(.cockpit-tile-label){display:block;margin-top:.3rem;color:#e1d1cb;font-size:.875rem}
 .case-timeline-panel{box-shadow:var(--shadow-card)}
-.premium-empty{border:1px dashed rgb(85 197 232/.45);border-radius:18px;padding:1rem;background:rgb(255 255 255/.04)}
+.premium-empty{border:1px dashed rgb(228 126 89/.45);border-radius:18px;padding:1rem;background:rgb(255 255 255/.04)}
 /* Gemini round: tarmac pass, SMS triage/PII x-ray, ladder, gate agent, locker */
 .tarmac-pass{position:relative}
-.tarmac-stub{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;margin-top:1rem;border-top:2px dashed #cbd5e1;padding-top:.8rem;font-size:.68rem;font-weight:900;letter-spacing:.14em;color:#475569}
-.sms-triage{border:1px solid #bae6fd;border-radius:18px;background:#f0f9ff;padding:.9rem 1rem}
-.triage-chip{display:inline-flex;align-items:center;border-radius:999px;background:#082f49;color:#fff;padding:.35rem .8rem;font-size:.8rem;font-weight:800}
+.tarmac-stub{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;margin-top:1rem;border-top:2px dashed #e1d1cb;padding-top:.8rem;font-size:.68rem;font-weight:900;letter-spacing:.14em;color:#695047}
+.sms-triage{border:1px solid #f5d0c2;border-radius:18px;background:#fdf5f2;padding:.9rem 1rem}
+.triage-chip{display:inline-flex;align-items:center;border-radius:999px;background:#461b0b;color:#fff;padding:.35rem .8rem;font-size:.8rem;font-weight:800}
 .entitlement-ladder{counter-reset:rung}
 .entitlement-ladder .entitlement-card{position:relative}
-.ladder-rung{margin-left:auto;display:flex;height:2rem;width:2rem;flex-shrink:0;align-items:center;justify-content:center;border-radius:999px;background:var(--navy);color:#f4b95f;font-family:ui-monospace,monospace;font-weight:900}
-.gate-agent-card{border-radius:24px;background:linear-gradient(150deg,#050d1d,#0e3a4d);padding:1.25rem;box-shadow:0 24px 48px -24px rgb(5 13 29/.9)}
-.evidence-locker{border-top:6px solid var(--cyan)}
+.ladder-rung{margin-left:auto;display:flex;height:2rem;width:2rem;flex-shrink:0;align-items:center;justify-content:center;border-radius:999px;background:var(--espresso);color:#f4b95f;font-family:ui-monospace,monospace;font-weight:900}
+.gate-agent-card{border-radius:24px;background:linear-gradient(150deg,#1d0b05,#4d1f0e);padding:1.25rem;box-shadow:0 24px 48px -24px rgb(29 11 5/.9)}
+.evidence-locker{border-top:6px solid var(--terra)}
 /* Claude round */
 .verdict-receipt{display:flex;flex-wrap:wrap;gap:.6rem}
-.verdict-receipt span{border:1px dashed rgb(244 185 95/.6);border-radius:14px;background:rgb(255 255 255/.07);padding:.55rem .9rem;color:#e2e8f0;font-size:.9rem}
+.verdict-receipt span{border:1px dashed rgb(244 185 95/.6);border-radius:14px;background:rgb(255 255 255/.07);padding:.55rem .9rem;color:#f0e6e2;font-size:.9rem}
 .verdict-receipt strong{color:#f4b95f;font-size:1.15rem}
-.sticky-deadline-bar{position:sticky;bottom:calc(5.5rem + env(safe-area-inset-bottom));z-index:30;display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center;margin-top:1rem;border-radius:18px;background:#050d1d;color:#fff;padding:.8rem 1rem;box-shadow:0 18px 36px -18px rgb(5 13 29/.85)}
-.sticky-deadline-action{color:#cbd5e1;font-size:.875rem}
+.sticky-deadline-bar{position:sticky;bottom:calc(5.5rem + env(safe-area-inset-bottom));z-index:30;display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center;margin-top:1rem;border-radius:18px;background:#1d0b05;color:#fff;padding:.8rem 1rem;box-shadow:0 18px 36px -18px rgb(29 11 5/.85)}
+.sticky-deadline-action{color:#e1d1cb;font-size:.875rem}
 @media(min-width:1024px){.sticky-deadline-bar{bottom:1rem}}
 .stale-hatched{background-image:repeating-linear-gradient(45deg,rgb(180 83 9/.10) 0 8px,transparent 8px 16px)!important}
 
@@ -425,28 +425,28 @@ input[type="text"],input[type="email"],input[type="password"],input[type="search
 button:not(:disabled):active,a[href]:active{filter:brightness(.97)}
 /* 3D fog map tilt + depth */
 .map-3d-scene{perspective:900px}
-.map-3d{transform:rotateX(14deg);transform-origin:50% 85%;box-shadow:0 34px 44px -22px rgb(8 21 37/.55);background:linear-gradient(180deg,#0b1e3a,#12325e)}
+.map-3d{transform:rotateX(14deg);transform-origin:50% 85%;box-shadow:0 34px 44px -22px rgb(37 16 8/.55);background:linear-gradient(180deg,#3a180b,#5e2612)}
 @media(prefers-reduced-motion:reduce){.map-3d{transform:none}}
 
 /* Live-bug round (14 Dec 2026): hero bg visible at top, nav hover pill,
    map tooltip, auth placeholder (no flicker). */
 .hero-bg{object-position:72% 16%}
-.hero-top-glow{background:radial-gradient(720px 300px at 78% 0%,rgb(242 168 29/.28),transparent 62%),radial-gradient(640px 260px at 18% 0%,rgb(34 211 238/.22),transparent 60%)}
+.hero-top-glow{background:radial-gradient(720px 300px at 78% 0%,rgb(242 168 29/.28),transparent 62%),radial-gradient(640px 260px at 18% 0%,rgb(222 96 50/.22),transparent 60%)}
 .nav-pill{transition:background-color .16s ease,color .16s ease,box-shadow .16s ease}
 @media(hover:hover){
  .nav-pill:not([aria-current="page"]):hover{background:rgb(255 255 255/.12);color:#fff;box-shadow:inset 0 0 0 1px rgb(255 255 255/.18)}
- .desktop-rail nav button:not([aria-current="page"]):hover{background:rgb(255 255 255/.10);color:#fff;box-shadow:inset 0 0 0 1px rgb(85 197 232/.35)}
+ .desktop-rail nav button:not([aria-current="page"]):hover{background:rgb(255 255 255/.10);color:#fff;box-shadow:inset 0 0 0 1px rgb(228 126 89/.35)}
  .bottom-nav button:not([aria-current="page"]):hover{background:rgb(255 255 255/.10);color:#fff}
 }
-.auth-pending{display:inline-flex;align-items:center;justify-content:center;min-width:6.5rem;min-height:48px;border-radius:999px;padding:.5rem 1rem;font-size:.875rem;font-weight:700;color:#cbd8e6;background:rgb(255 255 255/.08);box-shadow:inset 0 0 0 1px rgb(255 255 255/.16)}
+.auth-pending{display:inline-flex;align-items:center;justify-content:center;min-width:6.5rem;min-height:48px;border-radius:999px;padding:.5rem 1rem;font-size:.875rem;font-weight:700;color:#e6d2cb;background:rgb(255 255 255/.08);box-shadow:inset 0 0 0 1px rgb(255 255 255/.16)}
 .desktop-rail .auth-pending{justify-content:flex-start;border-radius:14px;width:100%}
 .map-wrap{position:relative}
-.map-tooltip{position:absolute;z-index:20;pointer-events:none;max-width:15rem;transform:translate(-50%,calc(-100% - 14px));border-radius:14px;background:#050d1d;color:#fff;padding:.6rem .75rem;font-size:.8rem;line-height:1.35;box-shadow:0 18px 36px -14px rgb(5 13 29/.85);border:1px solid rgb(85 197 232/.45)}
+.map-tooltip{position:absolute;z-index:20;pointer-events:none;max-width:15rem;transform:translate(-50%,calc(-100% - 14px));border-radius:14px;background:#1d0b05;color:#fff;padding:.6rem .75rem;font-size:.8rem;line-height:1.35;box-shadow:0 18px 36px -14px rgb(29 11 5/.85);border:1px solid rgb(228 126 89/.45)}
 .map-tooltip strong{display:block;font-size:.9rem}
-.map-tooltip span{display:block;color:#cbd8e6}
+.map-tooltip span{display:block;color:#e6d2cb}
 .weather-map-dot text,.weather-map-dot line,.weather-map-dot ellipse{pointer-events:none}
 .weather-map-dot .map-hit{fill:transparent;stroke:none}
-.weather-map-dot:hover .map-marker,.weather-map-dot:focus-visible .map-marker{stroke:#0b1220;stroke-width:2.6}
+.weather-map-dot:hover .map-marker,.weather-map-dot:focus-visible .map-marker{stroke:#20110b;stroke-width:2.6}
 
 /* Professional UI round (14 Dec 2026): Aceternity-style 3D tilt on
    showcase cards only + vibrant isometric map polish. Tilt is inert for
@@ -456,7 +456,7 @@ button:not(:disabled):active,a[href]:active{filter:brightness(.97)}
 .tilt-showcase::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;background:radial-gradient(420px circle at var(--glare-x) var(--glare-y),rgb(255 255 255/.20),transparent 42%);transition:opacity .25s ease}
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
  .tilt-showcase{transform:perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s ease,border-color .25s ease}
- .tilt-showcase[data-tilting="true"]{transition:transform .08s linear,box-shadow .25s ease,border-color .25s ease;box-shadow:0 30px 60px -24px rgb(5 13 29/.55),inset 0 1px 0 rgb(255 255 255/.35)}
+ .tilt-showcase[data-tilting="true"]{transition:transform .08s linear,box-shadow .25s ease,border-color .25s ease;box-shadow:0 30px 60px -24px rgb(29 11 5/.55),inset 0 1px 0 rgb(255 255 255/.35)}
  .tilt-showcase[data-tilting="true"]::after{opacity:1}
  .tilt-layer-1{transform:translateZ(18px)}
  .tilt-layer-2{transform:translateZ(34px)}
@@ -468,14 +468,14 @@ button:not(:disabled):active,a[href]:active{filter:brightness(.97)}
  .tilt-layer-1,.tilt-layer-2,.tilt-layer-3{transform:none!important}
 }
 /* Isometric map: deeper plinth, pixel-grid land, diamond pillar caps. */
-.map-3d-scene{perspective:1100px;background:radial-gradient(520px 300px at 50% 8%,rgb(34 211 238/.20),transparent 62%),linear-gradient(180deg,#07162e,#0b2447);border-radius:24px;padding:.65rem;box-shadow:inset 0 1px 0 rgb(255 255 255/.14),0 28px 54px -28px rgb(5 13 29/.8)}
-.map-3d{transform:rotateX(17deg) rotateZ(-1.2deg);transform-origin:50% 88%;filter:drop-shadow(0 26px 22px rgb(2 8 23/.45))}
-.map-iso-cap{pointer-events:none;filter:drop-shadow(0 3px 3px rgb(5 13 29/.35))}
+.map-3d-scene{perspective:1100px;background:radial-gradient(520px 300px at 50% 8%,rgb(222 96 50/.20),transparent 62%),linear-gradient(180deg,#2e1207,#471b0b);border-radius:24px;padding:.65rem;box-shadow:inset 0 1px 0 rgb(255 255 255/.14),0 28px 54px -28px rgb(29 11 5/.8)}
+.map-3d{transform:rotateX(17deg) rotateZ(-1.2deg);transform-origin:50% 88%;filter:drop-shadow(0 26px 22px rgb(21 8 4/.45))}
+.map-iso-cap{pointer-events:none;filter:drop-shadow(0 3px 3px rgb(29 11 5/.35))}
 @media(prefers-reduced-motion:reduce){.map-3d{transform:none;filter:none}}
-/* Contrast + focus: white inner ring keeps focus visible on navy and
+/* Contrast + focus: white inner ring keeps focus visible on espresso and
    light surfaces; secondary text darkened where it sits on tinted cards. */
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--accent-strong);outline-offset:2px;box-shadow:0 0 0 2px #ffffff,0 0 0 6px rgb(242 168 29/.42)}
-.weather-map-dot:focus-visible .map-marker{stroke:#ffffff;stroke-width:3.4;filter:drop-shadow(0 0 3px #0b1220)}
+.weather-map-dot:focus-visible .map-marker{stroke:#ffffff;stroke-width:3.4;filter:drop-shadow(0 0 3px #20110b)}
 .trust-strip li{color:#ffffff;border-color:rgb(255 255 255/.42)}
 .trust-strip time{font-variant-numeric:tabular-nums}
 
@@ -489,16 +489,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .sticky-deadline-bar{margin-left:env(safe-area-inset-left);margin-right:env(safe-area-inset-right)}
 footer.app-main{padding-left:calc(1rem + env(safe-area-inset-left));padding-right:calc(1rem + env(safe-area-inset-right));padding-bottom:calc(7rem + env(safe-area-inset-bottom))}
 @media(min-width:640px){footer.app-main{padding-bottom:calc(2.5rem + env(safe-area-inset-bottom))}}
-.expectation-note{display:flex;gap:.6rem;align-items:flex-start;max-width:42rem;margin-top:1rem;border:1px solid rgb(85 197 232/.45);background:rgb(5 13 29/.62);border-radius:16px;padding:.8rem 1rem;color:#dbe7f3;font-size:.92rem;line-height:1.55;backdrop-filter:blur(6px)}
+.expectation-note{display:flex;gap:.6rem;align-items:flex-start;max-width:42rem;margin-top:1rem;border:1px solid rgb(228 126 89/.45);background:rgb(29 11 5/.62);border-radius:16px;padding:.8rem 1rem;color:#f3e1db;font-size:.92rem;line-height:1.55;backdrop-filter:blur(6px)}
 .expectation-note strong{color:#f4b95f}
 .independent-note{margin-top:.75rem;border-left:3px solid var(--accent-strong);padding-left:.75rem;font-weight:600;color:var(--text)}
 .weather-map-dot polygon,.weather-map-dot circle:not(.map-hit):not(.map-marker){pointer-events:none}
 
 /* Warm Alabaster round (15 Dec 2026, Gemini Neon choice, Akshat: no blue
-   background): page #F6F5F1, cards white/#E6E3DC, rail+hero Warm Obsidian
-   #1C1B18, text #1C1917, muted #6B655E, amber accent kept. Overrides the
-   navy/cyan rounds above; dark surfaces keep explicit white text. */
-:root{--bg:#f6f5f1;--surface:#ffffff;--surface-2:#efece5;--text:#1c1917;--dim:#57534e;--border:#e6e3dc;--ink:#1c1917;--midnight:#1c1b18;--navy:#26221d;--navy-2:#37302a;--cyan:#f59e0b;--cyan-ink:#92400e;--cockpit-navy:#26221d;--cockpit-amber:#f2a81d}
+   background): page #f6f5f1, cards white/#e6e3dc, rail+hero Warm Obsidian
+   #1c1b18, text #1c1917, muted #6b655e, amber accent kept. Overrides the
+   espresso/terracotta rounds above; dark surfaces keep explicit white text. */
+:root{--bg:#f6f5f1;--surface:#ffffff;--surface-2:#efece5;--text:#1c1917;--dim:#57534e;--border:#e6e3dc;--ink:#1c1917;--espresso-deep:#1c1b18;--espresso:#26221d;--espresso-2:#37302a;--terra:#f59e0b;--terra-ink:#92400e;--cockpit-espresso:#26221d;--cockpit-amber:#f2a81d}
 body{background:#f6f5f1}
 .tower-header{background:linear-gradient(90deg,#1c1b18,#26221d 55%,#37302a);border-bottom:1px solid rgb(245 158 11/.45)!important;box-shadow:0 10px 36px -14px rgb(28 27 24/.8)}
 .tower-bg{background:radial-gradient(1000px 480px at 85% -10%,rgb(242 168 29/.18),transparent 60%),linear-gradient(180deg,#1c1b18,#26221d 45%,#1c1917);color:#ffffff}
@@ -523,3 +523,41 @@ body{background:#f6f5f1}
 .filter-chip[aria-pressed="true"]{background:#26221d;border-color:#f59e0b;box-shadow:0 10px 24px -12px rgb(28 27 24/.8)}
 .eyebrow-light{color:#fcd34d}
 .eyebrow::before{background:linear-gradient(90deg,#f59e0b,var(--accent-strong),transparent)}
+
+/* ===== Warm ivory + terracotta UI (15 Dec 2026, multi-AI design round) =====
+   Ivory paper surfaces, espresso rail/hero, terracotta primary action,
+   amber only as a warm highlight. Zero blue: every colour in client/src
+   is warm-dominant (enforced by tests/warm-theme.test.ts). Status is
+   icon + text, citations are tabular mono, targets are 48px. */
+:root{--bg:#faf6ee;--surface:#fffdf8;--surface-2:#f3ead9;--text:#292019;--dim:#6b5d4f;--border:#e8dcc8;--ink:#292019;--accent:#9a3412;--accent-strong:#c2410c;--on-accent:#fff7ed;--terra:#c2410c;--terra-ink:#9a3412;--terra-bg:#ffedd5;--terra-soft:#fed7aa;--good:#166534;--good-bg:#dcfce7;--bad:#b91c1c;--bad-bg:#fee2e2;--warn:#92400e;--warn-bg:#fef3c7;--ring:0 0 0 4px rgb(194 65 12/.22)}
+body{background:radial-gradient(1100px 520px at 85% -10%,rgb(194 65 12/.10),transparent 60%),radial-gradient(900px 500px at -10% 0%,rgb(245 158 11/.12),transparent 55%),var(--bg);font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+::selection{background:rgb(194 65 12/.28)}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--terra);outline-offset:2px}
+button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]),.tap,footer a,footer button,.filter-chip,.case-search-input{min-height:48px}
+.flight-data,time,.metric-tile dd,.clause-badge,.verdict-receipt strong,.triage-chip,.evidence-count{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+.flight-data{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.01em}
+/* SMS hero: the paste card is the product — ivory, terracotta edge. */
+.sms-hero{background:linear-gradient(180deg,#fffdf8,#faf3e3);border:1px solid #e8dcc8;border-top:6px solid var(--terra);color:var(--text)}
+.sms-hero textarea{background:#fffefb;border-color:#dcc7a8}
+.sms-hero textarea:focus{border-color:var(--terra);box-shadow:var(--ring)}
+.sms-next{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .8rem;margin-top:1rem;border-radius:16px;background:#292019;color:#ffedd5;padding:.8rem 1rem;font-size:.9rem;font-weight:700}
+.sms-next strong{color:#fff7ed}
+.sms-next .sms-next-step{display:inline-flex;align-items:center;gap:.4rem}
+/* Status: icon + words, never colour alone. */
+.status-chip,.status-badge,.freshness-badge{display:inline-flex;align-items:center;gap:.38rem}
+.status-chip svg,.status-badge svg,.freshness-badge svg{flex-shrink:0}
+.status-badge-info{background:var(--terra-bg);color:var(--terra-ink);border-color:rgb(154 52 18/.35)}
+.freshness-badge{background:var(--terra-bg);color:var(--terra-ink);border-color:rgb(154 52 18/.35)}
+/* Citations read like a legal footnote: mono, tabular, terracotta. */
+.clause-badge{display:inline-flex;align-items:center;gap:.38rem;background:var(--terra-bg);color:var(--terra-ink);border:1px solid rgb(154 52 18/.35);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:normal}
+.entitlement-card{border-left:5px solid var(--terra);background:linear-gradient(180deg,#fffdf8,#faf6ee)}
+.entitlement-card[data-status="entitled"]{border-left-color:var(--good)}
+.entitlement-card[data-status="not_entitled"]{border-left-color:var(--bad)}
+/* Next action is the loudest tile on case/dashboard/delayed. */
+.next-action-tile{border:2px solid var(--terra)!important;background:linear-gradient(150deg,#431407,#7c2d12)!important;color:#fff7ed!important;box-shadow:0 20px 40px -18px rgb(124 45 18/.75)}
+.next-action-card{border:2px solid var(--terra);background:linear-gradient(180deg,#fff7ed,#ffedd5)}
+.instrument-next{border-color:rgb(254 215 170/.65)!important;background:linear-gradient(160deg,rgb(124 45 18/.55),rgb(255 255 255/.05))!important}
+.eyebrow-dark{color:var(--terra-ink)}
+.filter-chip[aria-pressed="true"]{background:var(--terra);border-color:var(--terra);color:#fff7ed}
+.weather-row[aria-pressed="true"]{box-shadow:inset 4px 0 0 var(--terra),var(--shadow-card)}
+.evidence-locker{border-top:6px solid var(--terra)}

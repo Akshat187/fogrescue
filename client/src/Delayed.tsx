@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CloudFog, Copy, ExternalLink, HeartHandshake, MessageCircle, Plane, Scale, Share2, Users } from "lucide-react";
+import { AlertTriangle, BadgeCheck, CloudFog, Copy, ExternalLink, HeartHandshake, MessageCircle, Plane, Scale, Share2, Users, X } from "lucide-react";
 import { api, type ApiResponse } from "./api";
 import { formatVisibility, FRESHNESS_DEFINITION } from "./weather";
 
 type Result = ApiResponse<typeof api, "winterDisruption">;
-const input = "min-h-[44px] w-full rounded-xl border border-stone-600 bg-[#292524] px-3.5 py-3 text-base text-white placeholder:text-stone-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/30";
+const input = "min-h-[48px] w-full rounded-xl border border-stone-600 bg-[#292524] px-3.5 py-3 text-base text-white placeholder:text-stone-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/30";
 const label = "grid gap-1.5 text-sm font-bold text-stone-200";
 
 function parseDdMm(v: string): string { const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(v.trim()); if (!m) return ""; const d=Number(m[1]),mo=Number(m[2]),y=Number(m[3]); const dt=new Date(Date.UTC(y,mo-1,d)); if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d) return ""; return `${y}-${String(mo).padStart(2,"0")}-${String(d).padStart(2,"0")}`; }
@@ -71,7 +71,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
           <div className="instrument"><span>Flight</span><strong className="flight-data">{flightNumber || "Not entered"}</strong><small>{airline || "Airline not entered"}</small></div>
           <div className="instrument"><span>Route</span><strong className="flight-data">{origin || "FROM"} → {destination || "TO"}</strong><small>{flightDate || "Date not entered"}</small></div>
           <div className="instrument"><span>Status source</span><strong>{r ? (r.flight.configured ? r.flight.status : "Not confirmed") : "Not checked yet"}</strong><small>{r ? r.flight.message : "Provider status only — never guessed"}</small></div>
-          <div className="instrument"><span>Next action</span><strong>{r ? "Compare rebook · rights · family" : "Enter flight, show options"}</strong><small>Three separate panels below</small></div>
+          <div className="instrument instrument-next"><span>Next action</span><strong>{r ? "Compare rebook · rights · family" : "Enter flight, show options"}</strong><small>Three separate panels below</small></div>
         </div>
         <div className="mt-5 grid gap-5 lg:grid-cols-[3fr_2fr]">
           <section aria-label="Your flight" className="tower-card p-5 sm:p-6">
@@ -102,7 +102,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
                 if (!airline.trim() || !flightNumber.trim() || !flightDate) { setFormError("Enter your own airline, flight number and flight date first — the grey text is only an example, not your flight."); return; }
                 setFormError(""); run.mutate();
               }}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#ffb52e] to-[#f2a81d] px-6 py-3.5 text-base font-extrabold text-[#1a1205] shadow-lg transition hover:brightness-105 disabled:opacity-50">
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#c2410c] to-[#9a3412] px-6 py-3.5 text-base font-extrabold text-[#fff7ed] shadow-lg transition hover:brightness-105 disabled:opacity-50">
               {run.isPending ? "Checking…" : "Show my options"}
             </button>
             </div>
@@ -154,13 +154,13 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
               <textarea aria-label="Family ETA message preview" className={`${input} mt-3`} rows={9} value={message} onChange={(e) => setMessage(e.target.value)} />
               <div className="mt-3 flex flex-wrap gap-2">
                 <a aria-label="Share ETA on WhatsApp" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"
-                  className="inline-flex items-center gap-2 min-h-[44px] rounded-2xl bg-emerald-500 px-4 py-2.5 font-extrabold text-white shadow hover:brightness-105">
+                  className="inline-flex items-center gap-2 min-h-[48px] rounded-2xl bg-emerald-500 px-4 py-2.5 font-extrabold text-white shadow hover:brightness-105">
                   <MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp
                 </a>
-                <button type="button" onClick={() => void share()} className="inline-flex items-center gap-2 min-h-[44px] rounded-2xl border border-stone-600 px-4 py-2.5 font-bold text-white hover:border-amber-400">
+                <button type="button" onClick={() => void share()} className="inline-flex items-center gap-2 min-h-[48px] rounded-2xl border border-stone-600 px-4 py-2.5 font-bold text-white hover:border-amber-400">
                   <Share2 className="h-4 w-4" aria-hidden /> Share
                 </button>
-                <button type="button" onClick={async () => { await navigator.clipboard.writeText(message); setCopied(true); }} className="inline-flex items-center gap-2 min-h-[44px] rounded-2xl border border-stone-600 px-4 py-2.5 font-bold text-white hover:border-amber-400">
+                <button type="button" onClick={async () => { await navigator.clipboard.writeText(message); setCopied(true); }} className="inline-flex items-center gap-2 min-h-[48px] rounded-2xl border border-stone-600 px-4 py-2.5 font-bold text-white hover:border-amber-400">
                   <Copy className="h-4 w-4" aria-hidden /> {copied ? "Copied" : "Copy"}
                 </button>
               </div>
@@ -174,7 +174,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
               <ul className="mt-3 grid gap-2 text-sm">
                 {r.verdict.items.slice(0, 6).map((i) => (
                   <li key={i.title} className="rounded-xl bg-white/5 p-3 text-stone-200">
-                    <strong className="text-white">{i.title}</strong> <span className={`status-chip ${i.status==="entitled"?"chip-dark-good":i.status==="not_entitled"?"chip-dark-bad":"chip-dark"}`}>{i.status.replace("_", " ")}</span>{i.clause ? <span className="flight-data text-xs text-stone-400"> {i.clause}</span> : null}
+                    <strong className="text-white">{i.title}</strong> <span className={`status-chip ${i.status==="entitled"?"chip-dark-good":i.status==="not_entitled"?"chip-dark-bad":"chip-dark"}`}>{i.status==="entitled"?<BadgeCheck className="h-3.5 w-3.5" aria-hidden />:i.status==="not_entitled"?<X className="h-3.5 w-3.5" aria-hidden />:<AlertTriangle className="h-3.5 w-3.5" aria-hidden />}{i.status.replace("_", " ")}</span>{i.clause ? <span className="clause-badge"><Scale className="h-3.5 w-3.5" aria-hidden />{i.clause}</span> : null}
                     <span className="mt-0.5 block text-stone-300">{i.detail}</span>
                   </li>
                 ))}
@@ -197,7 +197,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
                 if (!airline.trim() || !flightNumber.trim() || !flightDate) { setFormError("Enter airline, flight number and date above first, then save for family."); return; }
                 if (!/^[A-Z]{3}$/.test(origin) || !/^[A-Z]{3}$/.test(destination) || (origin!=="DEL" && destination!=="DEL")) { setFormError("Family watcher is for Delhi flights: enter both airport codes and one side must be DEL (from Delhi or to Delhi)."); return; }
                 setFormError(""); saveWatch.mutate();
-              }} className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-amber-400 px-5 py-3 font-extrabold text-[#1a1205] disabled:opacity-50">
+              }} className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#c2410c] px-5 py-3 font-extrabold text-[#fff7ed] disabled:opacity-50">
               <HeartHandshake className="h-4 w-4" aria-hidden /> {saveWatch.isPending ? "Saving…" : "Save flight + get family link"}
             </button>
           </div>
@@ -207,8 +207,8 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
               <p className="text-sm font-bold text-white">Family link (no PNR inside — anyone with this link can see flight status only):</p>
               <p className="flight-data mt-1 break-all text-sm text-amber-200">{shareLink}</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <a aria-label="Send family link on WhatsApp" href={`https://wa.me/?text=${encodeURIComponent(`Flight update link (no PNR): ${shareLink}`)}`} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-emerald-500 px-4 py-2.5 font-extrabold text-white"><MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp family</a>
-                <button type="button" onClick={async()=>{await navigator.clipboard.writeText(shareLink); setCopied(true);}} className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-stone-600 px-4 py-2.5 font-bold text-white"><Copy className="h-4 w-4" aria-hidden /> {copied ? "Copied" : "Copy link"}</button>
+                <a aria-label="Send family link on WhatsApp" href={`https://wa.me/?text=${encodeURIComponent(`Flight update link (no PNR): ${shareLink}`)}`} target="_blank" rel="noreferrer" className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-emerald-500 px-4 py-2.5 font-extrabold text-white"><MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp family</a>
+                <button type="button" onClick={async()=>{await navigator.clipboard.writeText(shareLink); setCopied(true);}} className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-stone-600 px-4 py-2.5 font-bold text-white"><Copy className="h-4 w-4" aria-hidden /> {copied ? "Copied" : "Copy link"}</button>
               </div>
             </div>
           ) : null}
@@ -255,7 +255,7 @@ export function FamilyPage() {
         <input aria-label="Complete family link" className={input} value={pastedLink} onChange={(e) => setPastedLink(e.target.value)} placeholder="Paste the full link sent by the traveller" autoComplete="off" />
       </label>
       {linkError ? <p role="alert" className="mt-2 font-semibold text-red-200">{linkError}</p> : null}
-      <button type="button" onClick={recover} className="mt-4 inline-flex min-h-[48px] items-center rounded-2xl bg-amber-400 px-5 py-3 font-extrabold text-stone-950">Open family watch</button>
+      <button type="button" onClick={recover} className="mt-4 inline-flex min-h-[48px] items-center rounded-2xl bg-[#c2410c] px-5 py-3 font-extrabold text-[#fff7ed]">Open family watch</button>
       <p className="mt-4 text-xs text-stone-400">Independent guidance, not an airline or government page. Weather is context only and never proves the cause of a disruption.</p>
     </section>
   );

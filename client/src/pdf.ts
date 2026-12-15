@@ -57,12 +57,12 @@ export function buildBrandedPdf(title: string, body: string): Uint8Array {
 
   pages.forEach((pageLines, idx) => {
     const stream: string[] = [
-      // Branded header: midnight navy band + amber rule
-      "0.03 0.08 0.16 rg", `0 ${PAGE_H - 84} ${PAGE_W} 84 re f`,
-      "0.95 0.66 0.11 rg", `0 ${PAGE_H - 90} ${PAGE_W} 6 re f`,
+      // Branded header: warm espresso band + terracotta rule
+      "0.11 0.09 0.08 rg", `0 ${PAGE_H - 84} ${PAGE_W} 84 re f`,
+      "0.76 0.25 0.05 rg", `0 ${PAGE_H - 90} ${PAGE_W} 6 re f`,
       "1 1 1 rg", `BT /F2 20 Tf ${MARGIN} ${PAGE_H - 48} Td (FogRescue) Tj ET`,
-      "0.65 0.75 0.85 rg", `BT /F1 9 Tf ${MARGIN} ${PAGE_H - 66} Td (CONTROL TOWER FOR PASSENGERS - DGCA RIGHTS, CLAUSE BY CLAUSE) Tj ET`,
-      "0.05 0.1 0.2 rg", `BT /F2 14 Tf ${MARGIN} ${PAGE_H - 122} Td (${esc(title)}) Tj ET`,
+      "0.98 0.85 0.65 rg", `BT /F1 9 Tf ${MARGIN} ${PAGE_H - 66} Td (CONTROL TOWER FOR PASSENGERS - DGCA RIGHTS, CLAUSE BY CLAUSE) Tj ET`,
+      "0.16 0.10 0.07 rg", `BT /F2 14 Tf ${MARGIN} ${PAGE_H - 122} Td (${esc(title)}) Tj ET`,
     ];
     let y = PAGE_H - 148;
     for (const line of pageLines) {
@@ -70,7 +70,7 @@ export function buildBrandedPdf(title: string, body: string): Uint8Array {
       y -= LINE_H;
     }
     stream.push(
-      "0.4 0.45 0.55 rg",
+      "0.42 0.36 0.30 rg",
       `BT /F1 8 Tf ${MARGIN} 36 Td (FogRescue - plain-language summary; the official DGCA CAR text prevails. Page ${idx + 1} of ${pages.length}) Tj ET`,
     );
     const content = stream.join("\n");

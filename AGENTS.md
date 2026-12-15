@@ -258,3 +258,15 @@ It must remain buildable from a fresh clone with public npm dependencies only.
 - Warm Alabaster UI (15 Dec 2026): page #F6F5F1, Warm Obsidian #1C1B18 rail/hero, amber accent — no blue background (Akshat request, Gemini Neon palette). /check scenario starts unselected; per-route document titles; save-form name/email prefill from account.
 
 - Review round 3 (15 Dec 2026): deterministic consistencyIssues() in rules.ts flags contradictory facts (future non-cancellation, denied-boarding cause/downgrade clash, same origin/destination, impossible hours, invalid date); verdict.consistency needs_information, claim letters become preview/confirmation-only with no entitled demands. Matrix test tests/review3.test.ts. Letter masked by default in case view (reveal/copy-with-real-details explicit). DD/MM/YYYY text date entry with spelled-out echo. Weather feed status + shown/total + neutral unavailable markers, warm map colours. Progressive check (triage first, optional details, draft autosave without PNR), rights scenario filters + sticky contents, destructive account controls only in Account, auth skeleton, contextual wrong-rule reporting, trust boundary copy.
+
+- Warm ivory + terracotta UI (15 Dec 2026, multi-AI design round): page
+  #FAF6EE ivory, surface #FFFDF8, espresso rail/hero, terracotta #C2410C
+  primary (white text), amber highlight only. ZERO blue enforced: every
+  hex/rgb colour in client/src + index.html is warm-dominant (blue channel
+  never dominates; tests/warm-theme.test.ts audits all files) — old
+  navy/cyan tokens renamed espresso/terra, PDF header espresso/terracotta.
+  Status badges = icon + text (never colour alone), freshness = clock icon,
+  clause citations = scale icon + tabular mono badge, SMS hero ivory card
+  with terracotta top edge + "Next: confirm → verdict → letter" strip,
+  next-action tile/card/instrument terracotta-highlighted, tabular numerals
+  on body/flight-data/time/metrics, 48px targets everywhere (no 44px left).
