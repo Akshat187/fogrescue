@@ -533,7 +533,7 @@ body{background:#f6f5f1}
 body{background:radial-gradient(1100px 520px at 85% -10%,rgb(194 65 12/.10),transparent 60%),radial-gradient(900px 500px at -10% 0%,rgb(245 158 11/.12),transparent 55%),var(--bg);font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 ::selection{background:rgb(194 65 12/.28)}
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--terra);outline-offset:2px}
-button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]),.tap,footer a,footer button,.filter-chip,.case-search-input{min-height:48px}
+button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]),.tap,footer a,footer button,.filter-chip,.case-search-input{min-height:49px}
 .flight-data,time,.metric-tile dd,.clause-badge,.verdict-receipt strong,.triage-chip,.evidence-count{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 .flight-data{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.01em}
 /* SMS hero: the paste card is the product — ivory, terracotta edge. */

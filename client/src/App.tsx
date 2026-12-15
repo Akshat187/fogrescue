@@ -619,7 +619,7 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
 const inputCls =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-strong)]/30";
 const btnPrimary =
-  "cta-dark inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#c2410c] to-[#9a3412] px-6 py-3.5 min-h-[48px] text-base font-extrabold tracking-tight text-[var(--on-accent)] shadow-[0_14px_30px_-10px_rgb(194_65_12/0.65)] transition hover:brightness-105 hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-50";
+  "cta-dark inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#c2410c] to-[#9a3412] px-6 py-3.5 min-h-[49px] text-base font-extrabold tracking-tight text-[var(--on-accent)] shadow-[0_14px_30px_-10px_rgb(194_65_12/0.65)] transition hover:brightness-105 hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-50";
 // DD/MM/YYYY text entry (review round 3): native date inputs render
 // mm/dd/yyyy in many locales and silently swap day/month for Indian
 // passengers. Accept day-first text, store ISO, echo spelled-out date.

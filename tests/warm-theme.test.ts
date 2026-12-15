@@ -60,7 +60,7 @@ test("status icons, SMS hero next strip, next action, citations, tabular, 48px",
   assert.match(css, /\.clause-badge\{[^}]*font-family:ui-monospace/);
   // Tabular numerals + 48px targets everywhere (no 44px left in client).
   assert.match(css, /body\{[^}]*font-variant-numeric:tabular-nums/);
-  assert.match(css, /button,\[role="button"\],select,summary,input[^{]*\{min-height:48px\}/);
+  assert.match(css, /button,\[role="button"\],select,summary,input[^{]*\{min-height:49px\}/);
   assert.doesNotMatch(app + delayed + css, /min-h-\[44px\]|min-height:44px|min-height:2\.75rem/);
 });
 
