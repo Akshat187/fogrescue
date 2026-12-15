@@ -1031,7 +1031,7 @@ export function App() {
 
   return (
     <div className="app-shell min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-[var(--accent-strong)] focus:px-4 focus:py-2 focus:font-bold focus:text-[var(--on-accent)]">Skip to main content</a>
+      <a href="#main-content" className="skip-link sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-[var(--accent-strong)] focus:px-4 focus:py-2 focus:font-bold focus:text-[var(--on-accent)]">Skip to main content</a>
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       {view !== "family" ? <aside aria-label="Desktop rail" className="desktop-rail">
         <span className="brand-mark font-bold tracking-tight text-white"><span className="brand-badge"><CloudFog className="h-5 w-5" aria-hidden /></span><span>FogRescue<span className="block text-[10px] font-extrabold tracking-[.18em] text-amber-300 uppercase">Control tower</span></span></span>
