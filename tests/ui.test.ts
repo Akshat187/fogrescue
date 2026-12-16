@@ -30,7 +30,7 @@ test("delayed page: no misleading prefilled flight/date, examples labelled, 60:4
   assert.doesNotMatch(page, /useState\("IndiGo"\)/);
   assert.doesNotMatch(page, /useState\("DEL"\)/);
   assert.doesNotMatch(page, /istToday/);
-  assert.match(page, /placeholder="Example only: airline name"/);
+  assert.match(page, /placeholder="Example only: IndiGo"/);
   assert.match(page, /placeholder="Example only: XX0000"/);
   assert.match(page, /Nothing is pre-filled/);
   assert.match(page, /lg:grid-cols-\[3fr_2fr\]/);
@@ -184,8 +184,8 @@ test("ui v4: cockpit, rule trace, evidence checklist no fake %, rail + mobile co
   const css = read("../client/src/theme.css");
   assert.match(app, /DGCA decision cockpit/);
   assert.match(app, /Rule trace — how this verdict was reached/);
-  assert.match(app, /Legal facts recorded: \{verdict\.evidenceStrength\.level\}/);
-  assert.match(app, /AirSewa evidence checklist: \{readiness\.checklist\.filter/);
+  assert.match(app, /Legal facts recorded: \$\{verdict\.evidenceStrength\.level\}/);
+  assert.match(app, /AirSewa evidence checklist: \$\{readiness\.checklist\.filter/);
   assert.doesNotMatch(app, /evidenceStrength\.score\}%\}/);
   assert.doesNotMatch(app, /AirSewa evidence readiness: \{readiness\.score\}%/);
   assert.match(app, /aria-label="Desktop rail"/);

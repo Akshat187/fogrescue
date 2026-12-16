@@ -160,8 +160,8 @@ export const REAL3D_PIN_POSITIONS: Record<string, { x: number; y: number }> = {
   DEL: { x: 33, y: 25 }, JAI: { x: 24, y: 30 }, LKO: { x: 47, y: 28 },
   PAT: { x: 58, y: 31 }, IXB: { x: 76, y: 30 }, GAU: { x: 88, y: 29 },
   AMD: { x: 18, y: 38 }, CCU: { x: 72, y: 40 }, BBI: { x: 63, y: 47 },
-  BOM: { x: 24, y: 47 }, PNQ: { x: 28, y: 49 }, HYD: { x: 38, y: 52 },
-  GOI: { x: 21, y: 57 }, BLR: { x: 37, y: 64 }, MAA: { x: 46, y: 65 },
+  BOM: { x: 20, y: 45 }, PNQ: { x: 30, y: 51 }, HYD: { x: 38, y: 52 },
+  GOI: { x: 21, y: 57 }, BLR: { x: 34, y: 62 }, MAA: { x: 48, y: 67 },
   COK: { x: 34, y: 72 }, TRV: { x: 37, y: 78 },
 };
 export function real3dPinPosition(iata: string, lat: number, lon: number) {

@@ -425,7 +425,7 @@ test("live bugs: hero bg at top, nav hover pill, computed cursors", async ({ pag
   });
   expect(heroInfo.top).toBeLessThanOrEqual(7); // 6px photo frame border (wine/brass v3)
   expect(heroInfo.height).toBeGreaterThan((page.viewportSize()?.width ?? 1280) < 640 ? 110 : 300); // compact mobile hero keeps paste reachable
-  expect(heroInfo.objectPosition).toContain("62%");
+  expect(heroInfo.objectPosition).toContain("50%"); // centred so the artwork watermark is not clipped
   expect(heroInfo.opacity).toBe("1");
   // Nav hover pill: inactive nav button gains a background on hover.
   const nav = page.locator("nav button.nav-pill:not([aria-current='page']):visible").first();
@@ -700,4 +700,28 @@ test("honest guides: problem entry, jurisdiction router, baggage, airline/airpor
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
   expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
+});
+
+test("bug12: empty validation, assistant panel, auth error does not leak routes", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Check my rights", exact: true }).last().click();
+  await expect(page.locator("#panic-flight-error")).toContainText(/Enter your flight number first/);
+  await page.getByRole("button", { name: /Read on my device/ }).click();
+  await expect(page.locator("#panic-sms-error")).toContainText(/Paste the airline/);
+  await page.getByRole("button", { name: "Open AI Assistant" }).click();
+  await expect(page.getByRole("dialog", { name: "FogRescue assistant" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Close AI Assistant" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "FogRescue assistant" })).toHaveCount(0);
+  await page.goto("/login");
+  await page.locator("main").getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(/Enter your email address/);
+  await page.goto("/register");
+  await page.getByLabel("Your name").fill("Test User");
+  await page.getByLabel("Email", { exact: true }).fill("not-an-email");
+  await page.locator("main").getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(/Enter a valid email address/);
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await expect(page).toHaveURL(/\/forgot/);
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
