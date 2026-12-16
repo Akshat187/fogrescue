@@ -261,8 +261,27 @@ export function hindiVerdict(f: Facts, v: Omit<Verdict, "hindi">): Verdict["hind
   return { headline, summary, lines, asks, disclaimer: HINDI_DISCLAIMER };
 }
 
+const KNOWN_AIRLINES = ["indigo","air india express","air india","akasa","spicejet","alliance air","star air","fly91","vistara","emirates","qatar airways","etihad","lufthansa","british airways","singapore airlines","thai airways","cathay pacific","air arabia","flydubai","srilankan","nepal airlines","biman","turkish airlines","klm","air france","virgin atlantic","united airlines","american airlines","delta","qantas","malaysia airlines","vietnam airlines","oman air","kuwait airways","saudia","gulf air","jazeera","salamair","drukair","maldivian","airasia","batik air","uzbekistan airways","azerbaijan airlines","aeroflot","swiss","austrian","finnair","ita airways","iberia","air canada","ana","jal","korean air","asiana","china southern","china eastern","air china","ethiopian"];
+const KNOWN_FLIGHT_PREFIXES = new Set(["6E","AI","IX","QP","SG","9I","S5","IC","UK","EK","QR","EY","LH","BA","SQ","TG","CX","G9","FZ","UL","RA","BG","TK","KL","AF","VS","UA","AA","DL","QF","MH","VN","WY","KU","SV","GF","J9","OV","KB","Q2","AK","OD","HY","J2","SU","LX","OS","AY","AZ","IB","AC","NH","JL","KE","OZ","CZ","MU","CA","ET"]);
 export function consistencyIssues(f: Facts, todayIst: string = istToday()): string[] {
   const issues: string[] = [];
+  // Gemini review P1: a fake/unrecognised airline or a missing route must
+  // never produce a firm entitled verdict. These facts identify the flight
+  // and the jurisdiction, so the verdict stays preview/needs-information
+  // (letter demands blocked) until they are supplied and recognisable.
+  if (!f.airline.trim()) issues.push("Airline is missing — enter the airline exactly as on your ticket before relying on this verdict.");
+  else {
+    const airlineKey = f.airline.trim().toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ");
+    const prefix = /^([A-Za-z0-9]{2})[- ]?\d/.exec(f.flightNumber.trim())?.[1]?.toUpperCase() ?? "";
+    if (!KNOWN_AIRLINES.some((a) => airlineKey === a || airlineKey.startsWith(a + " ")) && !KNOWN_FLIGHT_PREFIXES.has(prefix))
+      issues.push(`Airline “${f.airline.trim()}” is not recognised — check the spelling against your ticket. FogRescue will not give a firm verdict for an unverified airline.`);
+  }
+  if (!f.flightNumber.trim()) issues.push("Flight number is missing — enter it exactly as on your ticket before relying on this verdict.");
+  else if (!/^[A-Za-z0-9]{2,3}[- ]?\d{1,4}[A-Za-z]?$/.test(f.flightNumber.trim()) && !/^XX[- ]?0+$/i.test(f.flightNumber.trim()))
+    issues.push("Flight number does not look like an airline flight number (for example 6E-2341) — correct it before relying on this verdict.");
+  if (!f.origin.trim() || !f.destination.trim())
+    issues.push("Route is missing — enter both From and To airports. Rights, jurisdiction and meal tiers depend on the route, so no firm verdict is given without it.");
+  if (!f.flightDate.trim()) issues.push("Flight date is missing — enter the date on your ticket before relying on this verdict.");
   const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.flightDate);
   const validDate = !!dm && (() => { const y=+dm[1]!,mo=+dm[2]!,d=+dm[3]!; const dt=new Date(Date.UTC(y,mo-1,d)); return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d; })();
   if (f.flightDate && !validDate) issues.push("Flight date is not a real calendar date — correct it before relying on this verdict.");
@@ -610,18 +629,22 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
   for (const issue of issues) if (!humanNotes.includes(issue)) humanNotes.unshift(issue);
   const humanReview = humanNotes.length ? humanNotes.slice(0, 3).join(" ") : null;
 
+  // Needs-information verdicts must not present firm entitlements: every
+  // entitled item becomes uncertain until the flagged facts are fixed.
+  const blocking = issues.filter((i) => /Airline|Flight number|Route is missing|Flight date is missing|not a real calendar|Origin and destination are the same/.test(i));
+  const safeItems = blocking.length ? items.map((i) => i.status === "entitled" ? { ...i, status: "uncertain" as const, detail: `Needs information first — ${blocking[0]} ${i.detail}` } : i) : items;
   const verdict: Omit<Verdict, "hindi"> = {
-    headline,
-    summary,
-    items,
+    headline: blocking.length ? "Needs information before a firm verdict" : headline,
+    summary: blocking.length ? `FogRescue cannot give a firm DGCA verdict yet: ${blocking.join(" ")} The items below are a preview only.` : summary,
+    items: safeItems,
     nextSteps,
     refundTimeline: refundTimelineText(f),
     extraordinary,
     statedReason: statedReasonText(f),
     humanReview,
     evidenceStrength: evidenceStrength(f),
-    skeptic: buildSkeptic(f, items),
-    ruleTrace: buildRuleTrace(f, items),
+    skeptic: buildSkeptic(f, safeItems),
+    ruleTrace: buildRuleTrace(f, safeItems),
     disclaimer: DISCLAIMER,
     rulesVersion: RULES_VERSION,
     verifiedOn: RULES_VERIFIED_ON,

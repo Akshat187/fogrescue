@@ -390,3 +390,15 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   7h30m / 90-minute delay (client panic + server fallback mirror);
   panic confirm route summary wraps as chips (no overflowing line).
   Tests tests/workflow-fixes.test.ts.
+- Gemini review P1 fixes (16 Dec 2026): fake/unrecognised airline, missing
+  flight number/date/route => consistency needs_information, headline
+  "Needs information", entitled items downgraded to uncertain, letter
+  preview-only; manual check form requires airline+flight+route+date.
+  Copy verdict button in VerdictCard; mark-all-read + preference saves sync
+  notifications/dashboard counts (refetch on focus/mount); Back button says
+  "Back" (aria: back to previous page, theme surface, not white); theme
+  toggle visible label is the action ("Light mode"/"Dark mode"); all
+  placeholders "Example only:" with readable placeholder contrast; Delayed
+  light-mode overrides for stone/red/emerald/amber text, white/5 panels,
+  stone borders, instruments, premium empty/error. Tests
+  tests/gemini-review.test.ts.

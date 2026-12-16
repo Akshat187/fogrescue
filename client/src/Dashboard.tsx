@@ -280,7 +280,7 @@ export function DashboardPage({
   const [msg, setMsg] = useState("");
   const savePrefs = useMutation({
     mutationFn: (prefs: NonNullable<typeof q.data>["preferences"]) => api.updatePreferences(prefs),
-    onSuccess: () => { setMsg("Preferences saved."); void queryClient.invalidateQueries({ queryKey: ["dashboard"] }); },
+    onSuccess: () => { setMsg("Preferences saved."); void Promise.all([queryClient.invalidateQueries({ queryKey: ["dashboard"] }), queryClient.invalidateQueries({ queryKey: ["notifications"] })]); },
     onError: (e) => setMsg(e instanceof Error ? e.message : "Could not save preferences."),
   });
   const prefs = q.data?.preferences;
