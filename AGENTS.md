@@ -377,3 +377,16 @@ It must remain buildable from a fresh clone with public npm dependencies only.
 - Real-user retest fixes (16 Dec 2026): SMS evidence scrubbed client+server (name/PNR/email/phone/ticket, labelled variants, legacy rows on open, Hindi letter quote scrubbed, x-ray fully masked); family link verified after create, clickable, cleared on revoke/remove, network error != expired; reply checker specific-commitment only (slow refund/denied meals never resolved, model resolved downgraded by deterministic guard); stale verdict fingerprint blocks share/copy/save, snapshot share, autoCheck consumed once; Hindi delay para 3.4.2 both choices + asks-only letter; letter alternate/refund choice recorded, facilities honesty, name masking known values; outcome buckets plural (combined alternate-or-refund counts both, refund timeline excluded); DEMO XX-0000 labelled + save blocked client/server; date range >1y future/>2y past flagged; map 2D caption/aria + persisted preference; rights filter/search empty state; light verdict contrast; dashboard resolved copy; cache invalidation on delete/status. Tests tests/realuser-fixes.test.ts.
 - Retest-2 fixes (16 Dec 2026): delay SMS scheduled vs revised times parsed separately (labelled, last update wins, appended evidence reparsed, delay derived explicit or revised-scheduled incl. overnight; evidence text kept, re-read button on /check); phone scrub grouped/landline formats in notes/status/reply/legacy events, scrub idempotent (masked/removed never re-masked); family stale delay/ETA cleared on non-delayed status and identity edit (provider/reason reset, 6E flight numbers not hidden); stage/deadline anchor agree (post-sent stage starts sentAt from stage date, pre-sent clears, future dates rejected, reply-before-sent = reply_received); AirSewa pack provenance section + fresh verdict + scrubbed evidence/events + preferredOption persisted (migration 0015). Tests tests/retest2-fixes.test.ts.
 - Minor consistency fixes (16 Dec 2026): outcome split labels alternate-or-refund as one either/or choice (not two owed counts, refund timeline excluded); new extraction clears stale PNR; edited reply/stage change makes reply analysis stale (copy disabled); reply check never downgrades AirSewa-ready or reopens resolved/closed; copilot reply_received = check reply first, sent/waiting always has a next action. Tests tests/minor-fixes.test.ts.
+- Workflow fixes (16 Dec 2026): dashboard copilot status-specific next step
+  wins over generic overdue chase (follow_up/reply_received/airsewa_ready
+  never told to re-check/chase; overdue urgency kept) + dashboard refetch
+  on mount; English follow-up draft is deterministic-specific (subject,
+  flight/route/date, chosen alternate/refund, fare, exact gaps+clauses,
+  AirSewa escalation) and preferred over generic model draft when gaps
+  remain; name/PNR/email excluded from verdict fingerprint (typing them
+  no longer stales verdict or blocks Hindi copy/save — Hindi copy
+  refreshes the letter with current identity first); time inference
+  am/pm + dot times + STD/ETD + "will now depart at/now at" + compact
+  7h30m / 90-minute delay (client panic + server fallback mirror);
+  panic confirm route summary wraps as chips (no overflowing line).
+  Tests tests/workflow-fixes.test.ts.

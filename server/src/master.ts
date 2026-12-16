@@ -67,7 +67,11 @@ export function copilotSteps(
     if (c.status === "resolved" || c.status === "closed") continue;
     const mine = reminders.filter((r) => r.caseId === c.id);
     const overdue = mine.find((r) => r.overdue);
-    if (overdue) {
+    // Status-specific next step wins over a generic overdue chase: after a
+    // reply is checked the case is follow_up/reply_received, and telling the
+    // passenger to "chase the airline today" (or re-check the reply) is a
+    // stale next step. Overdue escalation still applies to sent/waiting.
+    if (overdue && (c.status === "sent" || c.status === "waiting")) {
       steps.push({
         caseId: c.id, title: c.title, urgency: "now", dueAt: overdue.dueAt,
         action: overdue.kind === "escalate" ? "File the AirSewa grievance pack" : "Chase the airline today",
@@ -93,7 +97,7 @@ export function copilotSteps(
     }
     if (c.status === "follow_up") {
       steps.push({
-        caseId: c.id, title: c.title, urgency: "soon", dueAt: null,
+        caseId: c.id, title: c.title, urgency: overdue ? "now" : "soon", dueAt: overdue?.dueAt ?? null,
         action: "Send the follow-up asking only for the gaps",
         why: "The checked airline reply left entitled items uncommitted. The follow-up draft cites the exact clauses.",
       });

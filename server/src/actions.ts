@@ -1050,7 +1050,7 @@ export const Actions = {
             explanation: z.string().max(3000),
             followUpDraft: z.string().max(8000),
           }),
-          fallback: () => analyseReplyFallback(args.replyText, verdict, row.passengerName),
+          fallback: () => analyseReplyFallback(args.replyText, verdict, row.passengerName, { airline: row.airline, flightNumber: row.flightNumber, origin: row.origin, destination: row.destination, flightDate: row.flightDate, disruptionType: row.disruptionType, preferredOption: row.preferredOption, fareInr: row.fareInr }),
         },
       );
       const cleanResult = sanitizeReply(result); Object.assign(result, cleanResult);
@@ -1062,7 +1062,12 @@ export const Actions = {
       // Deterministic guard: a model "resolved" is downgraded unless the
       // conservative local checker also finds specific commitments and no
       // gaps. False-resolved closed cases and set retention deletion.
-      const guard = analyseReplyFallback(args.replyText, verdict, row.passengerName);
+      const guard = analyseReplyFallback(args.replyText, verdict, row.passengerName, { airline: row.airline, flightNumber: row.flightNumber, origin: row.origin, destination: row.destination, flightDate: row.flightDate, disruptionType: row.disruptionType, preferredOption: row.preferredOption, fareInr: row.fareInr });
+      // The English follow-up the passenger sends must be specific (flight,
+      // route, date, chosen option, exact gaps/clauses) — a model draft is
+      // often generic, so when anything is still missing the deterministic
+      // specific draft is the one shown.
+      if (guard.gaps.length) result.followUpDraft = guard.followUpDraft;
       if (result.assessment === "resolved" && guard.assessment !== "resolved") {
         result.assessment = guard.offered.length ? "partial" : guard.assessment;
         result.gaps = [...new Set([...result.gaps, ...guard.gaps])];

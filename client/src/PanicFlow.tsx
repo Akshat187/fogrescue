@@ -290,7 +290,11 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
         <section id="panic-confirm" aria-label="Confirm your flight" className="mt-5 scroll-mt-24 rounded-3xl border-2 border-[var(--accent)] bg-[var(--surface)] p-4 sm:p-5">
           <p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">Step 2 · Confirm, one tap</p>
           <h3 className="font-display mt-1 text-2xl font-semibold text-[var(--text)]">Is this your flight? {parsed.isDemo ? <span className="demo-badge">DEMO — not your flight, cannot be saved</span> : null}</h3>
-          <p className="flight-data mt-2 text-base font-extrabold text-[var(--text)]">{summaryLine(parsed, todayIso)}</p>
+          <p className="flight-data mt-2 flex flex-wrap items-center gap-1.5 text-sm font-extrabold text-[var(--text)]" aria-label={summaryLine(parsed, todayIso)}>
+            {summaryLine(parsed, todayIso).split(" · ").filter(Boolean).map((part) => (
+              <span key={part} className="max-w-full rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 break-words">{part}</span>
+            ))}
+          </p>
           <p className="mt-3 text-sm font-bold text-[var(--text)]">What happened?</p>
           <div className="mt-1.5 flex flex-wrap gap-2" role="group" aria-label="What happened">
             {(Object.keys(PANIC_DISRUPTION_LABELS) as PanicDisruption[]).map((d) => (

@@ -1846,7 +1846,7 @@ function CheckRights({
   onSaved: (id: number) => void;
 }) {
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
-  const [result, setResult] = useState<{ verdict: Verdict; missing: string[]; readiness: Readiness; hindiLetter: string; fingerprint: string; snapshotFacts: Facts } | null>(null);
+  const [result, setResult] = useState<{ verdict: Verdict; missing: string[]; readiness: Readiness; hindiLetter: string; fingerprint: string; snapshotFacts: Facts; identity: string } | null>(null);
   const isDemo = /^XX[- ]?0+$/i.test(facts.flightNumber.trim()) || source === "demo";
   const [hindiCopied, setHindiCopied] = useState(false);
   const [name, setName] = useState("");
@@ -1856,7 +1856,10 @@ function CheckRights({
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [scenarioChosen, setScenarioChosen] = useState(extractionNotes.length > 0 || !!scenarioPreset);
   const [flightDateInvalid, setFlightDateInvalid] = useState(false);
-  const fingerprint = JSON.stringify({ facts, evidence, pnr, name, email });
+  // Name/PNR/email sign the letter; they do not change entitlements, so
+  // typing them after a verdict must not stale it or block Hindi copy/save.
+  const fingerprint = JSON.stringify({ facts, evidence });
+  const identity = JSON.stringify({ pnr, name, email });
   const stale = !!result && (result.fingerprint !== fingerprint || flightDateInvalid);
   const [showOptional, setShowOptional] = useState(extractionNotes.length > 0);
   // Draft autosave (facts + evidence only, never PNR/name/email) so a
@@ -1884,7 +1887,7 @@ function CheckRights({
   const check = useMutation({
     mutationFn: () => api.checkRights({ ...facts, evidenceText: evidence, pnr, passengerName: name, contactEmail: email }),
     onSuccess: (r) => {
-      setResult({ ...r, fingerprint, snapshotFacts: facts });
+      setResult({ ...r, fingerprint, snapshotFacts: facts, identity });
       setError("");
       requestAnimationFrame(() => verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     },
@@ -2151,7 +2154,7 @@ function CheckRights({
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">Same DGCA clauses, in Hindi. Review it, add your name/contact, and send it yourself — FogRescue never sends it for you.</p>
                 <p className="mt-2 text-xs font-semibold text-[var(--dim)]">Identifiers masked on screen for screenshot safety. Copy uses the real letter.</p>
                 <textarea aria-label="Hindi claim letter text" readOnly rows={10} value={maskIdentifiers(result.hindiLetter, [name, email, pnr])} className={cx(inputCls, "mt-3 text-sm leading-relaxed")} />
-                <button type="button" disabled={stale} className={cx(btnGhost, "mt-3")} onClick={async () => { try { await navigator.clipboard.writeText(result.hindiLetter); setHindiCopied(true); } catch { setHindiCopied(false); } }}>
+                <button type="button" disabled={stale} className={cx(btnGhost, "mt-3")} onClick={async () => { try { let letter = result.hindiLetter; if (result.identity !== identity) { const fresh = await api.checkRights({ ...result.snapshotFacts, evidenceText: evidence, pnr, passengerName: name, contactEmail: email }); letter = fresh.hindiLetter; setResult({ ...result, hindiLetter: letter, identity }); } await navigator.clipboard.writeText(letter); setHindiCopied(true); } catch { setHindiCopied(false); } }}>
                   <ClipboardCopy className="h-4 w-4" aria-hidden /> {hindiCopied ? "Copied!" : "Copy Hindi letter with real details"}
                 </button>
               </section>

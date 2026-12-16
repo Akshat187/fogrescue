@@ -141,10 +141,15 @@ function fmtClock(mins: number): string {
 }
 /** Last labelled time wins, so a newer delay update appended to evidence
  *  reparses to the latest revised time instead of the first message. */
+function to24(h: number, meridiem?: string): number {
+  if (!meridiem) return h;
+  const pm = /^p/i.test(meridiem);
+  return pm ? (h % 12) + 12 : h % 12;
+}
 function labelledTime(text: string, labels: string): string {
-  const re = new RegExp(`\\b(?:${labels})\\b[^0-9]{0,24}([01]?\\d|2[0-3]):([0-5]\\d)\\b`, "gi");
+  const re = new RegExp(`\\b(?:${labels})\\b[^0-9]{0,24}([01]?\\d|2[0-3])[:.]([0-5]\\d)\\s*(am|pm)?\\b`, "gi");
   let found = "";
-  for (const m of text.matchAll(re)) found = fmtClock(clockMinutes(m[1]!, m[2]!));
+  for (const m of text.matchAll(re)) found = fmtClock(clockMinutes(String(to24(Number(m[1]), m[3])), m[2]!));
   return found;
 }
 export function deriveDelayHours(text: string, scheduled: string, revised: string): number | null {
@@ -153,9 +158,13 @@ export function deriveDelayHours(text: string, scheduled: string, revised: strin
   const hm = [...lower.matchAll(/\bdelay(?:ed)?\b[^.]{0,24}?(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)\b(?:\s*(?:and\s*)?(\d{1,2})\s*(?:m|min|mins|minutes))?/g)];
   const mh = [...lower.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:-| )?(?:h|hr|hrs|hour|hours)(?:\s+(\d{1,2})\s*(?:m|min|mins|minutes))?\s+delay/g)];
   const mm = [...lower.matchAll(/\bdelay(?:ed)?\b[^.]{0,24}?(\d+)\s*(?:m|min|mins|minutes)\b/g)];
+  const compact = [...lower.matchAll(/\b(\d{1,2})\s*h\s*(\d{1,2})\s*m(?:in)?\b/g)].at(-1);
+  const minuteDelay = [...lower.matchAll(/\b(\d+)\s*(?:-| )?(?:minute|min)s?\s+delay/g)].at(-1);
   const last = hm.at(-1) ?? mh.at(-1);
   if (last) explicit = Number(last[1]) + (last[2] ? Number(last[2]) / 60 : 0);
+  else if (compact && /delay/.test(lower)) explicit = Number(compact[1]) + Number(compact[2]) / 60;
   else if (mm.at(-1)) explicit = Number(mm.at(-1)![1]) / 60;
+  else if (minuteDelay) explicit = Number(minuteDelay[1]) / 60;
   if (explicit != null && explicit > 0 && explicit <= 96) return Math.round(explicit * 100) / 100;
   if (scheduled && revised) {
     const [sh, sm] = scheduled.split(":").map(Number);
@@ -190,18 +199,18 @@ export function parsePanicText(raw: string, todayIso: string): PanicParsed {
   // revised time first/last; taking the first clock overwrote the scheduled
   // departure and lost the delay length. Labelled times win; an unlabelled
   // "06:15 to 10:15" pair in a delay message is scheduled -> revised.
-  let departureTime = labelledTime(text, "scheduled(?: departure)?|original(?: departure)?|departure was|was scheduled");
-  let revisedDepartureTime = labelledTime(text, "revised(?: departure| time)?|new departure|estimated departure|now departing|departure revised to|rescheduled to");
+  let departureTime = labelledTime(text, "scheduled(?: departure)?|original(?: departure)?|departure was|was scheduled|std|scheduled time of departure");
+  let revisedDepartureTime = labelledTime(text, "revised(?: departure| time)?|new departure|estimated departure|now departing(?: at)?|departure revised to|rescheduled to|etd|estimated time of departure|will now depart(?: at)?|now at");
   if (!departureTime || !revisedDepartureTime) {
-    const pair = [...text.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\s*(?:→|->|to)\s*([01]?\d|2[0-3]):([0-5]\d)\b/g)].at(-1);
+    const pair = [...text.matchAll(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\s*(am|pm)?\s*(?:→|->|to)\s*([01]?\d|2[0-3])[:.]([0-5]\d)\s*(am|pm)?\b/gi)].at(-1);
     if (pair && /delay|revised|reschedul/i.test(text)) {
-      departureTime ||= fmtClock(clockMinutes(pair[1]!, pair[2]!));
-      revisedDepartureTime = fmtClock(clockMinutes(pair[3]!, pair[4]!));
+      departureTime ||= fmtClock(clockMinutes(String(to24(Number(pair[1]), pair[3] ?? pair[6])), pair[2]!));
+      revisedDepartureTime = fmtClock(clockMinutes(String(to24(Number(pair[4]), pair[6] ?? pair[3])), pair[5]!));
     }
   }
   if (!departureTime && !revisedDepartureTime) {
-    const timeMatch = /\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(text);
-    departureTime = timeMatch ? fmtClock(clockMinutes(timeMatch[1]!, timeMatch[2]!)) : "";
+    const timeMatch = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\s*(am|pm)?\b/i.exec(text);
+    departureTime = timeMatch ? fmtClock(clockMinutes(String(to24(Number(timeMatch[1]), timeMatch[3])), timeMatch[2]!)) : "";
   }
   const delayHours = deriveDelayHours(text, departureTime, revisedDepartureTime);
 
