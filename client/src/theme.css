@@ -917,7 +917,7 @@ mark{background:rgb(229 194 107/.5)}
 @media(max-width:639px){
   .editorial-hero .mx-auto{padding-top:1rem}
   .editorial-hero .editorial-title{font-size:1.9rem;margin-top:.7rem}
-  .hero-photo{height:118px}
-  .editorial-split{gap:.7rem}
-  .sms-hero{margin-top:.7rem}
+  .hero-photo{height:112px}
+  .editorial-split{gap:.5rem}
+  .sms-hero{margin-top:.5rem}
 }
