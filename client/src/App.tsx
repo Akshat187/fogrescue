@@ -619,27 +619,44 @@ const OUTCOME_LABELS_HI: Record<OutcomeBucket, string> = {
   cash: "नकद मुआवज़ा", refund: "रिफंड", rebook: "दूसरी उड़ान / रीबुकिंग",
   care: "देखभाल — खाना व होटल", expenses: "खर्च व अन्य माँगें",
 };
-function OutcomeSplit({ items, lang = "en" }: { items: { title: string; status: string }[]; lang?: "en" | "hi" }) {
-  const buckets = (Object.keys(OUTCOME_LABELS) as OutcomeBucket[]).map((b) => {
+export function outcomeSplitSummary(items: { title: string; status: string }[]) {
+  return (Object.keys(OUTCOME_LABELS) as OutcomeBucket[]).map((b) => {
     const mine = items.filter((i) => outcomeBuckets(i.title).includes(b));
-    const status = lang === "hi"
-      ? mine.some((i) => i.status === "entitled") ? "मिलना चाहिए"
-        : mine.some((i) => i.status === "ask" || i.status === "uncertain") ? "माँगें / सबूत चाहिए"
+    const eitherOr = mine.filter((i) => outcomeBuckets(i.title).length > 1);
+    const separate = mine.filter((i) => outcomeBuckets(i.title).length === 1);
+    // An alternate-flight-or-refund item is ONE choice, not two separate
+    // owed outcomes. Count it once as a choice in each affected bucket and
+    // label it either/or so the split never implies both will be paid.
+    return { bucket: b, items: mine, eitherOr: eitherOr.length, separate: separate.length,
+      entitled: mine.some((i) => i.status === "entitled"),
+      ask: mine.some((i) => i.status === "ask" || i.status === "uncertain") };
+  });
+}
+function OutcomeSplit({ items, lang = "en" }: { items: { title: string; status: string }[]; lang?: "en" | "hi" }) {
+  const buckets = outcomeSplitSummary(items).map(({ bucket: b, items: mine, eitherOr, separate, entitled, ask }) => {
+    const status = eitherOr && entitled
+      ? (lang === "hi" ? "एक चुनें — आपकी पसंद" : "Either/or — your choice")
+      : lang === "hi"
+      ? entitled ? "मिलना चाहिए"
+        : ask ? "माँगें / सबूत चाहिए"
         : mine.length ? "नहीं मिलता" : b === "expenses" ? "रसीदें रखें" : "इस निर्णय में नहीं"
-      : mine.some((i) => i.status === "entitled") ? "Owed"
-        : mine.some((i) => i.status === "ask" || i.status === "uncertain") ? "Ask / needs proof"
+      : entitled ? "Owed"
+        : ask ? "Ask / needs proof"
         : mine.length ? "Not owed" : b === "expenses" ? "Keep receipts" : "Not in this verdict";
-    return { b, status, count: mine.length };
+    const countLabel = eitherOr
+      ? `${eitherOr} ${lang === "hi" ? "पसंद" : eitherOr === 1 ? "choice" : "choices"}${separate ? ` + ${separate}` : ""}`
+      : mine.length ? String(mine.length) : "";
+    return { b, status, countLabel };
   });
   return (
     <div aria-label={lang === "hi" ? "परिणामों का विभाजन" : "Outcome split"} className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
-      {buckets.map(({ b, status, count }) => (
+      {buckets.map(({ b, status, countLabel }) => (
         <div key={b} className="rounded-2xl bg-[var(--surface)] px-3 py-2.5 text-[var(--text)]">
           <p className="text-xs font-extrabold tracking-wide uppercase text-[var(--dim)]">{lang === "hi" ? OUTCOME_LABELS_HI[b] : OUTCOME_LABELS[b]}</p>
-          <p className="mt-0.5 text-sm font-extrabold">{status}{count ? <span className="font-semibold text-[var(--dim)]"> · {count}</span> : null}</p>
+          <p className="mt-0.5 text-sm font-extrabold">{status}{countLabel ? <span className="font-semibold text-[var(--dim)]"> · {countLabel}</span> : null}</p>
         </div>
       ))}
-      <p className="outcome-split-note col-span-2 text-xs text-stone-300 sm:col-span-5">{lang === "hi" ? "नकद मुआवज़ा, रिफंड, दूसरी उड़ान और देखभाल अलग-अलग अधिकार हैं — साबित कोहरा नकद मुआवज़ा हटा सकता है, पर रिफंड/दूसरी उड़ान/देखभाल बने रह सकते हैं। खाना, होटल और कैब की रसीदें रखें; खर्च सबूत के साथ माँगे जाते हैं, गारंटी नहीं।" : "Cash, refund, rebooking and care are separate rights — proven fog can remove cash while refund/rebooking/care remain. Keep meal, hotel and cab receipts; expenses are claimed with proof, never guaranteed."}</p>
+      <p className="outcome-split-note col-span-2 text-xs text-stone-300 sm:col-span-5">{lang === "hi" ? "नकद मुआवज़ा, रिफंड, दूसरी उड़ान और देखभाल अलग-अलग अधिकार हैं — साबित कोहरा नकद मुआवज़ा हटा सकता है, पर रिफंड/दूसरी उड़ान/देखभाल बने रह सकते हैं। खाना, होटल और कैब की रसीदें रखें; खर्च सबूत के साथ माँगे जाते हैं, गारंटी नहीं।" : "Cash and care are separate rights; alternate flight or refund is one either/or choice, not both. Proven fog can remove cash while that choice and care remain. Keep meal, hotel and cab receipts; expenses are claimed with proof, never guaranteed."}</p>
     </div>
   );
 }
@@ -674,7 +691,7 @@ const NEXT_STEP_TEXT: Record<string, string> = {
   claim_ready: "Send the claim letter below to the airline's customer care / Nodal Officer, then tap “Sent”.",
   sent: "Wait for the airline's reply — and note the refund deadline below. No reply in 7 days? Send a follow-up.",
   waiting: "Wait for the reply. The moment it arrives, paste it into the reply checker on this page.",
-  reply_received: "Check the reply against your rights (reply checker below) and note anything still missing.",
+  reply_received: "Paste the airline reply into the reply checker below; then send the follow-up for anything still missing.",
   follow_up: "Send the follow-up draft. Still ignored? Escalate to the airline's Nodal Officer, then prepare the AirSewa pack.",
   airsewa_ready: "Download the AirSewa pack on this page and file it at airsewa.gov.in with your evidence attached.",
   resolved: "Resolved — nothing more to do. Keep your documents until the retention date shown on this page.",
@@ -1258,7 +1275,7 @@ export function App() {
           onExtracted={(f, ev, p, notes, auto, source) => {
             setFacts(f);
             setEvidence(ev);
-            if (p) setPnr(p);
+            setPnr(p || ""); // a new flight must never inherit the previous PNR
             setExtractionNotes(notes); setCheckSource(source ?? "manual");
             setScenarioPreset(true);
             setPanicAutoCheck(!!auto);
@@ -2476,7 +2493,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   const [letterLang, setLetterLang] = useState<"en" | "hi">("en");
   const [revealLetter, setRevealLetter] = useState(false);
   const [reply, setReply] = useState("");
-  const [analysis, setAnalysis] = useState<ApiResponse<typeof api, "analyseReply"> | null>(null);
+  const [analysis, setAnalysis] = useState<(ApiResponse<typeof api, "analyseReply"> & { checkedReply: string }) | null>(null);
   const [noteTitle, setNoteTitle] = useState("");
   const [noteDetail, setNoteDetail] = useState("");
   const [notice, setNotice] = useState("");
@@ -2495,6 +2512,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     mutationFn: (status: CaseDetail["status"]) => api.updateCaseStatus({ id, accessToken: token, status, note: "", date: "" }),
     onSuccess: () => {
       setError("");
+      setAnalysis(null); // a manual stage change makes any reply analysis stale
       setNotice("Status updated and logged on your timeline.");
       invalidate();
     },
@@ -2532,7 +2550,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
           : {}),
       }),
     onSuccess: (r) => {
-      setAnalysis(r);
+      setAnalysis({ ...r, checkedReply: reply.trim() });
       setError("");
       setReplyChallenge(null);
       setReplyChallengeAnswer("");
@@ -2895,6 +2913,11 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
             ) : null}
             {analysis ? (
               <div className="mt-5 space-y-4">
+                {analysis.checkedReply !== reply.trim() ? (
+                  <p role="alert" className="rounded-2xl bg-[var(--warn-bg)] px-4 py-3 text-sm font-semibold text-[var(--warn)]">
+                    Reply text changed after this check — the analysis below is stale. Check the edited reply again before using the follow-up draft.
+                  </p>
+                ) : null}
                 <p className="rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed">
                   <strong className="capitalize">{analysis.assessment}.</strong> {analysis.explanation}
                 </p>
@@ -2923,7 +2946,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
                   <p className="mt-1.5 rounded-2xl bg-[var(--surface-2)] px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap">
                     {analysis.followUpDraft}
                   </p>
-                  <button type="button" onClick={() => void copyText(analysis.followUpDraft, "Follow-up draft")} className={cx(btnGhost, "mt-3")}>
+                  <button type="button" disabled={analysis.checkedReply !== reply.trim()} onClick={() => void copyText(analysis.followUpDraft, "Follow-up draft")} className={cx(btnGhost, "mt-3")}>
                     <ClipboardCopy className="h-4 w-4" aria-hidden /> Copy follow-up
                   </button>
                 </div>
