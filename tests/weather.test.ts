@@ -244,3 +244,11 @@ test("nodal contact staleness flips on IST date, not UTC", () => {
   // 2026-12-14 00:30 IST (still 13 Dec in UTC): stale in IST terms.
   assert.equal(contactsStale(c, new Date("2026-12-13T19:00:00Z")), true);
 });
+
+test("realistic 3D map: all 20 airport pins positioned, stem by band", async () => {
+  const { REAL3D_PIN_POSITIONS, real3dPinPosition, fogPinStemPx } = await import("../client/src/weather.ts");
+  const codes = ["DEL","BOM","BLR","HYD","MAA","CCU","AMD","PNQ","JAI","LKO","PAT","GAU","IXC","ATQ","SXR","IXB","BBI","COK","TRV","GOI"];
+  for (const c of codes) { const p = REAL3D_PIN_POSITIONS[c]; assert.ok(p && p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100, c); }
+  assert.ok(fogPinStemPx("severe") > fogPinStemPx("high") && fogPinStemPx("high") > fogPinStemPx("low") && fogPinStemPx("low") > fogPinStemPx("unknown"));
+  const fb = real3dPinPosition("XXX", 28, 77); assert.ok(fb.x >= 4 && fb.y >= 6);
+});

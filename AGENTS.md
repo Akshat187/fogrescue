@@ -334,3 +334,19 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   (PIR first, no invented amounts/deadlines), case tracker strip +
   next-deadline on case cards. No fees, no claim assignment, no fake
   trust numbers.
+- Realistic 3D fog map (16 Dec 2026, Akshat approved preview): terrain
+  relief image embedded base64 in client/src/mapImage.ts (880px webp,
+  no name/text/watermark), live HTML pins for all 20 airports
+  (REAL3D_PIN_POSITIONS in weather.ts, stem height + colour by reported
+  fog-risk band, tooltip + aria-label with visibility, click selects).
+  Switch to 2D keeps the flat schematic SVG; accessible list unchanged.
+  Schematic relief, not an official boundary; no external tiles/CDN.
+- Privacy fix (16 Dec 2026): account-owned cases open ONLY for their
+  account — the per-case token left in localStorage after logout no
+  longer lists/opens/mutates them for another account or guest
+  (loadOwnedCase + tokenConditions in actions.ts; tokens open only
+  unowned legacy guest cases). Client: signed-in saves never store the
+  token, identity change drops private query caches + draft, logout/
+  delete clear the query cache. Regression in tests/auth.test.ts
+  (A saves, logs out, B + guest present A's token: list/open/reminders/
+  dashboard/update all denied; legacy guest token still works).

@@ -250,7 +250,7 @@ test("professional round: tilt showcase only, isometric map, trust timestamps, f
   assert.match(app, /DGCA rules checked <time dateTime="2026-12-13">13 Dec 2026<\/time>/);
   assert.match(app, /<time dateTime=\{w\.observedAt\}>/);
   assert.match(app, /<time dateTime=\{w\.fetchedAt\}>/);
-  assert.match(app, /Isometric 3D fog map/);
+  assert.match(app, /Realistic 3D fog map/); assert.match(app, /real3d-pin/); assert.match(app, /mapImg/);
   assert.match(app, /iso-grid/);
   assert.match(app, /map-iso-cap/);
   assert.match(css, /@media\(hover:hover\) and \(pointer:fine\) and \(prefers-reduced-motion:no-preference\)/);
@@ -345,4 +345,17 @@ test("consensus fixes: hidden admin, account clarity, weather, family recovery, 
   assert.doesNotMatch(dash, /\{step\.urgency\}/);
   assert.match(app, /Checked against the cited CAR text on 13 Dec 2026/);
   assert.match(app, /Independent guidance, not legal advice/);
+});
+
+test("privacy: account cases never leak via stored token or cache across accounts", async () => {
+  const app = read("../client/src/App.tsx");
+  // Signed-in saves must not persist the bearer token in localStorage.
+  assert.match(app, /if \(account\.data\?\.user\) forgetCaseToken\(r\.id\);/);
+  // Identity change drops private caches + in-memory case/draft state.
+  assert.match(app, /prevIdentity\.current !== identity/);
+  assert.match(app, /removeQueries\(\{ queryKey: \[key\] \}\)/);
+  assert.match(app, /localStorage\.removeItem\("fogrescue-check-draft"\)/);
+  // Logout/delete clear the whole query cache.
+  assert.match(app, /await authCall\("\/auth\/logout", \{\}\); queryClient\.clear\(\);/);
+  assert.doesNotMatch(app, /anyone using this same browser can open your cases/);
 });
