@@ -45,7 +45,7 @@ test("turnstile: all-or-none env, partial config fails closed", async () => {
   assert.equal(turnstileStatus(both), "enabled");
   assert.equal(turnstileSiteKey(both), "site");
   assert.equal(turnstileSiteKey({ FOGRESCUE_TURNSTILE_SITE_KEY: "site" }), null, "site key hidden when misconfigured");
-  await assert.rejects(() => verifyTurnstile("x".repeat(20), { env: { FOGRESCUE_TURNSTILE_SITE_KEY: "site" } }), /misconfigured/);
+  await assert.rejects(() => verifyTurnstile("x".repeat(20), { env: { FOGRESCUE_TURNSTILE_SITE_KEY: "site" } }), /not set up correctly/);
   assert.equal(await verifyTurnstile(undefined, { env: {} }), true, "disabled = arithmetic gate applies");
   assert.equal(await verifyTurnstile(undefined, { env: both }), false, "enabled + no token = refused");
   assert.equal(await verifyTurnstile("short", { env: both }), false);
@@ -79,7 +79,7 @@ test("turnstile: AI action refused when misconfigured, allowed when disabled", a
     await assert.rejects(
       () => dispatchAction(Actions, createActionContext(db), "extractEvidence",
         { text: "IndiGo 6E-2134 Delhi to Hyderabad cancelled due to fog on 18 Dec 2026." }),
-      /misconfigured/,
+      /not set up correctly/,
     );
     delete process.env.FOGRESCUE_TURNSTILE_SITE_KEY;
     const r: any = await dispatchAction(Actions, createActionContext(db), "extractEvidence",

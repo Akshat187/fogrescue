@@ -80,7 +80,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className={label}>Airline<input aria-label="Airline" className={input} value={airline} onChange={(e) => setAirline(e.target.value)} placeholder="Example only: airline name" /></label>
               <label className={label}>Flight number<input aria-label="Flight number" className={`${input} flight-data`} value={flightNumber} onChange={(e) => setFlightNumber(e.target.value.toUpperCase())} placeholder="Example only: XX0000" /></label>
-              <label className={label}>Flight date (DD/MM/YYYY)<input aria-label="Flight date (DD/MM/YYYY)" inputMode="numeric" autoComplete="off" placeholder="DD/MM/YYYY" className={`${input} flight-data`} value={flightDateText} onChange={(e) => { setFlightDateText(e.target.value); setFlightDate(parseDdMm(e.target.value)); }} /><span className="text-xs font-semibold text-stone-400">{flightDate ? `We read this as ${spelled(flightDate)}.` : flightDateText ? "Use DD/MM/YYYY, day first — for example 15/12/2026." : "Indian format DD/MM/YYYY: day first, then month. Nothing is pre-filled."}</span></label>
+              <label className={label}>Flight date (DD/MM/YYYY)<input aria-label="Flight date (DD/MM/YYYY)" aria-invalid={flightDateText !== "" && !flightDate || undefined} inputMode="numeric" autoComplete="off" placeholder="DD/MM/YYYY" className={`${input} flight-data`} value={flightDateText} onChange={(e) => { setFlightDateText(e.target.value); setFlightDate(parseDdMm(e.target.value)); }} /><span className="text-xs font-semibold text-stone-400">{flightDate ? `We read this as ${spelled(flightDate)}.` : flightDateText ? `“${flightDateText}” is not a real calendar date. Use DD/MM/YYYY, day first — for example 15/12/2026.` : "Indian format DD/MM/YYYY: day first, then month. Nothing is pre-filled."}</span></label>
               <label className={label}>What happened?
                 <select aria-label="What happened" className={input} value={disruptionType} onChange={(e) => setDisruptionType(e.target.value as typeof disruptionType)}>
                   <option value="delayed">Delayed</option><option value="cancelled">Cancelled</option><option value="denied_boarding">Denied boarding</option>
@@ -100,6 +100,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
             {formError ? <p role="alert" className="mt-3 font-semibold text-red-300">{formError}</p> : null}
             <div className="sticky-action mt-5">
             <button type="button" disabled={run.isPending} onClick={() => {
+                if (flightDateText && !flightDate) { setFormError(`“${flightDateText}” is not a real calendar date — fix the flight date first.`); return; }
                 if (!airline.trim() || !flightNumber.trim() || !flightDate) { setFormError("Enter your own airline, flight number and flight date first — the grey text is only an example, not your flight."); return; }
                 setFormError(""); run.mutate();
               }}

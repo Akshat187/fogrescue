@@ -213,7 +213,7 @@ export function imdConfigFromEnv(env: NodeJS.ProcessEnv = process.env): { config
   const apiKeyHeader = (env.FOGRESCUE_IMD_API_KEY_HEADER?.trim() || "x-api-key").toLowerCase();
   const baseUrl = (env.FOGRESCUE_IMD_BASE_URL?.trim() || "https://api.imd.gov.in/api/v1").replace(/\/+$/, "");
   if (!apiKey && !rawStations) return { config: null, configured: false, note: "IMD not configured (needs an IMD API key + station mapping after IMD onboarding and terms agreement); using METAR/Open-Meteo." };
-  if (!apiKey || !rawStations) return { config: null, configured: false, note: "IMD config incomplete: set both FOGRESCUE_IMD_API_KEY and FOGRESCUE_IMD_STATION_IDS, or neither. IMD disabled (fail-closed); using METAR/Open-Meteo." };
+  if (!apiKey || !rawStations) return { config: null, configured: false, note: "IMD is not configured; using METAR/Open-Meteo." };
   let stationIds: Record<string, string>;
   try {
     const parsed: unknown = JSON.parse(rawStations);
@@ -225,10 +225,10 @@ export function imdConfigFromEnv(env: NodeJS.ProcessEnv = process.env): { config
     }
     if (Object.keys(stationIds).length === 0) throw new Error("empty");
   } catch {
-    return { config: null, configured: false, note: "FOGRESCUE_IMD_STATION_IDS is not a JSON object like {\"DEL\":\"42182\"}. IMD disabled (fail-closed); using METAR/Open-Meteo." };
+    return { config: null, configured: false, note: "IMD station mapping is invalid; using METAR/Open-Meteo." };
   }
-  if (!baseUrl.startsWith("https://")) return { config: null, configured: false, note: "FOGRESCUE_IMD_BASE_URL must be https. IMD disabled (fail-closed); using METAR/Open-Meteo." };
-  if (!/^[a-z0-9-]+$/.test(apiKeyHeader)) return { config: null, configured: false, note: "FOGRESCUE_IMD_API_KEY_HEADER is not a valid header name. IMD disabled (fail-closed); using METAR/Open-Meteo." };
+  if (!baseUrl.startsWith("https://")) return { config: null, configured: false, note: "IMD address is invalid; using METAR/Open-Meteo." };
+  if (!/^[a-z0-9-]+$/.test(apiKeyHeader)) return { config: null, configured: false, note: "IMD configuration is invalid; using METAR/Open-Meteo." };
   return { config: { apiKey, stationIds, apiKeyHeader, baseUrl }, configured: true, note: "IMD configured via env (key + station mapping). Verify field mapping and licence terms against the live IMD response; visibility is not part of current_wx, so the fog-risk indicator stays unknown on IMD-only reports." };
 }
 
@@ -292,7 +292,7 @@ export class ImdProvider implements WeatherProvider {
   constructor(private config: ImdConfig, private fetchFn: FetchFn = fetch, private timeoutMs = WEATHER_FETCH_TIMEOUT_MS) {}
   async getWeather(airport: Airport): Promise<WeatherReport> {
     const stationId = this.config.stationIds[airport.iata];
-    if (!stationId) throw new Error(`IMD station not mapped for ${airport.iata} (FOGRESCUE_IMD_STATION_IDS)`);
+    if (!stationId) throw new Error(`IMD station not mapped for ${airport.iata}`);
     const json = await fetchJson(`${this.config.baseUrl}/current_wx?id=${encodeURIComponent(stationId)}`, this.fetchFn, { [this.config.apiKeyHeader]: this.config.apiKey }, this.timeoutMs);
     return parseImdCurrentWx(airport, json, stationId);
   }
@@ -417,7 +417,7 @@ export async function getFlightStatus(flightNumber: string, date: string, env: N
     origin: null, destination: null, scheduledDeparture: null, estimatedDeparture: null, actualDeparture: null,
     scheduledArrival: null, estimatedArrival: null, actualArrival: null, cancelled: null, delayMinutes: null,
     fetchedAt: new Date().toISOString(),
-    message: "Live flight tracking is not switched on yet (needs a flight-data provider key: FOGRESCUE_FLIGHT_PROVIDER + FOGRESCUE_FLIGHT_API_KEY). FogRescue will not invent a status — check the airline app, or paste the airline message to check your rights.",
+    message: "Live flight tracking is not switched on yet. FogRescue will not invent a status — check the airline app, or paste the airline message to check your rights.",
   };
   return new FlightAwareProvider(cfg.apiKey, fetchFn).getFlight(flightNumber, date);
 }

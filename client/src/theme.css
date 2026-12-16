@@ -931,3 +931,34 @@ mark{background:rgb(229 194 107/.5)}
 .real3d-pin:hover .real3d-chip,.real3d-pin:focus-visible .real3d-chip{outline:2px solid #fff;outline-offset:1px}
 .real3d-pin-selected .real3d-chip{outline:2.5px solid #f3d99b;outline-offset:1px;transform:scale(1.18)}
 .real3d-pin:focus-visible{outline:none}
+
+/* Live-audit fixes (16 Dec 2026): light mode must be light on Check and
+   Delayed too — no large dark-maroon panels left behind; boarding-pass
+   label contrast on cream; FAQ/escalation columns balanced. */
+[data-theme="light"] .tower-bg{background:transparent;color:var(--text)}
+[data-theme="light"] .tower-card{background:linear-gradient(180deg,var(--surface),var(--surface-2));border-color:var(--border);color:var(--text);box-shadow:var(--shadow-card)}
+[data-theme="light"] .tower-card .text-white,[data-theme="light"] .tower-bg .text-white{color:var(--text)!important}
+[data-theme="light"] .tower-card .text-stone-200,[data-theme="light"] .tower-card .text-stone-300,[data-theme="light"] .tower-bg .text-stone-300{color:var(--dim)!important}
+[data-theme="light"] .tower-card .text-stone-400{color:var(--dim)!important}
+[data-theme="light"] .tower-card input,[data-theme="light"] .tower-card select,[data-theme="light"] .tower-card textarea{background:var(--surface)!important;border-color:var(--border)!important;color:var(--text)!important}
+[data-theme="light"] .tower-card input::placeholder,[data-theme="light"] .tower-card textarea::placeholder{color:var(--dim)!important}
+[data-theme="light"] .cockpit-head{background:linear-gradient(135deg,#fff8ec,#f3e7d3 65%);color:var(--text)}
+[data-theme="light"] .cockpit-head .text-white{color:var(--text)!important}
+[data-theme="light"] .cockpit-head .text-stone-200,[data-theme="light"] .cockpit-head .text-stone-300,[data-theme="light"] .cockpit-head .text-stone-400{color:var(--dim)!important}
+[data-theme="light"] .cockpit-head .text-amber-200,[data-theme="light"] .cockpit-head .text-amber-300{color:var(--terra-ink)!important}
+[data-theme="light"] .cockpit-panel{background:rgb(255 253 248/.75);color:var(--text)}
+.boarding-pass::after{color:var(--terra-ink)}
+[data-theme="dark"] .boarding-pass::after{color:#f2c14e}
+.tarmac-stub{color:var(--terra-ink)}
+[data-theme="dark"] .tarmac-stub{color:#f3d99b}
+/* Light-mode tower pages: amber accents must stay readable on porcelain. */
+[data-theme="light"] .tower-bg .text-amber-300,[data-theme="light"] .tower-bg .text-amber-200{color:var(--terra-ink)!important}
+[data-theme="light"] .tower-bg .eyebrow-light{color:var(--terra-ink)}
+/* Panic-first hero: flight input must be reachable without deep scrolling. */
+@media(min-width:1024px){.hero-photo{aspect-ratio:16/10}}
+@media(max-width:640px){.editorial-hero .editorial-sub,.editorial-hero .editorial-ctas,.editorial-hero .editorial-proof{display:none}}
+@media(min-width:1024px){.hero-photo{height:320px;aspect-ratio:auto}}
+@media(max-width:640px){.hero-photo{height:84px}}
+@media(min-width:1024px){.editorial-hero .editorial-title{font-size:3.15rem}.editorial-hero .editorial-sub{margin-top:.9rem}.editorial-hero .editorial-ctas{margin-top:1.1rem}.editorial-hero .editorial-proof{margin-top:.8rem}}
+@media(max-width:640px){.hero-photo{height:112px}}
+@media(max-width:640px){.editorial-hero .editorial-eyebrow{display:none}.editorial-hero .editorial-title{margin-top:0;font-size:1.45rem;line-height:1.08}.editorial-hero .mx-auto{padding-top:.5rem}.editorial-split{gap:.35rem}.sms-hero{margin-top:.35rem;padding:.8rem}.sms-hero h2{font-size:1.5rem}.sms-hero section{padding:.8rem}}

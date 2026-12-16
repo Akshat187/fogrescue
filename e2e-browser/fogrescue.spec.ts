@@ -16,11 +16,26 @@ test("sample message flows to the confirmation/rights screen", async ({ page }) 
   await page.goto("/");
   await page.getByRole("button", { name: /Try a DEMO sample message/ }).click();
   await expect(page.locator("main")).toContainText(/DEMO example — not your flight/);
-  await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
+  await page.getByRole("button", { name: /Read on my device/ }).click();
+  await page.getByRole("button", { name: /Yes, that's mine/ }).click();
   // Extraction (deterministic fallback) lands on the check screen with
   // facts to confirm before any verdict is trusted.
   await expect(page).toHaveURL(/\/check/);
   await expect(page.locator("main")).toContainText(/IndiGo|6E/i, { timeout: 15_000 });
+});
+
+test("panic flow: flight number + today chips, one-tap confirm to verdict", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("main")).toContainText("No long form. No PNR.");
+  await page.getByLabel("Flight number", { exact: true }).first().fill("6E 2341");
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
+  await expect(page.getByLabel("Confirm your flight")).toContainText("6E-2341");
+  await page.getByRole("button", { name: "Cancelled", exact: true }).click();
+  await page.getByRole("button", { name: "Fog / weather", exact: true }).click();
+  await page.getByRole("button", { name: /Yes, that's mine/ }).click();
+  await expect(page).toHaveURL(/\/check/);
+  await expect(page.locator("main")).toContainText(/Entitlement ladder|DGCA decision cockpit/, { timeout: 15_000 });
 });
 
 test("delayed page: honest no-fake-status copy and form", async ({ page }) => {
@@ -206,7 +221,8 @@ test("tower premium v2 + ui v3: chips, route visual, bottom nav, 48px targets, a
 test("ui v3: verdict entitlement cards with status badge + DGCA clause", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Try a DEMO sample message/ }).click();
-  await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
+  await page.getByRole("button", { name: /Read on my device/ }).click();
+  await page.getByRole("button", { name: /Yes, that's mine/ }).click();
   await expect(page).toHaveURL(/\/check/);
   await expect(page.locator("main")).toContainText(/IndiGo|6E/i, { timeout: 15_000 });
   await page.getByRole("button", { name: /Show my rights/ }).click();
@@ -269,7 +285,8 @@ test("ui v4: cockpit instruments, decision cockpit evidence checklist no fake pe
   await expect(page.locator("main")).toContainText("No disruption check yet");
   await page.goto("/");
   await page.getByRole("button", { name: /Try a DEMO sample message/ }).click();
-  await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
+  await page.getByRole("button", { name: /Read on my device/ }).click();
+  await page.getByRole("button", { name: /Yes, that's mine/ }).click();
   await page.getByRole("button", { name: /Show my rights/ }).click();
   await expect(page.locator("main")).toContainText("DGCA decision cockpit", { timeout: 15_000 });
   await expect(page.locator("main")).toContainText("Rule trace — how this verdict was reached");
@@ -300,7 +317,8 @@ test("gemini round: sms triage + pii xray, entitlement ladder, gate agent card",
   await expect(page.locator("main")).toContainText("PII x-ray");
   await expect(page.locator("main")).toContainText(/PNR X7••••Q/);
   await expect(page.locator("main")).not.toContainText("PNR X7K2PQ — masked");
-  await tap(page.locator("main").getByRole("button", { name: "Check my rights", exact: true }));
+  await tap(page.getByRole("button", { name: /Read on my device/ }));
+  await tap(page.getByRole("button", { name: /Yes, that's mine/ }));
   await tap(page.getByRole("button", { name: /Show my rights/ }));
   await expect(page.locator("main")).toContainText("Entitlement ladder", { timeout: 15_000 });
   await tap(page.getByRole("button", { name: "Show gate agent" }));
@@ -319,9 +337,10 @@ test("claude round: paste first, verdict receipt, said vs inferred", async ({ pa
     await loc.click();
   };
   await page.goto("/");
-  await expect(page.locator("main")).toContainText("Step 1 · Paste first");
+  await expect(page.locator("main")).toContainText("Breathe. One small step.");
   await tap(page.getByRole("button", { name: /Try a DEMO sample message/ }));
-  await tap(page.locator("main").getByRole("button", { name: "Check my rights", exact: true }));
+  await tap(page.getByRole("button", { name: /Read on my device/ }));
+  await tap(page.getByRole("button", { name: /Yes, that's mine/ }));
   await tap(page.getByRole("button", { name: /Show my rights/ }));
   await expect(page.getByLabel("Verdict receipt")).toContainText(/owed to you/, { timeout: 15_000 });
   await expect(page.locator("main")).toContainText("Airline said vs inferred");
@@ -339,7 +358,8 @@ test("tester: login details, verdict no overflow, PDF download + WhatsApp PDF fa
 
   await page.goto("/");
   await page.getByRole("button", { name: /Try a DEMO sample message/ }).click();
-  await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
+  await page.getByRole("button", { name: /Read on my device/ }).click();
+  await page.getByRole("button", { name: /Yes, that's mine/ }).click();
   await page.getByRole("button", { name: /Show my rights/ }).click();
   await expect(page.locator("main")).toContainText("Entitlement ladder", { timeout: 15_000 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -513,7 +533,7 @@ test("consensus fixes: hidden admin, guest clarity, family recovery, login", asy
   await expect(page.getByRole("button", { name: /Forgot password/ })).toBeVisible();
   await page.goto("/");
   await page.waitForTimeout(800);
-  const pasteTop = await page.locator("#sms-input").evaluate((e) => e.getBoundingClientRect().top + window.scrollY);
+  const pasteTop = await page.locator("#panic-flight-number").evaluate((e) => e.getBoundingClientRect().top + window.scrollY);
   expect(pasteTop).toBeLessThan(900);
 });
 
@@ -613,6 +633,8 @@ test("hold-to-delete: release cancels, keyboard Enter twice, full hold confirms"
   await expect.poll(() => updates.length).toBe(1);
   expect(updates[0]).toMatchObject({ id: 7, remove: true });
   // Full hold confirms (revoke, 1000ms).
+  await revoke.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
   const box2 = await revoke.boundingBox();
   await page.mouse.move(box2!.x + box2!.width / 2, box2!.y + box2!.height / 2);
   await page.mouse.down();
