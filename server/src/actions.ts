@@ -5,7 +5,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
 import * as schema from "./schema.js";
 import { airSewaPack, claimLetter, decide, evidenceReadiness, missingEvidence, rightsReport, RULES_VERSION, type Facts, type Verdict } from "./rules.js";
 import { caseReminders, istDateKey, purgeDateFor, retentionDays } from "./deadlines.js";
-import { maskPii, scrubPnr } from "./pii.js";
+import { maskPii, scrubEvidence, scrubPnr } from "./pii.js";
 import { AIRLINE_CONTACTS, contactsForAirline, contactsNextVerifyDue, contactsStale, mailtoLink } from "./nodal.js";
 import { buildIcs, caseCalendarEvents } from "./calendar.js";
 import { AIRPORTS, flightProviderConfig, getAirportWeather, getAllAirportWeather, getFlightStatus, getFlightStatusCached } from "./intelligence.js";
@@ -395,6 +395,7 @@ const factsShape = {
   fareInr: z.number().int().min(0).max(10000000).nullable().default(null),
   downgraded: z.boolean().nullable().default(null),
   ticketCostInr: z.number().int().min(0).max(10000000).nullable().default(null),
+  preferredOption: z.enum(["alternate","refund","undecided"]).default("undecided"),
 };
 
 const verdictItem = z.object({
@@ -429,8 +430,8 @@ const verdictSchema = z.object({
   ruleTrace: z.array(z.object({ step: z.string(), label: z.string(), detail: z.string() })).default([]),
   rulesVersion: z.string(),
   verifiedOn: z.string(),
-  hindi: z.object({ headline: z.string(), summary: z.string(), lines: z.array(z.string()), disclaimer: z.string() })
-    .default({ headline: "", summary: "", lines: [], disclaimer: "" }),
+  hindi: z.object({ headline: z.string(), summary: z.string(), lines: z.array(z.string()), asks: z.array(z.string()).default([]), disclaimer: z.string() })
+    .default({ headline: "", summary: "", lines: [], asks: [], disclaimer: "" }),
   consistency: z.object({ status: z.enum(["ok", "needs_information"]), issues: z.array(z.string()) })
     .default({ status: "ok", issues: [] }),
 });
@@ -453,7 +454,7 @@ function parseVerdict(json: string): Verdict {
     const v = verdictSchema.parse(JSON.parse(json));
     return v;
   } catch {
-    return { headline: "", summary: "", items: [], nextSteps: [], refundTimeline: "", extraordinary: false, statedReason: "", humanReview: null, disclaimer: "", evidenceStrength: { level: "weak", score: 0, missing: [], note: "" }, skeptic: { causeStatus: "not_stated", airlineClaims: [], dgcaRequires: [], note: "" }, ruleTrace: [], rulesVersion: "", verifiedOn: "", hindi: { headline: "", summary: "", lines: [], disclaimer: "" }, consistency: { status: "ok", issues: [] } };
+    return { headline: "", summary: "", items: [], nextSteps: [], refundTimeline: "", extraordinary: false, statedReason: "", humanReview: null, disclaimer: "", evidenceStrength: { level: "weak", score: 0, missing: [], note: "" }, skeptic: { causeStatus: "not_stated", airlineClaims: [], dgcaRequires: [], note: "" }, ruleTrace: [], rulesVersion: "", verifiedOn: "", hindi: { headline: "", summary: "", lines: [], asks: [], disclaimer: "" }, consistency: { status: "ok", issues: [] } };
   }
 }
 
@@ -638,7 +639,7 @@ export const Actions = {
   checkRights: defineAction({
     description:
       "Runs the deterministic DGCA CAR Part IV rules table over disruption facts and returns clause-cited entitlements, non-entitlements, uncertainties, next steps, and missing-evidence flags.",
-    request: z.object({ ...factsShape, evidenceText: z.string().max(4000).default(""), pnr: z.string().max(20).default("") }),
+    request: z.object({ ...factsShape, evidenceText: z.string().max(4000).default(""), pnr: z.string().max(20).default(""), passengerName: z.string().trim().max(100).default(""), contactEmail: z.string().trim().max(150).default("") }),
     response: z.object({ verdict: verdictSchema, missing: z.array(z.string()), readiness: readinessSchema, hindiLetter: z.string() }),
     async handler(ctx, args) {
       const facts: Facts = args;
@@ -646,7 +647,7 @@ export const Actions = {
       const verdict = decide(facts);
       return {
         verdict,
-        hindiLetter: claimLetter(facts, verdict, { passengerName: "", pnr: args.pnr, contactEmail: "", evidenceText: args.evidenceText, language: "hi" }),
+        hindiLetter: claimLetter(facts, verdict, { passengerName: args.passengerName, pnr: args.pnr, contactEmail: args.contactEmail, evidenceText: scrubEvidence(args.evidenceText, args.pnr), language: "hi", preferredOption: args.preferredOption }),
         missing: missingEvidence({ ...facts, evidenceText: args.evidenceText, pnr: args.pnr }),
         readiness: evidenceReadiness({ ...facts, evidenceText: args.evidenceText, pnr: args.pnr }),
       };
@@ -683,12 +684,13 @@ export const Actions = {
     response: z.object({ id: z.number(), accessToken: z.string() }),
     async handler(ctx, args) {
       if (!ctx.user && !ctx.isAdmin) throw new Error("Please log in to save your case. Checking rights is free without an account.");
+      if (/^XX[- ]?0+$/.test(args.flightNumber.trim().toUpperCase())) throw new Error("That is the DEMO sample flight (XX-0000), not a real flight — enter your own flight number before saving.");
       const facts: Facts = args;
       const verdict = decide(facts);
       // PNR at rest: only pnr_enc holds the full PNR. Evidence and the
       // stored letter are scrubbed to the masked form; getCase rehydrates
       // the letter for the owner from the decrypted PNR.
-      const storedEvidence = scrubPnr(args.evidenceText, args.pnr);
+      const storedEvidence = scrubEvidence(args.evidenceText, args.pnr);
       const letter = scrubPnr(claimLetter(facts, verdict, {
         passengerName: args.passengerName,
         pnr: args.pnr,
@@ -844,9 +846,9 @@ export const Actions = {
       const plainPnr = readPnr(row, true);
       // Legacy rows stored evidence/letter with the full PNR in plaintext:
       // scrub in place on first owner open (same pattern as token upgrade).
-      const cleanEvidence = scrubPnr(row.evidenceText, plainPnr);
+      const cleanEvidence = scrubEvidence(row.evidenceText, plainPnr);
       const cleanLetter = scrubPnr(row.claimLetter, plainPnr);
-      if (plainPnr && (cleanEvidence !== row.evidenceText || cleanLetter !== row.claimLetter)) {
+      if (cleanEvidence !== row.evidenceText || cleanLetter !== row.claimLetter) {
         await db.update(schema.cases)
           .set({ evidenceText: cleanEvidence, claimLetter: cleanLetter })
           .where(eq(schema.cases.id, row.id));
@@ -1018,6 +1020,16 @@ export const Actions = {
         },
       );
       const cleanResult = sanitizeReply(result); Object.assign(result, cleanResult);
+      // Deterministic guard: a model "resolved" is downgraded unless the
+      // conservative local checker also finds specific commitments and no
+      // gaps. False-resolved closed cases and set retention deletion.
+      const guard = analyseReplyFallback(args.replyText, verdict, row.passengerName);
+      if (result.assessment === "resolved" && guard.assessment !== "resolved") {
+        result.assessment = guard.offered.length ? "partial" : guard.assessment;
+        result.gaps = [...new Set([...result.gaps, ...guard.gaps])];
+        result.explanation = guard.explanation;
+        if (!result.followUpDraft || result.gaps.length) result.followUpDraft = guard.followUpDraft;
+      }
       await db.insert(schema.caseEvents).values({
         caseId: args.id,
         kind: "reply_analysis",
@@ -1618,7 +1630,7 @@ export const Actions = {
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const [row] = await db.select().from(schema.familyWatches).where(eq(schema.familyWatches.shareTokenHash, await hashToken(args.shareToken))).limit(1);
-      if (!row || row.revokedAt!=null || row.shareExpiresAt < Date.now())
+      const expiresMs = row && row.shareExpiresAt < 1e11 ? row.shareExpiresAt*1000 : row?.shareExpiresAt; if (!row || row.revokedAt!=null || (expiresMs ?? 0) < Date.now())
         return { found:false, watch:null, provider:null, whatToDo:null, weather:null, liveStatusNote:"This family link has expired or was revoked. Ask the traveller for a new link." };
       // Provider check (cached/deduped): confirmed only on a matching flight.
       const flight = await getFlightStatusCached(row.flightNumber, row.flightDate, { provider: ctx.flightProvider });
@@ -1669,7 +1681,7 @@ export const Actions = {
         watch:{ airline:row.airline, flightNumber:row.flightNumber, origin:row.origin, destination:row.destination, flightDate:row.flightDate, departureTime:row.departureTime,
           status:row.status, reportedStatus:row.status, effectiveStatus:effective, statusLabel:label,
           statusSource: confirmed ? "provider" : row.statusSource, delayHours:effectiveDelay, etaText:row.etaText,
-          updatedAt:new Date(row.updatedAt).toISOString(), expiresAt:new Date(row.shareExpiresAt).toISOString() },
+          updatedAt:new Date(row.updatedAt).toISOString(), expiresAt:new Date(expiresMs!).toISOString() },
         provider:{ configured:flight.configured, confirmed, provider:flight.provider,
           status: confirmed ? providerStatus : "not_confirmed",
           statusLabel: confirmed ? `${labels[providerStatus]} (${flight.stale ? "provider data, stale — may have changed" : "provider-confirmed"})` : "Not confirmed",

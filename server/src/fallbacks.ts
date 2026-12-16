@@ -143,46 +143,47 @@ export interface ReplyAnalysis {
 export function analyseReplyFallback(replyText: string, verdict: Verdict, passengerName = ""): ReplyAnalysis {
   const entitled = verdict.items.filter((item) => item.status === "entitled");
   const lower = replyText.toLowerCase();
-  const concrete = /(₹|rs\.?|inr|\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b|\b\d+\s*(?:days?|working days?)\b|reference|complaint (?:id|number)|confirmed|booked|credited|transferred|processed to)/i.test(
-    replyText,
-  );
-  const rejected = /regret|unable|cannot|not eligible|no refund|as per policy|extraordinary circumstance/i.test(replyText);
-
-  const offered: string[] = [];
-  const gaps: string[] = [];
+  const rejected = /regret|unable|cannot|not eligible|no refund|no meals?|meals? (?:will )?not|as per policy|extraordinary circumstance|denied|refus/i.test(replyText);
+  // A commitment must be specific to THAT entitlement: amount/date/reference
+  // for money, confirmed flight details for rebooking, explicit provision
+  // for care. One generic "confirmed"/"30 days" never credits everything,
+  // and a refund promised beyond the DGCA timeline is a gap, not resolved.
+  const refundDays = /refund[^.]{0,80}?(\d+)\s*(?:working\s*)?days?/i.exec(replyText)?.[1];
+  const refundTooSlow = refundDays != null && Number(refundDays) > 14;
+  const hasAmount = /(?:₹|rs\.?|inr)\s*[\d,]+/i.test(replyText);
+  const hasRef = /(?:reference|complaint\s*(?:id|number)|refund\s*(?:id|reference)|transaction\s*(?:id|reference))\s*[:#]?\s*[A-Z0-9-]{4,}/i.test(replyText);
+  const hasDate = /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(replyText);
+  const offered: string[] = []; const gaps: string[] = [];
   for (const item of entitled) {
-    const title = item.title.toLowerCase();
-    const mentioned =
-      (title.includes("refund") && /refund/.test(lower)) ||
-      (title.includes("alternate") && /alternate|rebook|next flight/.test(lower)) ||
-      (title.includes("meal") && /meal|food|refreshment/.test(lower)) ||
-      (title.includes("hotel") && /hotel|accommodation/.test(lower)) ||
-      (title.includes("compensation") && /compensation/.test(lower));
-    if (mentioned && concrete && !rejected) offered.push(item.title);
-    else gaps.push(item.title);
+    const title = item.title.toLowerCase(); let ok = false;
+    if (/alternate|rebook/.test(title) && !/refund/.test(title))
+      ok = /(alternate|rebook|next flight)/.test(lower) && /(confirmed|booked)/.test(lower) && (hasDate || /\b[A-Z0-9]{2}[\s-]?\d{3,4}\b/.test(replyText));
+    else if (/alternate/.test(title) && /refund/.test(title))
+      ok = ((/(alternate|rebook)/.test(lower) && /(confirmed|booked)/.test(lower)) || (/refund/.test(lower) && (hasAmount || hasRef) && !refundTooSlow)) && !rejected;
+    else if (/refund/.test(title))
+      ok = /refund/.test(lower) && (hasAmount || hasRef) && !refundTooSlow && !/no refund/.test(lower);
+    else if (/meal|refreshment/.test(title))
+      ok = /(meal|food|refreshment)/.test(lower) && /(provided|arranged|voucher|coupon|will be given|served)/.test(lower) && !/(no meals?|meals? (?:will )?not|not provide)/.test(lower);
+    else if (/hotel|accommodation/.test(title))
+      ok = /(hotel|accommodation)/.test(lower) && /(provided|arranged|booked|voucher)/.test(lower) && !/(no hotel|hotel (?:will )?not)/.test(lower);
+    else if (/compensation/.test(title))
+      ok = /compensation/.test(lower) && (hasAmount || hasRef) && !rejected;
+    else ok = false;
+    (ok ? offered : gaps).push(item.title);
   }
-
   const assessment: ReplyAnalysis["assessment"] =
-    gaps.length === 0 && offered.length > 0
-      ? "resolved"
-      : offered.length > 0
-        ? "partial"
-        : rejected
-          ? "rejected"
-          : replyText.trim().length < 80
-            ? "unclear"
-            : "incomplete";
-
+    gaps.length === 0 && offered.length > 0 && !rejected && !refundTooSlow ? "resolved"
+    : offered.length > 0 ? "partial"
+    : rejected || refundTooSlow ? "rejected"
+    : replyText.trim().length < 80 ? "unclear" : "incomplete";
   const explanation =
     assessment === "resolved"
-      ? "The reply appears to commit to each entitlement checked here. Keep the reference, amount, and date until the money or alternate flight actually arrives."
-      : "The reply does not clearly commit to every entitlement below. Vague wording without an amount, date, confirmed alternate flight, or reference is treated as a gap, not an offer.";
-
-  const gapLines = entitled
-    .filter((item) => gaps.includes(item.title))
-    .map((item) => `- ${item.title} (${item.clause}): ${item.detail}`)
-    .join("\n");
+      ? "The reply specifically commits to each entitlement checked here, with amount/date/reference where money is due. Keep those details until the money or alternate flight actually arrives."
+      : refundTooSlow
+      ? `The reply promises a refund in ${refundDays} days, slower than the DGCA refund timeline, and/or does not specifically commit to every entitlement. That is not resolved — follow up in writing.`
+      : "The reply does not specifically commit to every entitlement below. Vague wording, a bare timeline, or a denial of meals/hotel is treated as a gap, not an offer. The case stays open.";
+  const gapLines = entitled.filter((item) => gaps.includes(item.title))
+    .map((item) => `- ${item.title} (${item.clause}): ${item.detail}`).join("\n");
   const followUpDraft = `Dear Sir/Madam,\n\nThank you for your reply. It does not yet clearly resolve the following DGCA entitlements:\n\n${gapLines || "- Please confirm the amount, date, and reference for the relief already offered."}\n\nPlease confirm, in writing, exactly what will be provided, the amount where applicable, and the date by which it will be completed. Refund timeline: ${verdict.refundTimeline}\n\n${verdict.extraordinary ? "I understand that fog/weather is an extraordinary circumstance and I am not seeking cash compensation for it; I am asking only for the alternate-flight/refund and other relief that remains applicable.\n\n" : ""}Regards,\n${passengerName || "[Your full name]"}`;
-
   return { assessment, offered, gaps, explanation, followUpDraft };
 }

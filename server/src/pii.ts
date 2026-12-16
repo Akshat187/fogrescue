@@ -5,7 +5,7 @@
 
 export type MaskedText = { masked: string; pnr: string | null; maskedCount: number };
 
-const PNR_LABEL = /\b(?:PNR|booking\s*(?:ref(?:erence)?|id)|record\s*locator|confirmation\s*(?:code|no\.?))\s*[:#-]?\s*([A-Z0-9]{5,8})\b/i;
+const PNR_LABEL = /\b(?:PNR|booking\s*(?:ref(?:erence)?|id|code)|record\s*locator|confirmation\s*(?:code|no\.?|number))\s*(?:is\s*)?[:#-]?\s*([A-Z0-9]{5,8})\b/i;
 
 export function extractPnrLocal(text: string): string | null {
   const m = PNR_LABEL.exec(text);
@@ -30,7 +30,7 @@ export function maskPii(text: string): MaskedText {
   sub(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email masked]");
   // Labelled PNR / booking reference values.
   text = text.replace(
-    /\b(PNR|booking\s*(?:ref(?:erence)?|id)|record\s*locator|confirmation\s*(?:code|no\.?))\s*[:#-]?\s*[A-Z0-9]{5,8}\b/gi,
+    /\b(PNR|booking\s*(?:ref(?:erence)?|id|code)|record\s*locator|confirmation\s*(?:code|no\.?|number))\s*(?:is\s*)?[:#-]?\s*[A-Z0-9]{5,8}\b/gi,
     (_m, label: string) => { count++; return `${label} [PNR masked]`; },
   );
   // The exact extracted PNR anywhere else it appears standalone.
@@ -54,6 +54,8 @@ export function maskPii(text: string): MaskedText {
     /\b(?:mr|mrs|ms|miss)\.?\s+[A-Z][A-Za-z.'-]+\s+[A-Z][A-Za-z.'-]+/g,
     () => { count++; return "[name masked]"; },
   );
+  text = text.replace(/\b(Dear|Hello|Hi|dear|hello|hi)\s+([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,2})(?=\s*[,!]|\s+your\b|\s+we\b)/g,
+    (m,greet:string,name:string)=> /passenger|customer|traveller|traveler|sir|madam/i.test(name)?m:(()=>{count++;return `${greet} [name masked]`;})());
   // Ticket numbers (13-digit e-ticket style, often hyphenated).
   sub(/\b\d{3}-?\d{10}\b/g, "[ticket masked]");
   return { masked: text, pnr, maskedCount: count };
@@ -67,4 +69,13 @@ export function scrubPnr(text: string, pnr: string | null | undefined): string {
   const clean = pnr.trim();
   const masked = clean.slice(0, 2).toUpperCase() + "•".repeat(Math.max(2, clean.length - 2));
   return text.replace(new RegExp(clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), masked);
+}
+
+/** Evidence kept with a case / quoted in letters: PNR, name, email, phone
+ * and ticket numbers removed. The only full PNR copy is pnr_enc. */
+export function scrubEvidence(text: string, knownPnr?: string | null): string {
+  if (!text) return text;
+  let out = maskPii(text).masked;
+  if (knownPnr) out = scrubPnr(out, knownPnr);
+  return out;
 }

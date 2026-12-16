@@ -28,7 +28,7 @@ test("panic flow: flight number + today chips, one-tap confirm to verdict", asyn
   await page.goto("/");
   await expect(page.locator("main")).toContainText("No long form. No PNR.");
   await page.getByLabel("Flight number", { exact: true }).first().fill("6E 2341");
-  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.getByRole("button", { name: /^Today ·/ }).click();
   await page.locator("main").getByRole("button", { name: "Check my rights", exact: true }).click();
   await expect(page.getByLabel("Confirm your flight")).toContainText("6E-2341");
   await page.getByRole("button", { name: "Cancelled", exact: true }).click();
@@ -315,7 +315,7 @@ test("gemini round: sms triage + pii xray, entitlement ladder, gate agent card",
   await expect(page.locator("main")).toContainText("SMS triage");
   await expect(page.locator("main")).toContainText("Cancellation spotted");
   await expect(page.locator("main")).toContainText("PII x-ray");
-  await expect(page.locator("main")).toContainText(/PNR X7••••Q/);
+  await expect(page.locator("main")).toContainText(/PNR ••••••/);
   await expect(page.locator("main")).not.toContainText("PNR X7K2PQ — masked");
   await tap(page.getByRole("button", { name: /Read on my device/ }));
   await tap(page.getByRole("button", { name: /Yes, that's mine/ }));
@@ -690,6 +690,7 @@ test("honest guides: problem entry, jurisdiction router, baggage, airline/airpor
   await page.goto("/");
   await page.getByRole("button", { name: /Baggage lost/ }).click();
   await expect(page.getByLabel("Baggage guide")).toContainText(/Property Irregularity Report/);
+  await page.getByRole("button", { name: "All scenarios" }).click();
   await expect(page.getByLabel("Airline and airport rights pages")).toContainText(/no invented success rates/);
   await page.getByLabel("Search airline or airport").fill("IndiGo");
   await page.getByRole("button", { name: "IndiGo rights" }).click();

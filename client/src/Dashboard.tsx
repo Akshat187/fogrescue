@@ -333,7 +333,9 @@ export function DashboardPage({
               <div className="empty-state mt-4 text-sm text-[var(--dim)]">
                 {q.data.totalCases === 0
                   ? <>No saved cases yet. <button type="button" onClick={onCheck} className="font-bold text-[var(--accent)] underline">Check your rights</button> to start one.</>
-                  : "Nothing needs action right now. Deadlines are being tracked for you."}
+                  : q.data.openCases === 0
+                  ? "All your cases are resolved or closed — nothing needs action. Keep documents until each case's retention date, then they are deleted automatically."
+                  : "Your open cases are waiting on the airline or a deadline — no copilot step is due right now. Check Urgent deadlines above and paste any airline reply into the case reply checker."}
               </div>
             ) : (
               <ol className="timeline mt-4">

@@ -279,7 +279,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
   const [date,setDate]=useState(()=>istToday());
   const [riskFilter,setRiskFilter]=useState<WeatherRiskFilter>("all");
   const [airportSearch,setAirportSearch]=useState("");
-  const [map3d,setMap3d]=useState(true);
+  const [map3d,setMap3d]=useState(()=>{try{return localStorage.getItem("fogrescue-map")!=="2d";}catch{return true;}}); useEffect(()=>{try{localStorage.setItem("fogrescue-map",map3d?"3d":"2d");}catch{}},[map3d]);
   const [hoverCode,setHoverCode]=useState<string|null>(null);
   const forceRef=useRef(false);
   const [lastAttemptAt,setLastAttemptAt]=useState<number|null>(null);
@@ -353,7 +353,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
             </button>;})}
             {(()=>{const he=shown.find(e=>e.airport.iata===hoverCode);if(!he)return null;const pos=real3dPinPosition(he.airport.iata,he.airport.lat,he.airport.lon);return <div className="map-tooltip" role="tooltip" style={{left:`${Math.min(84,Math.max(16,pos.x))}%`,top:`${Math.max(16,pos.y)}%`}}><strong>{he.airport.city} ({he.airport.iata})</strong><span>{he.status==="unavailable"?"Unavailable — nothing guessed":he.fogRiskLabel}</span><span>{he.visibilityM==null?"Visibility not reported":he.visibilityM>=10000?"Visibility 10 km+":`Visibility ${he.visibilityM} m`}{he.source?` · ${he.source}`:""}</span><span>Click to select this airport</span></div>;})()}
           </div> : <>
-          <svg viewBox="0 0 295 330" className={`map-frame w-full max-w-[340px] rounded-3xl ${map3d ? "map-3d" : ""}`} role="group" aria-label="Schematic 3D map of India with airport pillars coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each marker is a button.">
+          <svg viewBox="0 0 295 330" className={`map-frame w-full max-w-[340px] rounded-3xl ${map3d ? "map-3d" : ""}`} role="group" aria-label="Flat 2D schematic map of India with airport markers coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each marker is a button.">
             <defs>
               <linearGradient id="india-land" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stopColor="#faf7f0" /><stop offset="55%" stopColor="#f0e6d2" /><stop offset="100%" stopColor="#e7d3ac" />
@@ -380,7 +380,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
           {(()=>{const he=shown.find(e=>e.airport.iata===hoverCode);if(!he)return null;const pt=projectIndia(he.airport.lat,he.airport.lon);const topY=pt.y-(map3d?fogPillarHeight(he.fogRisk):0);const left=Math.min(88,Math.max(12,(pt.x/295)*100));const top=Math.max(18,(topY/330)*100);return <div className="map-tooltip" role="tooltip" style={{left:`${left}%`,top:`${top}%`}}><strong>{he.airport.city} ({he.airport.iata})</strong><span>{he.status==="unavailable"?"Unavailable — nothing guessed":he.fogRiskLabel}</span><span>{he.visibilityM==null?"Visibility not reported":he.visibilityM>=10000?"Visibility 10 km+":`Visibility ${he.visibilityM} m`}{he.source?` · ${he.source}`:""}</span><span>Click to select this airport</span></div>;})()}
           </>}
           </div>
-          <figcaption className="mt-2 text-xs text-[var(--dim)]">Realistic 3D relief of India (schematic terrain for orientation, not an official boundary, not to scale; no external map tiles). Taller pin = worse fog-risk band, from reported visibility. Tap a pin, tab to it and press Enter, switch to 2D, or use the accessible list beside the map for exact values.</figcaption>
+          <figcaption className="mt-2 text-xs text-[var(--dim)]">{map3d ? "Realistic 3D relief of India (schematic terrain for orientation, not an official boundary, not to scale; no external map tiles). Taller pin = worse fog-risk band, from reported visibility." : "Flat 2D schematic map of India (not an official boundary, not to scale; no external map tiles). Marker colour = fog-risk band, from reported visibility."} Tap a pin, tab to it and press Enter, switch to {map3d?"2D":"3D"}, or use the accessible list beside the map for exact values.</figcaption>
           <ul className="mt-3 grid gap-1 text-xs" aria-label="FogRescue fog-risk indicator legend">
             {RISK_LEGEND.map(r=><li key={r.band} className="flex items-center gap-2"><span aria-hidden="true" className="inline-block h-3 w-3 shrink-0 rounded-full border border-white shadow" style={{background:RISK_COLORS[r.band]}}/><span><strong>{r.label}</strong> — {r.threshold}</span></li>)}
           </ul>
@@ -538,6 +538,7 @@ type Facts = {
   fareInr: number | null;
   downgraded: boolean | null;
   ticketCostInr: number | null;
+  preferredOption: "alternate" | "refund" | "undecided";
 };
 
 const EMPTY_FACTS: Facts = {
@@ -563,6 +564,7 @@ const EMPTY_FACTS: Facts = {
   fareInr: null,
   downgraded: null,
   ticketCostInr: null,
+  preferredOption: "undecided",
 };
 
 const SAMPLE_SMS =
@@ -598,14 +600,17 @@ export function jurisdictionForDeparture(origin: string): Jurisdiction {
   return { kind: "unknown", label: "Departure not recognised", note: "FogRescue's verdict uses DGCA rules for India departures. If you departed outside India, another law may govern — check before relying on the verdict." };
 }
 export type OutcomeBucket = "cash" | "refund" | "rebook" | "care" | "expenses";
-export function outcomeBucket(title: string): OutcomeBucket {
+export function outcomeBuckets(title: string): OutcomeBucket[] {
   const t = title.toLowerCase();
-  if (/meal|hotel|refreshment|accommodation|facilit/.test(t)) return "care";
-  if (/alternate|rebook|rerout/.test(t)) return "rebook";
-  if (/refund/.test(t)) return "refund";
-  if (/compensation|cash/.test(t)) return "cash";
-  return "expenses";
+  if (/^refund timeline/.test(t)) return [];
+  if (/alternate/.test(t) && /refund/.test(t)) return ["rebook","refund"];
+  if (/compensation|cash|downgrade reimbursement/.test(t)) return ["cash"];
+  if (/meal|hotel|refreshment|accommodation|facilit/.test(t)) return ["care"];
+  if (/alternate|rebook|rerout/.test(t)) return ["rebook"];
+  if (/refund/.test(t)) return ["refund"];
+  return ["expenses"];
 }
+export function outcomeBucket(title: string): OutcomeBucket { return outcomeBuckets(title)[0] ?? "expenses"; }
 const OUTCOME_LABELS: Record<OutcomeBucket, string> = {
   cash: "Cash compensation", refund: "Refund", rebook: "Rebooking / alternate flight",
   care: "Care — meals & hotel", expenses: "Expenses & other asks",
@@ -616,7 +621,7 @@ const OUTCOME_LABELS_HI: Record<OutcomeBucket, string> = {
 };
 function OutcomeSplit({ items, lang = "en" }: { items: { title: string; status: string }[]; lang?: "en" | "hi" }) {
   const buckets = (Object.keys(OUTCOME_LABELS) as OutcomeBucket[]).map((b) => {
-    const mine = items.filter((i) => outcomeBucket(i.title) === b);
+    const mine = items.filter((i) => outcomeBuckets(i.title).includes(b));
     const status = lang === "hi"
       ? mine.some((i) => i.status === "entitled") ? "मिलना चाहिए"
         : mine.some((i) => i.status === "ask" || i.status === "uncertain") ? "माँगें / सबूत चाहिए"
@@ -634,7 +639,7 @@ function OutcomeSplit({ items, lang = "en" }: { items: { title: string; status: 
           <p className="mt-0.5 text-sm font-extrabold">{status}{count ? <span className="font-semibold text-[var(--dim)]"> · {count}</span> : null}</p>
         </div>
       ))}
-      <p className="col-span-2 text-xs text-stone-300 sm:col-span-5">{lang === "hi" ? "नकद मुआवज़ा, रिफंड, दूसरी उड़ान और देखभाल अलग-अलग अधिकार हैं — साबित कोहरा नकद मुआवज़ा हटा सकता है, पर रिफंड/दूसरी उड़ान/देखभाल बने रह सकते हैं। खाना, होटल और कैब की रसीदें रखें; खर्च सबूत के साथ माँगे जाते हैं, गारंटी नहीं।" : "Cash, refund, rebooking and care are separate rights — proven fog can remove cash while refund/rebooking/care remain. Keep meal, hotel and cab receipts; expenses are claimed with proof, never guaranteed."}</p>
+      <p className="outcome-split-note col-span-2 text-xs text-stone-300 sm:col-span-5">{lang === "hi" ? "नकद मुआवज़ा, रिफंड, दूसरी उड़ान और देखभाल अलग-अलग अधिकार हैं — साबित कोहरा नकद मुआवज़ा हटा सकता है, पर रिफंड/दूसरी उड़ान/देखभाल बने रह सकते हैं। खाना, होटल और कैब की रसीदें रखें; खर्च सबूत के साथ माँगे जाते हैं, गारंटी नहीं।" : "Cash, refund, rebooking and care are separate rights — proven fog can remove cash while refund/rebooking/care remain. Keep meal, hotel and cab receipts; expenses are claimed with proof, never guaranteed."}</p>
     </div>
   );
 }
@@ -738,11 +743,13 @@ function DateField({ label, value, onChange, hint, onValidityChange }: { label: 
 }
 // Mask identifiers for on-screen display (screenshots). Copy/download/mail
 // still use the real text, behind explicit "with real details" actions.
-export function maskIdentifiers(text: string): string {
-  return text
-    .replace(/\bPNR[:\s]*[A-Z0-9]{6}\b/gi, "PNR ••••••")
+export function maskIdentifiers(text: string, known: (string|null|undefined)[] = []): string {
+  let out = text
+    .replace(/\bPNR\s*(?:is\s*)?[:#-]?\s*[A-Z0-9]{5,8}\b/gi, "PNR ••••••")
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "•••@•••")
-    .replace(/(?:\+91[\s-]?)?[6-9]\d{9}\b/g, "••••••••••");
+    .replace(/(?:\+91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}\b/g, "••••••••••");
+  for (const k of known) { const v=(k??"").trim(); if (v.length>=3) out=out.split(v).join("•••"); }
+  return out;
 }
 const btnGhost =
   "inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 shadow-sm text-sm font-semibold text-[var(--text)] transition hover:border-[var(--accent)] disabled:opacity-50";
@@ -921,7 +928,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
         <span className="text-xs font-semibold text-[var(--dim)]">{verdict.rulesVersion}</span>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4 sm:px-7">
-        <p className="text-sm font-extrabold">{lang === "hi" ? "अधिकारों की सूची" : "Entitlement ladder"} <span className="font-semibold text-[var(--dim)]">{lang === "hi" ? "— सबसे मज़बूत पहले" : "— strongest first"}</span></p>
+        <p className="text-sm font-extrabold">{lang === "hi" ? "अधिकारों की सूची (विवरण अंग्रेज़ी में — हिंदी सारांश ऊपर है)" : "Entitlement ladder"} <span className="font-semibold text-[var(--dim)]">{lang === "hi" ? "— सबसे मज़बूत पहले" : "— strongest first"}</span></p>
         <button type="button" onClick={() => setGateAgent(true)} className={btnGhost}>Show gate agent</button>
       </div>
       {gateAgent ? (
@@ -1100,6 +1107,7 @@ export function App() {
   const [evidence, setEvidence] = useState("");
   const [pnr, setPnr] = useState("");
   const [extractionNotes, setExtractionNotes] = useState<string[]>([]);
+  const [checkSource, setCheckSource] = useState("manual");
   const [selectedCase, setSelectedCase] = useState<number | null>(null);
   const [scenarioPreset, setScenarioPreset] = useState(false);
   const [panicAutoCheck, setPanicAutoCheck] = useState(false);
@@ -1133,7 +1141,7 @@ export function App() {
       setFacts(EMPTY_FACTS);
       setEvidence("");
       setPnr("");
-      setExtractionNotes([]);
+      setExtractionNotes([]); setCheckSource("manual");
       try { localStorage.removeItem("fogrescue-check-draft"); } catch { /* private mode */ }
     }
     prevIdentity.current = identity;
@@ -1232,7 +1240,7 @@ export function App() {
         </nav>
       </header> : null}
       <div id="main-content" className="app-main">
-      {view !== "home" && view !== "family" && view !== "notfound" ? <BackBar label={{delayed:"delayed flight help",check:"rights check",cases:"my cases",case:"case detail",dashboard:"dashboard",weather:"fog watch",rights:"DGCA rights",login:"log in",register:"create account",forgot:"forgot password",reset:"reset password",account:"my account",privacy:"privacy",terms:"terms",disclaimer:"disclaimer"}[view] ?? view} onBack={back} /> : null}
+      {view !== "home" && view !== "dashboard" && view !== "family" && view !== "notfound" ? <BackBar label={{delayed:"delayed flight help",check:"rights check",cases:"my cases",case:"case detail",dashboard:"dashboard",weather:"fog watch",rights:"DGCA rights",login:"log in",register:"create account",forgot:"forgot password",reset:"reset password",account:"my account",privacy:"privacy",terms:"terms",disclaimer:"disclaimer"}[view] ?? view} onBack={back} /> : null}
 
       {view === "notfound" ? (
         <main className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6">
@@ -1247,11 +1255,11 @@ export function App() {
       ) : null}
       {view === "home" ? (
         <Home
-          onExtracted={(f, ev, p, notes, auto) => {
+          onExtracted={(f, ev, p, notes, auto, source) => {
             setFacts(f);
             setEvidence(ev);
             if (p) setPnr(p);
-            setExtractionNotes(notes);
+            setExtractionNotes(notes); setCheckSource(source ?? "manual");
             setScenarioPreset(true);
             setPanicAutoCheck(!!auto);
             go("check");
@@ -1259,7 +1267,7 @@ export function App() {
           onCheck={() => {
             // Manual entry starts blank: demo/draft facts must never be
             // submitted as the passenger's own (live audit, 16 Dec 2026).
-            setFacts(EMPTY_FACTS); setEvidence(""); setPnr(""); setExtractionNotes([]); setScenarioPreset(false); setPanicAutoCheck(false);
+            setFacts(EMPTY_FACTS); setEvidence(""); setPnr(""); setExtractionNotes([]); setCheckSource("manual"); setScenarioPreset(false); setPanicAutoCheck(false);
             try { localStorage.removeItem("fogrescue-check-draft"); } catch { /* private mode */ }
             go("check");
           }}
@@ -1284,8 +1292,10 @@ export function App() {
           pnr={pnr}
           setPnr={setPnr}
           extractionNotes={extractionNotes}
+          source={checkSource}
           scenarioPreset={scenarioPreset}
           autoCheck={panicAutoCheck}
+          onAutoConsumed={() => setPanicAutoCheck(false)}
           onSaved={openCase}
         />
       ) : null}
@@ -1411,7 +1421,7 @@ function Home({
   accountCaseCount,
   guestCaseCount,
 }: {
-  onExtracted: (f: Facts, evidence: string, pnr: string, notes: string[], auto?: boolean) => void;
+  onExtracted: (f: Facts, evidence: string, pnr: string, notes: string[], auto?: boolean, source?: string) => void;
   onDelayed: () => void;
   onWeather: () => void;
   onCheck: () => void;
@@ -1437,7 +1447,7 @@ function Home({
   }, []);
   // Panic flow: parsed on-device (PanicFlow/panic.ts), confirmed with one
   // tap, then the deterministic DGCA verdict runs. No PNR is collected.
-  const handlePanic = (p: PanicParsed, ev: string, auto: boolean) => {
+  const handlePanic = (p: PanicParsed, ev: string, auto: boolean, source = "manual") => {
     onExtracted(
       {
         ...EMPTY_FACTS,
@@ -1451,11 +1461,13 @@ function Home({
         reasonCategory: p.reasonCategory,
         reasonText: p.reasonText,
         noticeTiming: "unknown",
+        fareInr: p.fareInr,
       },
       ev,
       "",
       p.missing,
       auto,
+      p.isDemo ? "demo" : source,
     );
   };
 
@@ -1501,8 +1513,8 @@ function Home({
           <div className="rise mt-5 max-w-4xl sms-hero boarding-pass tarmac-pass rounded-[28px] p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
             <PanicFlow
               sampleSms={SAMPLE_SMS}
-              onConfirm={(p, ev) => handlePanic(p, ev, true)}
-              onFix={(p, ev) => handlePanic(p, ev, false)}
+              onConfirm={(p, ev, src) => handlePanic(p, ev, true, src)}
+              onFix={(p, ev, src) => handlePanic(p, ev, false, src)}
               onManual={onCheck}
             />
             <p className="sms-next" aria-label="What happens next">
@@ -1796,8 +1808,10 @@ function CheckRights({
   pnr,
   setPnr,
   extractionNotes,
+  source = "manual",
   scenarioPreset,
   autoCheck,
+  onAutoConsumed,
   onSaved,
 }: {
   facts: Facts;
@@ -1807,12 +1821,15 @@ function CheckRights({
   pnr: string;
   setPnr: (s: string) => void;
   extractionNotes: string[];
+  source?: string;
   scenarioPreset?: boolean;
   autoCheck?: boolean;
+  onAutoConsumed?: () => void;
   onSaved: (id: number) => void;
 }) {
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
-  const [result, setResult] = useState<{ verdict: Verdict; missing: string[]; readiness: Readiness; hindiLetter: string } | null>(null);
+  const [result, setResult] = useState<{ verdict: Verdict; missing: string[]; readiness: Readiness; hindiLetter: string; fingerprint: string; snapshotFacts: Facts } | null>(null);
+  const isDemo = /^XX[- ]?0+$/i.test(facts.flightNumber.trim()) || source === "demo";
   const [hindiCopied, setHindiCopied] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -1821,6 +1838,8 @@ function CheckRights({
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [scenarioChosen, setScenarioChosen] = useState(extractionNotes.length > 0 || !!scenarioPreset);
   const [flightDateInvalid, setFlightDateInvalid] = useState(false);
+  const fingerprint = JSON.stringify({ facts, evidence, pnr, name, email });
+  const stale = !!result && (result.fingerprint !== fingerprint || flightDateInvalid);
   const [showOptional, setShowOptional] = useState(extractionNotes.length > 0);
   // Draft autosave (facts + evidence only, never PNR/name/email) so a
   // stressed passenger on a weak airport network loses nothing.
@@ -1845,9 +1864,9 @@ function CheckRights({
   const set = <K extends keyof Facts>(k: K, v: Facts[K]) => setFacts({ ...facts, [k]: v });
 
   const check = useMutation({
-    mutationFn: () => api.checkRights({ ...facts, evidenceText: evidence, pnr }),
+    mutationFn: () => api.checkRights({ ...facts, evidenceText: evidence, pnr, passengerName: name, contactEmail: email }),
     onSuccess: (r) => {
-      setResult(r);
+      setResult({ ...r, fingerprint, snapshotFacts: facts });
       setError("");
       requestAnimationFrame(() => verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     },
@@ -1859,6 +1878,7 @@ function CheckRights({
   useEffect(() => {
     if (autoCheck && scenarioChosen && !autoRan.current) {
       autoRan.current = true;
+      onAutoConsumed?.();
       check.mutate();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1894,10 +1914,9 @@ function CheckRights({
         <div className="mt-6 flex items-start gap-3 rounded-3xl border border-[var(--warn)] bg-[var(--warn-bg)] px-5 py-4" role="note" aria-label="Confirm the extracted details">
           <SearchCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--warn)]" aria-hidden />
           <div className="min-w-0 flex-1">
-            <p className="font-bold text-[var(--text)]">We read these details from your message — please confirm them before the verdict.</p>
+            <p className="font-bold text-[var(--text)]">{source === "demo" ? "DEMO example — not your flight. Change the flight number to your own before saving." : source === "flight_number" ? "You typed the flight number — please confirm the rest before the verdict." : source === "boarding_pass" ? "We read these details from your boarding pass on this device — please confirm them." : source === "screenshot" ? "We read these details from your screenshot on this device — please confirm them." : "We read these details from your message on this device; name/PNR/email/phone were removed — please confirm them before the verdict."}</p>
             <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-              A wrong date, flight number, or reason produces a wrong legal answer, so the rules only run when you tap “Show my
-              rights”. These fields were missing or unclear in the message — check them first:{" "}
+              A wrong date, flight number, or reason produces a wrong legal answer.{autoCheck ? " You already confirmed once, so the verdict below ran from those confirmed facts — change anything and it is marked stale until you re-run." : " The rules only run when you tap “Show my rights”."} These fields were missing or unclear — check them first:{" "}
               <strong className="text-[var(--text)]">{extractionNotes.join(", ")}</strong>.
             </p>
           </div>
@@ -1953,10 +1972,10 @@ function CheckRights({
               <input {...FIELDS.checkRights.flightNumber} aria-label="Flight number" className={inputCls} value={facts.flightNumber} onChange={(e) => set("flightNumber", e.target.value)} placeholder="Example only: XX-0000" />
             </Field>
             <Field label="From">
-              <input {...FIELDS.checkRights.origin} aria-label="From airport or city" className={inputCls} value={facts.origin} onChange={(e) => set("origin", e.target.value)} placeholder="Delhi (DEL)" />
+              <input {...FIELDS.checkRights.origin} aria-label="From airport or city" className={inputCls} value={facts.origin} onChange={(e) => set("origin", e.target.value)} placeholder="Example only: Delhi (DEL)" />
             </Field>
             <Field label="To">
-              <input {...FIELDS.checkRights.destination} aria-label="To airport or city" className={inputCls} value={facts.destination} onChange={(e) => set("destination", e.target.value)} placeholder="Hyderabad (HYD)" />
+              <input {...FIELDS.checkRights.destination} aria-label="To airport or city" className={inputCls} value={facts.destination} onChange={(e) => set("destination", e.target.value)} placeholder="Example only: Hyderabad (HYD)" />
             </Field>
             <DateField label="Flight date (DD/MM/YYYY)" value={facts.flightDate} onChange={(iso) => set("flightDate", iso)} onValidityChange={setFlightDateInvalid} />
             <Field label="Scheduled departure time">
@@ -2073,8 +2092,10 @@ function CheckRights({
             <input {...FIELDS.checkRights.reasonText} aria-label="Reason in the airline's words" className={inputCls} value={facts.reasonText} onChange={(e) => set("reasonText", e.target.value)} placeholder="e.g. low visibility / fog at Delhi" />
           </Field>
           </> : null}
+          <Segmented label="If you can choose: alternate flight or refund?" value={facts.preferredOption} onChange={(v) => set("preferredOption", v)} options={[{value:"alternate",label:"Alternate flight"},{value:"refund",label:"Full refund"},{value:"undecided",label:"Not decided"}]} />
           <Field label="Airline message (evidence)">
-            <textarea {...FIELDS.checkRights.evidenceText} aria-label="Airline message evidence" className={inputCls} rows={3} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Paste the SMS/email here so it stays with your case." />
+            <textarea {...FIELDS.checkRights.evidenceText} aria-label="Airline message evidence" className={inputCls} rows={3} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Paste the SMS/email here. Name, PNR, email and phone are removed before saving or quoting in a letter." />
+            <span className="text-xs font-semibold text-[var(--dim)]">Privacy: name, PNR, email, phone and ticket numbers in this box are removed before the evidence is saved or quoted in any letter. Keep your original screenshot yourself.</span>
           </Field>
 
           {error ? (
@@ -2090,14 +2111,16 @@ function CheckRights({
         <div ref={verdictRef} className="scroll-mt-24 space-y-5">
           {result ? (
             <>
+              {isDemo ? <p role="note" className="rounded-2xl border border-[var(--warn)] bg-[var(--warn-bg)] px-4 py-3 font-bold text-[var(--text)]">DEMO verdict — XX-0000 is fictional and cannot be saved as a real case.</p> : null}
+              {stale ? <p role="alert" className="rounded-2xl border border-[var(--bad)] bg-[var(--bad-bg)] px-4 py-3 font-bold text-[var(--bad)]">Facts changed — this verdict is stale. Tap “Show my rights” again before sharing, copying or saving.</p> : null}
               <VerdictCard verdict={result.verdict} missing={result.missing} readiness={result.readiness} />
-              <ShareReport facts={facts} />
+              {!stale ? <ShareReport facts={result.snapshotFacts} /> : null}
               <section aria-label="Hindi claim letter" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
                 <h3 className="font-bold">हिंदी दावा पत्र (Hindi claim letter)</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">Same DGCA clauses, in Hindi. Review it, add your name/contact, and send it yourself — FogRescue never sends it for you.</p>
                 <p className="mt-2 text-xs font-semibold text-[var(--dim)]">Identifiers masked on screen for screenshot safety. Copy uses the real letter.</p>
-                <textarea aria-label="Hindi claim letter text" readOnly rows={10} value={maskIdentifiers(result.hindiLetter)} className={cx(inputCls, "mt-3 text-sm leading-relaxed")} />
-                <button type="button" className={cx(btnGhost, "mt-3")} onClick={async () => { try { await navigator.clipboard.writeText(result.hindiLetter); setHindiCopied(true); } catch { setHindiCopied(false); } }}>
+                <textarea aria-label="Hindi claim letter text" readOnly rows={10} value={maskIdentifiers(result.hindiLetter, [name, email, pnr])} className={cx(inputCls, "mt-3 text-sm leading-relaxed")} />
+                <button type="button" disabled={stale} className={cx(btnGhost, "mt-3")} onClick={async () => { try { await navigator.clipboard.writeText(result.hindiLetter); setHindiCopied(true); } catch { setHindiCopied(false); } }}>
                   <ClipboardCopy className="h-4 w-4" aria-hidden /> {hindiCopied ? "Copied!" : "Copy Hindi letter with real details"}
                 </button>
               </section>
@@ -2113,8 +2136,8 @@ function CheckRights({
                     : "PNR encryption is not configured on this deployment, so FogRescue will refuse to save a PNR — clear the PNR field to save without it."}
                 </p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
-                  <Field label="Your name">
-                    <input {...FIELDS.createCase.passengerName} aria-label="Your name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" />
+                  <Field label="Full name as on ticket">
+                    <input {...FIELDS.createCase.passengerName} aria-label="Full name as on ticket" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name as on ticket — check this signs your letter" />
                   </Field>
                   <Field label="Your email / phone">
                     <input {...FIELDS.createCase.contactEmail} aria-label="Your email or phone" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="For the letter signature" />
@@ -2123,8 +2146,8 @@ function CheckRights({
                     <input {...FIELDS.createCase.pnr} aria-label="PNR" className={inputCls} value={pnr} onChange={(e) => setPnr(e.target.value.toUpperCase())} placeholder="e.g. X7K2PQ" />
                   </Field>
                 </div>
-                <button type="button" disabled={save.isPending || flightDateInvalid} onClick={() => save.mutate()} className={cx(btnPrimary, "mt-5")}>
-                  <FolderOpen className="h-5 w-5" aria-hidden /> {save.isPending ? "Saving…" : "Save case & draft my claim"}
+                <button type="button" disabled={save.isPending || flightDateInvalid || stale || isDemo} onClick={() => save.mutate()} className={cx(btnPrimary, "mt-5")}>
+                  <FolderOpen className="h-5 w-5" aria-hidden /> {save.isPending ? "Saving…" : isDemo ? "DEMO cannot be saved" : stale ? "Re-run check before saving" : "Save case & draft my claim"}
                 </button>
                 <ol className="mt-6 space-y-2.5">
                   {result.verdict.nextSteps.map((s, i) => (
@@ -2449,7 +2472,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ["case", id] });
-    void qc.invalidateQueries({ queryKey: ["cases"] });
+    for (const k of ["cases","dashboard","notifications","reminders","account","case"]) void qc.invalidateQueries({ queryKey: [k] });
     void qc.invalidateQueries({ queryKey: ["reminders"] });
   };
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
@@ -2550,7 +2573,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
     mutationFn: () => api.deleteCase({ id, accessToken: token }),
     onSuccess: () => {
       forgetCaseToken(id);
-      void qc.invalidateQueries({ queryKey: ["cases"] });
+      for (const k of ["cases","dashboard","notifications","reminders","account","case"]) void qc.invalidateQueries({ queryKey: [k] });
       onBack();
     },
     onError: fail,
@@ -2725,7 +2748,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           <VerdictCard verdict={c.verdict} missing={c.missing} readiness={c.readiness} />
-          <ShareReport facts={{ ...c.facts, downgraded: c.facts.downgraded ?? null, ticketCostInr: c.facts.ticketCostInr ?? null }} />
+          <ShareReport facts={{ ...c.facts, downgraded: c.facts.downgraded ?? null, ticketCostInr: c.facts.ticketCostInr ?? null, preferredOption: (c.facts as Facts).preferredOption ?? "undecided" }} />
           {c.evidenceText ? (
             <section aria-label="Evidence on record" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
               <h2 className="flex items-center gap-2 font-bold">
@@ -2759,7 +2782,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               {...FIELDS.saveClaimLetter.letter} aria-label="Claim letter text"
               className={cx(inputCls, "mt-2 font-mono text-[13px] leading-relaxed")}
               rows={16}
-              value={revealLetter ? letterText : maskIdentifiers(letterText)}
+              value={revealLetter ? letterText : maskIdentifiers(letterText, [c.passengerName, c.contactEmail])}
               readOnly={letterLang === "hi" || !revealLetter}
               onChange={(e) => { if (letterLang === "en" && revealLetter) setLetter(e.target.value); }}
             />
@@ -3191,7 +3214,7 @@ function RightsLibrary({ anchor, onCheck, onWeather, onCheckAirline, onCheckAirp
       </div>
 
 
-      <section aria-label="Outcome split and jurisdiction" className="mt-8 grid gap-4 lg:grid-cols-2">
+      {scenarioFilter === "all" ? <section aria-label="Outcome split and jurisdiction" className="mt-8 grid gap-4 lg:grid-cols-2">
         <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
           <h2 className="font-display text-2xl font-semibold">Five separate outcomes</h2>
           <ul className="mt-3 space-y-2 text-sm leading-relaxed text-[var(--dim)]">
@@ -3212,9 +3235,9 @@ function RightsLibrary({ anchor, onCheck, onWeather, onCheckAirline, onCheckAirp
           </ul>
           <p className="mt-3 text-sm text-[var(--dim)]">The checker routes you by departure airport and warns when a DGCA verdict would not be the governing law. FogRescue does not calculate EU/UK amounts.</p>
         </div>
-      </section>
+      </section> : null}
 
-      <section id="baggage-guide" aria-label="Baggage guide" className="mt-8 scroll-mt-24 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+      {(scenarioFilter === "all" || scenarioFilter === "baggage") ? <section id="baggage-guide" aria-label="Baggage guide" className="mt-8 scroll-mt-24 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
         <h2 className="font-display text-2xl font-semibold">Baggage lost, delayed or damaged — separate guide</h2>
         <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">Baggage is not decided by the fog/disruption verdict above. Do this first, in order:</p>
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[var(--dim)]">
@@ -3226,9 +3249,9 @@ function RightsLibrary({ anchor, onCheck, onWeather, onCheckAirline, onCheckAirp
           <li><strong className="text-[var(--text)]">Escalate</strong> via the airline Nodal Officer, then AirSewa, with the PIR and reference numbers.</li>
         </ol>
         <p className="mt-3 text-sm font-semibold">FogRescue does not invent baggage amounts or deadlines — your PIR, receipts and the airline's written reply decide the claim.</p>
-      </section>
+      </section> : null}
 
-      <section aria-label="Airline and airport rights pages" className="mt-8 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+      {scenarioFilter === "all" ? <section aria-label="Airline and airport rights pages" className="mt-8 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
         <h2 className="font-display text-2xl font-semibold">Airline &amp; airport rights pages</h2>
         <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">Same DGCA rules for every Indian airline and airport — no invented success rates. Pick yours to start a check pre-filled, or open fog risk for the airport.</p>
         <label className="mt-4 grid max-w-md gap-1.5 text-sm font-bold">Search airline or airport
@@ -3253,7 +3276,8 @@ function RightsLibrary({ anchor, onCheck, onWeather, onCheckAirline, onCheckAirp
           ))}
         </div>
         <p className="mt-3 text-xs text-[var(--dim)]">Fog risk is FogRescue's visibility indicator with source + IST time — not an official IMD, DGCA or airport warning.</p>
-      </section>
+        {guideSearch.trim() && !AIRLINES.some(a=>a.toLowerCase().includes(guideSearch.trim().toLowerCase())) && !INDIAN_AIRPORTS.some(([code,city])=>`${code} ${city}`.toLowerCase().includes(guideSearch.trim().toLowerCase())) ? <p role="status" className="mt-3 font-semibold text-[var(--dim)]">No airline or airport matches “{guideSearch.trim()}” — try a name like IndiGo or a code like DEL.</p> : null}
+      </section> : null}
 
       <div className="mt-10 flex flex-wrap items-center gap-3">
         <button type="button" onClick={onCheck} className={btnPrimary}>
