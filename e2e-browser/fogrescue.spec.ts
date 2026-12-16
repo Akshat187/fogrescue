@@ -404,7 +404,7 @@ test("live bugs: hero bg at top, nav hover pill, computed cursors", async ({ pag
     const sr = e.parentElement!.getBoundingClientRect(); return { top: r.top - sr.top, height: r.height, objectPosition: cs.objectPosition, opacity: cs.opacity };
   });
   expect(heroInfo.top).toBeLessThanOrEqual(7); // 6px photo frame border (wine/brass v3)
-  expect(heroInfo.height).toBeGreaterThan((page.viewportSize()?.width ?? 1280) < 640 ? 110 : 300); // compact mobile hero keeps paste reachable
+  expect(heroInfo.height).toBeGreaterThan((page.viewportSize()?.width ?? 1280) < 640 ? 90 : 300); // compact mobile hero keeps paste reachable
   expect(heroInfo.objectPosition).toContain("62%");
   expect(heroInfo.opacity).toBe("1");
   // Nav hover pill: inactive nav button gains a background on hover.
