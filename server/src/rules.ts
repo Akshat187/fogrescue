@@ -39,6 +39,7 @@ export type Facts = {
   // Full ticket cost including taxes — the para 3.5.1 base. Different from
   // fareInr (one-way basic fare + fuel charge, the compensation cap base).
   ticketCostInr?: number | null;
+  preferredOption?: "alternate" | "refund" | "undecided";
 };
 
 export type VerdictItem = {
@@ -80,7 +81,7 @@ export type Verdict = {
   consistency: { status: "ok" | "needs_information"; issues: string[] };
   // Hindi (Devanagari) plain-language result, generated deterministically
   // from the same verdict — never machine-translated entitlement text.
-  hindi: { headline: string; summary: string; lines: string[]; disclaimer: string };
+  hindi: { headline: string; summary: string; lines: string[]; asks: string[]; disclaimer: string };
 };
 
 // Versioned rules: bump RULES_VERSION whenever the table below changes, and
@@ -210,7 +211,7 @@ export const HINDI_DISCLAIMER =
 
 function hindiRefundLine(f: Facts): string {
   if (f.bookingChannel === "agent_portal") return "एजेंट/पोर्टल बुकिंग: एयरलाइन को 14 कार्य-दिवसों के भीतर रिफंड पूरा करना होगा (CAR Part II, Rev. 3)।";
-  if (f.paymentMethod === "credit_card") return "क्रेडिट कार्ड से भुगतान: रद्द होने के 7 दिनों के भीतर कार्ड खाते में रिफंड (CAR Part II, Rev. 3)।";
+  if (f.paymentMethod === "credit_card") return "क्रेडिट कार्ड से भुगतान: 7 दिनों के भीतर कार्ड खाते में रिफंड (CAR Part II, Rev. 3)।";
   if (f.paymentMethod === "cash") return "नकद भुगतान: टिकट खरीदने वाले एयरलाइन कार्यालय से तुरंत रिफंड (CAR Part II, Rev. 3)।";
   return "रिफंड की गति भुगतान के तरीके पर निर्भर है: क्रेडिट कार्ड 7 दिन, नकद तुरंत, एजेंट/पोर्टल 14 कार्य-दिवस (CAR Part II, Rev. 3)।";
 }
@@ -221,24 +222,43 @@ export function hindiVerdict(f: Facts, v: Omit<Verdict, "hindi">): Verdict["hind
   const disruption = f.disruptionType === "cancelled" ? "उड़ान रद्द हुई" : f.disruptionType === "delayed" ? "उड़ान में देरी हुई" : "बोर्डिंग से इनकार (denied boarding) हुआ";
   const headline = v.extraordinary && f.disruptionType === "cancelled"
     ? "कोहरे से उड़ान रद्द: दूसरी उड़ान या पूरा रिफंड — नकद मुआवज़ा तभी, जब कोहरा असली कारण न हो"
+    : v.extraordinary && f.disruptionType === "delayed"
+    ? "कोहरे से देरी: 6 घंटे से अधिक पर दूसरी उड़ान या पूरा रिफंड (para 3.4.2) — देरी मात्र पर निश्चित नकद मुआवज़ा नहीं"
     : `${disruption}: DGCA के तहत आपके अधिकार`;
   const summary = v.extraordinary
-    ? "कोहरा/कम दृश्यता आमतौर पर असाधारण परिस्थिति मानी जाती है — यदि सच में कोहरे के कारण उड़ान रद्द हुई, तो नकद मुआवज़ा नहीं मिलता। लेकिन यह छूट अपने-आप लागू नहीं होती: एयरलाइन को आपके उड़ान का दर्ज कारण लिखित में बताना होगा। दूसरी उड़ान या पूरे रिफंड का चुनाव हर हाल में आपका है।"
+    ? (f.disruptionType === "delayed"
+      ? "कोहरा/कम दृश्यता असाधारण परिस्थिति हो सकती है — देरी मात्र पर निश्चित नकद मुआवज़ा नहीं मिलता। 6 घंटे से अधिक की अपेक्षित देरी पर दूसरी उड़ान या पूरे रिफंड का चुनाव आपका है (para 3.4.2)। भोजन/होटल की सुविधा कोहरे में अनिश्चित है (para 3.4.4) — माँगें और रसीदें रखें। एयरलाइन को दर्ज कारण लिखित में बताना होगा।"
+      : "कोहरा/कम दृश्यता आमतौर पर असाधारण परिस्थिति मानी जाती है — यदि सच में कोहरे के कारण व्यवधान हुआ, तो नकद मुआवज़ा नहीं मिलता। लेकिन यह छूट अपने-आप लागू नहीं होती: एयरलाइन को आपकी उड़ान का दर्ज कारण लिखित में बताना होगा। दूसरी उड़ान या पूरे रिफंड का चुनाव आपका है।")
     : "नीचे हर अधिकार उसके DGCA अनुच्छेद के साथ दिया गया है। जो तय नहीं है, उसे 'पक्का नहीं' लिखा गया है — अनुमान नहीं लगाया गया है।";
-  const lines: string[] = [];
-  const has = (re: RegExp) => v.items.some((i) => re.test(i.title));
-  if (has(/Alternate flight/)) lines.push("आप दूसरी (alternate) उड़ान ले सकते हैं, यदि आप यात्रा करना चाहते हैं (para 3.3.1)।");
-  if (has(/Full refund/)) lines.push("दूसरी उड़ान न लें तो पूरे टिकट का रिफंड आपका चुनाव है; क्रेडिट शेल/वाउचर आपकी सहमति के बिना नहीं (para 3.3.1)।");
-  if (v.extraordinary) lines.push("सिद्ध कोहरे/मौसम के कारण रद्द उड़ान पर नकद मुआवज़ा नहीं मिलता (para 1.5 और 3.3.4)। एयरलाइन से लिखित में दर्ज कारण माँगें।");
-  if (has(/Cash compensation on top/)) lines.push("समय पर सूचना न मिलने पर पूरे रिफंड के ऊपर नकद मुआवज़ा भी देय है (para 3.3.2)।");
-  if (has(/Free meals/)) lines.push("प्रतीक्षा के अनुसार मुफ़्त भोजन/जलपान देय है (para 3.4.1)। रसीदें संभालकर रखें।");
-  if (has(/Hotel accommodation/)) lines.push("रात भर की देरी पर होटल और स्थानांतरण देय है (para 3.4.3)।");
-  if (has(/Involuntary downgrade/)) lines.push(`बिना आपकी पसंद के निचली श्रेणी में बैठाया गया तो टिकट लागत (कर सहित) का घरेलू उड़ान पर 75% वापस मिलेगा${f.ticketCostInr ? ` — लगभग ${inr(Math.round(f.ticketCostInr * 0.75))}` : ""} (para 3.5.1)।`);
-  if (has(/MoCA memo/)) lines.push("कोहरे के मौसम में MoCA के 19 Dec 2025 आदेश के तहत सुविधा माँगें — भोजन, दूसरी उड़ान, ज़रूरत पर होटल; यह पक्का अधिकार नहीं, अनिश्चित है। इससे नकद मुआवज़ा नहीं बनता।");
+  const lines: string[] = []; const asks: string[] = [];
+  const add=(line:string,ask=false)=>{lines.push(line); if(ask)asks.push(line);};
+  const item=(re:RegExp)=>v.items.find(i=>re.test(i.title));
+  const uncertain=(i?:VerdictItem)=>i && (i.status==="uncertain"||i.status==="ask");
+  if(f.disruptionType==="delayed"){
+    const alt=item(/Alternate flight within 6 hours|Past 6 hours/i);
+    if(alt) add(uncertain(alt)?"6 घंटे से अधिक देरी पर दूसरी उड़ान या पूरे रिफंड का चुनाव माँगें — एयरलाइन से पुष्टि लें (para 3.4.2)।":"6 घंटे से अधिक देरी पर दूसरी उड़ान या पूरे रिफंड में से एक चुनना आपका हक़ है (para 3.4.2)।",true);
+    if(item(/No fixed cash/i)) add("देरी मात्र पर निश्चित नकद मुआवज़ा नहीं मिलता (para 3.4)।");
+    if(item(/must prove when/i)) add("एयरलाइन को साबित करना होगा कि उसने आपको कब सूचित किया (para 3.4.5)।",true);
+  } else if(f.disruptionType==="cancelled"){
+    if(item(/Alternate flight, if/i)) add("आप दूसरी (alternate) उड़ान ले सकते हैं, यदि आप यात्रा करना चाहते हैं (para 3.3.1)।",true);
+    if(item(/Full refund, if/i)) add("दूसरी उड़ान न लें तो पूरे टिकट का रिफंड आपका चुनाव है; क्रेडिट शेल/वाउचर आपकी सहमति के बिना नहीं (para 3.3.1)।",true);
+    if(item(/Cash compensation on top/i)) add("समय पर सूचना न मिलने पर पूरे रिफंड के ऊपर नकद मुआवज़ा भी देय है (para 3.3.2)।",true);
+  } else {
+    if(item(/Compensation: 200%/i)) add("बिना आपकी इच्छा के बोर्डिंग से इनकार पर एक-तरफ़ा मूल किराया + ईंधन शुल्क का 200% या 400% मुआवज़ा (सीमा सहित) देय हो सकता है (para 3.2)।",true);
+    if(item(/Volunteers/i)) add("एयरलाइन को पहले स्वयंसेवक माँगने चाहिए थे (para 3.2)।");
+  }
+  if(v.extraordinary && f.disruptionType!=="delayed") add("सिद्ध कोहरे/मौसम के कारण नकद मुआवज़ा नहीं मिलता (para 1.5 और 3.3.4)। एयरलाइन से लिखित में दर्ज कारण माँगें।",true);
+  const meals=item(/Free meals|Meals\/refreshments|Meals \/ hotel/i);
+  if(meals) add(uncertain(meals)?"भोजन/जलपान माँगें, पर कोहरे जैसी असाधारण परिस्थिति में यह पक्का अधिकार नहीं है (para 3.4.4)। रसीदें रखें।":"प्रतीक्षा के अनुसार मुफ़्त भोजन/जलपान देय है (para 3.4.1)। रसीदें संभालकर रखें।",true);
+  if(item(/Meals not yet due|Meals after 2/i)) add("भोजन का समय उड़ान की लंबाई के अनुसार 2/3/4 घंटे की प्रतीक्षा पर आता है (para 3.4.1)।");
+  const hotel=item(/Hotel accommodation|Hotel on overnight/i);
+  if(hotel) add(uncertain(hotel)?"रात भर की देरी पर होटल और स्थानांतरण माँगें — कोहरे में पक्का नहीं है (para 3.4.3, 3.4.4)। रसीदें रखें।":"रात भर की देरी पर होटल और स्थानांतरण देय है (para 3.4.3)।",true);
+  if(item(/Involuntary downgrade/i) && f.disruptionType!=="denied_boarding") add(`बिना आपकी पसंद के निचली श्रेणी में बैठाया गया तो टिकट लागत (कर सहित) का घरेलू उड़ान पर 75% वापस मिलेगा${f.ticketCostInr ? ` — लगभग ${inr(Math.round(f.ticketCostInr * 0.75))}` : ""} (para 3.5.1)।`,true);
+  if(item(/MoCA memo/i)) add("कोहरे के मौसम में MoCA के 19 Dec 2025 आदेश के तहत सुविधा माँगें — भोजन, दूसरी उड़ान, ज़रूरत पर होटल; यह पक्का अधिकार नहीं, अनिश्चित है। इससे नकद मुआवज़ा नहीं बनता।",true);
   lines.push(hindiRefundLine(f));
   lines.push("अगला कदम: एयरलाइन को लिखित शिकायत भेजें, शिकायत संदर्भ संख्या लें, फिर Nodal Officer और ज़रूरत पड़े तो AirSewa (airsewa.gov.in) पर शिकायत करें।");
   if (v.humanReview) lines.push("कुछ बातें इंसान को देखनी होंगी — ऊपर अंग्रेज़ी विवरण में 'needs a human look' पढ़ें या किसी की मदद लें।");
-  return { headline, summary, lines, disclaimer: HINDI_DISCLAIMER };
+  return { headline, summary, lines, asks, disclaimer: HINDI_DISCLAIMER };
 }
 
 export function consistencyIssues(f: Facts, todayIst: string = istToday()): string[] {
@@ -246,6 +266,9 @@ export function consistencyIssues(f: Facts, todayIst: string = istToday()): stri
   const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.flightDate);
   const validDate = !!dm && (() => { const y=+dm[1]!,mo=+dm[2]!,d=+dm[3]!; const dt=new Date(Date.UTC(y,mo-1,d)); return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d; })();
   if (f.flightDate && !validDate) issues.push("Flight date is not a real calendar date — correct it before relying on this verdict.");
+  const dayMs=86400000; const dateDiff=validDate?(Date.parse(f.flightDate)-Date.parse(todayIst))/dayMs:0;
+  if(validDate && dateDiff>370) issues.push("This flight date is more than a year in the future — check the year before relying on this verdict.");
+  if(validDate && dateDiff<-730) issues.push("This flight date is more than two years in the past — check the year before relying on this verdict.");
   if (validDate && f.flightDate > todayIst && f.disruptionType !== "cancelled")
     issues.push("This flight date is in the future (IST), so this disruption cannot have happened yet — preview only.");
   if (f.disruptionType === "denied_boarding" && f.reasonCategory !== "overbooking" && f.reasonCategory !== "unknown")
@@ -633,12 +656,15 @@ function routeLine(f: Facts): string {
 export function claimLetter(
   f: Facts,
   verdict: Verdict,
-  opts: { passengerName: string; pnr: string; contactEmail: string; evidenceText: string; language?: "en" | "hi" },
+  opts: { passengerName: string; pnr: string; contactEmail: string; evidenceText: string; language?: "en" | "hi"; preferredOption?: "alternate"|"refund"|"undecided" },
 ): string {
   if (opts.language === "hi") return claimLetterHindi(f, verdict, opts);
   const blocked = verdict.consistency?.status === "needs_information";
   const entitled = blocked ? [] : verdict.items.filter((i) => i.status === "entitled");
-  const uniqueEntitled = [...new Map(entitled.map(i=>[i.title,i])).values()];
+  const choice = opts.preferredOption ?? f.preferredOption ?? "undecided";
+  const filtered = entitled.filter(i=> choice==="refund" ? !/^Alternate flight, if/i.test(i.title) : choice==="alternate" ? !/^Full refund, if/i.test(i.title) : true);
+  const uniqueEntitled = [...new Map(filtered.map(i=>[i.title,i])).values()];
+  const choiceLine = choice==="refund" ? "My chosen option is a FULL REFUND to my original payment method (not a credit shell or voucher).\n\n" : choice==="alternate" ? "My chosen option is an ALTERNATE FLIGHT at no extra charge.\n\n" : "I have not yet chosen between the alternate flight and a full refund — please confirm both options in writing so I can choose; do not treat silence as consent to a voucher or credit shell.\n\n";
   const asks = uniqueEntitled.map((i, idx) => `${idx + 1}. ${i.title} — ${i.detail} (${i.clause})`).join("\n");
   const disruptionWord =
     f.disruptionType === "cancelled" ? "cancelled" : f.disruptionType === "delayed" ? "delayed" : "denied boarding on";
@@ -651,10 +677,10 @@ I was booked on ${routeLine(f) || "the flight mentioned below"}${opts.pnr ? `, P
 
 Under the DGCA Civil Aviation Requirements (Section 3, Series M, Part IV, Rev. 4), I request the following:
 
-${blocked ? "PREVIEW ONLY — facts need correction before sending: " + verdict.consistency.issues.join(" ") + "\n\n1. A clear written statement of the recorded cause and the facilities/refund applicable to my booking under CAR Part IV." : asks || "1. A clear written statement of the facilities/refund applicable to my booking under CAR Part IV."}
+${choiceLine}${blocked ? "PREVIEW ONLY — facts need correction before sending: " + verdict.consistency.issues.join(" ") + "\n\n1. A clear written statement of the recorded cause and the facilities/refund applicable to my booking under CAR Part IV." : asks || "1. A clear written statement of the facilities/refund applicable to my booking under CAR Part IV."}
 
 Refund timeline: ${verdict.refundTimeline}
-${verdict.extraordinary ? "\nI understand that compensation is not payable where a disruption is clearly attributable to meteorological conditions (para 1.5 / 3.3.4) — and I am not claiming it on that basis. But that exception is not automatic, so please confirm in writing: (1) the specific cause recorded for THIS flight (not the day's general disruption), (2) the weather/visibility evidence relied on (for example the METAR/RVR readings and any ATC restriction in force at the scheduled departure time), and (3) whether other flights were operating at the airport at that time. If the recorded cause was crew duty limits, aircraft rotation, or another operational reason rather than the weather itself, please say so, as the normal compensation rules would then apply. My requests above are for the alternate flight / refund and facilities the CAR provides in all cases.\n" : ""}
+${verdict.extraordinary ? "\nI understand that compensation is not payable where a disruption is clearly attributable to meteorological conditions (para 1.5 / 3.3.4) — and I am not claiming it on that basis. But that exception is not automatic, so please confirm in writing: (1) the specific cause recorded for THIS flight (not the day's general disruption), (2) the weather/visibility evidence relied on (for example the METAR/RVR readings and any ATC restriction in force at the scheduled departure time), and (3) whether other flights were operating at the airport at that time. If the recorded cause was crew duty limits, aircraft rotation, or another operational reason rather than the weather itself, please say so, as the normal compensation rules would then apply. My requests above are only for the alternate-flight/refund choice and the facilities that actually apply on these facts — where fog makes meals/hotel uncertain under para 3.4.4, I ask for them and will keep receipts, without claiming they are guaranteed.\n" : ""}
 Please confirm in writing: (a) my chosen option, (b) the refund amount and date if refunding, and (c) a unique complaint reference number for this request (para 3.10.5).
 
 ${opts.evidenceText.trim() ? `Evidence attached/quoted: the airline's own message — "${opts.evidenceText.trim().slice(0, 600)}"\n` : ""}I have retained my ticket, the disruption message, and receipts, and can share them on request.
@@ -670,11 +696,13 @@ Prepared with FogRescue from the DGCA Civil Aviation Requirements (${verdict.rul
 export function claimLetterHindi(
   f: Facts,
   verdict: Verdict,
-  opts: { passengerName: string; pnr: string; contactEmail: string; evidenceText: string },
+  opts: { passengerName: string; pnr: string; contactEmail: string; evidenceText: string; preferredOption?: "alternate"|"refund"|"undecided" },
 ): string {
   const disruption = f.disruptionType === "cancelled" ? "रद्द कर दी गई" : f.disruptionType === "delayed" ? "में देरी हुई" : "पर बोर्डिंग से इनकार किया गया";
   const blockedHi = verdict.consistency?.status === "needs_information";
-  const asks = blockedHi ? "केवल पूर्वावलोकन — भेजने से पहले तथ्य ठीक करें। कृपया दर्ज कारण और लागू सुविधा/रिफंड लिखित में बताएँ।" : verdict.hindi.lines.map((l, i) => `${i + 1}. ${l}`).join("\n");
+  const choiceHi = opts.preferredOption ?? f.preferredOption ?? "undecided";
+  const choiceLineHi = choiceHi==="refund" ? "मेरा चुना विकल्प पूरा रिफंड है (क्रेडिट शेल/वाउचर नहीं)।\n\n" : choiceHi==="alternate" ? "मेरा चुना विकल्प बिना अतिरिक्त शुल्क दूसरी उड़ान है।\n\n" : "मैंने अभी दूसरी उड़ान और पूरे रिफंड में से चुनाव नहीं किया है — कृपया दोनों विकल्प लिखित में बताएँ; चुप्पी को वाउचर की सहमति न मानें।\n\n";
+  const asks = blockedHi ? "केवल पूर्वावलोकन — भेजने से पहले तथ्य ठीक करें। कृपया दर्ज कारण और लागू सुविधा/रिफंड लिखित में बताएँ।" : (verdict.hindi.asks?.length?verdict.hindi.asks:verdict.hindi.lines).map((l, i) => `${i + 1}. ${l}`).join("\n");
   return `विषय: उड़ान ${f.disruptionType === "cancelled" ? "रद्द" : f.disruptionType === "delayed" ? "देरी" : "बोर्डिंग से इनकार"} — DGCA CAR Section 3, Series M, Part IV के तहत अनुरोध${f.flightNumber ? ` (${f.flightNumber}${f.flightDate ? ", " + f.flightDate : ""})` : ""}
 
 प्रिय ${f.airline || "एयरलाइन"} ग्राहक सेवा / Nodal Officer,
@@ -683,7 +711,7 @@ export function claimLetterHindi(
 
 DGCA Civil Aviation Requirements (Section 3, Series M, Part IV, Rev. 4) के तहत मेरा अनुरोध है:
 
-${asks}
+${choiceLineHi}${asks}
 ${verdict.extraordinary ? "\nमैं समझता/समझती हूँ कि सिद्ध मौसम कारण पर मुआवज़ा देय नहीं है (para 1.5 / 3.3.4) और मैं उस आधार पर दावा नहीं कर रहा/रही हूँ। कृपया लिखित में पुष्टि करें: (1) मेरी उड़ान का विशिष्ट दर्ज कारण, (2) मौसम/दृश्यता का प्रमाण (जैसे METAR/RVR), और (3) उस समय अन्य उड़ानें चल रही थीं या नहीं।\n" : ""}
 कृपया लिखित में पुष्टि करें: (क) मेरा चुना विकल्प, (ख) रिफंड की राशि और तिथि, और (ग) इस शिकायत की विशिष्ट संदर्भ संख्या (para 3.10.5)।
 
@@ -739,7 +767,7 @@ ${evidenceReadiness({...f, evidenceText: opts.evidenceText, pnr: opts.pnr, passe
 - Airline replies and complaint reference number
 - Receipts for meals/hotel/transport you paid for
 ${opts.evidenceText.trim() ? `\n== Airline message on record ==\n${opts.evidenceText.trim()}\n` : ""}
-Note: Fog/weather is an extraordinary circumstance — compensation is not payable where the disruption is clearly attributable to it (CAR Part IV para 1.5, 3.3.4). This grievance claims the alternate flight / refund / facilities the CAR provides, and asks the airline to confirm the recorded cause in writing.
+Note: Fog/weather is an extraordinary circumstance — compensation is not payable where the disruption is clearly attributable to it (CAR Part IV para 1.5, 3.3.4). This grievance claims the alternate-flight/refund choice and the facilities that actually apply on these facts (fog care under para 3.4.4 is uncertain, not guaranteed), and asks the airline to confirm the recorded cause in writing.
 
 ${DISCLAIMER}
 Rules: ${verdict.rulesVersion} · Checked ${verdict.verifiedOn}.`;

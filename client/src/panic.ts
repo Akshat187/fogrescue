@@ -23,6 +23,8 @@ export type PanicParsed = {
   reasonText: string;
   /** Human labels for facts we could not spot — user confirms/fixes. */
   missing: string[];
+  fareInr: number | null;
+  isDemo: boolean;
 };
 
 const AIRLINE_BY_CODE: Record<string, string> = {
@@ -64,12 +66,21 @@ export function addDaysIso(iso: string, days: number): string {
 
 /** Strip PNR / booking reference / email / phone before text is kept. */
 export function scrubPanicText(text: string): string {
-  return text
-    .replace(/\b(PNR|booking\s*(?:ref(?:erence)?|id)|reservation\s*code|record\s*locator)\s*[:#-]?\s*[A-Z0-9]{5,8}\b/gi, "$1: [removed]")
+  let out = text;
+  const labelled = /\b(PNR|booking\s*(?:ref(?:erence)?|id|code)|record\s*locator|confirmation\s*(?:code|no\.?|number))\s*(?:is\s*)?[:#-]?\s*([A-Z0-9]{5,8})\b/gi;
+  const pnrs = [...out.matchAll(labelled)].map(m=>m[2]!);
+  out = out.replace(labelled, "$1: [removed]");
+  for (const p of pnrs) out = out.replace(new RegExp(`\\b${p}\\b`,"gi"), "[removed]");
+  out = out
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email removed]")
-    .replace(/(?:\+91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b/g, "[phone removed]")
-    .trim()
-    .slice(0, 3000);
+    .replace(/(?:\+91[\s-]?|0)?\b[6-9]\d{4}[\s-]?\d{5}\b/g, "[phone removed]")
+    .replace(/\b\d{3}-?\d{10}\b/g, "[ticket removed]")
+    .replace(/\b(passenger(?:\s*name)?|name|guest|traveller|traveler)\s*[:\-]\s*[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){0,3}/gi, "$1: [name removed]")
+    .replace(/\b(dear|hello|hi)\s+(?:mr|mrs|ms|miss|dr)\.?\s+[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){0,2}/gi, "$1 [name removed]")
+    .replace(/\b(Dear|Hello|Hi|dear|hello|hi)\s+([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,2})(?=\s*[,!]|\s+your\b|\s+we\b)/g,
+      (m,greet,name)=>/passenger|customer|traveller|traveler|sir|madam/i.test(name)?m:`${greet} [name removed]`)
+    .replace(/\b(?:mr|mrs|ms|miss)\.?\s+[A-Z][A-Za-z.'-]+\s+[A-Z][A-Za-z.'-]+/g, "[name removed]");
+  return out.trim().slice(0, 3000);
 }
 
 function parseDate(text: string, todayIso: string): string {
@@ -162,7 +173,9 @@ export function parsePanicText(raw: string, todayIso: string): PanicParsed {
   if (!disruptionType) missing.push("What happened (cancelled / delayed)");
   if (reasonCategory === "unknown") missing.push("Reason the airline gave");
 
-  return { airline, flightNumber, origin, destination, flightDate, departureTime, disruptionType, reasonCategory, reasonText, missing };
+  const fareMatch = /basic fare\s*(?:\+|plus|and)?\s*fuel(?:\s*charge|\s*surcharge)?[^0-9₹]{0,20}(?:₹|rs\.?|inr)?\s*([\d,]+)/i.exec(text);
+  const fareInr = fareMatch ? Number(fareMatch[1]!.replace(/,/g,"")) || null : null;
+  return { airline, flightNumber, origin, destination, flightDate, departureTime, disruptionType, reasonCategory, reasonText, missing, fareInr, isDemo: flightNumber === "XX-0000" };
 }
 
 /** Flight-number-only entry: "6e2341" / "6E 2341" -> parsed facts. */
@@ -175,7 +188,7 @@ export function parseFlightNumberInput(input: string, dateIso: string): PanicPar
     flightNumber: `${code}-${m[2]}`,
     origin: "", destination: "", flightDate: dateIso, departureTime: "",
     disruptionType: null, reasonCategory: "unknown", reasonText: "",
-    missing: ["Route (from → to)", "What happened (cancelled / delayed)", "Reason the airline gave"],
+    missing: ["Route (from → to)", "What happened (cancelled / delayed)", "Reason the airline gave"], fareInr: null, isDemo: code === "XX",
   };
 }
 
@@ -208,7 +221,7 @@ export function parseBoardingPass(raw: string, todayIso: string): PanicParsed | 
     flightNumber: `${carrier}-${flightDigits}`,
     origin, destination, flightDate, departureTime: "",
     disruptionType: null, reasonCategory: "unknown", reasonText: "",
-    missing: ["What happened (cancelled / delayed)", "Reason the airline gave"],
+    missing: ["What happened (cancelled / delayed)", "Reason the airline gave"], fareInr: null, isDemo: false,
   };
 }
 

@@ -15,8 +15,8 @@ import {
 
 type Props = {
   sampleSms: string;
-  onConfirm: (parsed: PanicParsed, evidence: string) => void;
-  onFix: (parsed: PanicParsed, evidence: string) => void;
+  onConfirm: (parsed: PanicParsed, evidence: string, source: string) => void;
+  onFix: (parsed: PanicParsed, evidence: string, source: string) => void;
   onManual: () => void;
 };
 
@@ -34,10 +34,11 @@ const ghostCls =
   "inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-5 py-2.5 text-sm font-bold text-[var(--text)] hover:border-[var(--accent)]";
 
 function summaryLine(p: PanicParsed, todayIso: string): string {
-  const day = p.flightDate === todayIso ? "Today"
-    : p.flightDate === addDaysIso(todayIso, 1) ? "Tomorrow"
-    : p.flightDate === addDaysIso(todayIso, -1) ? "Yesterday"
-    : p.flightDate;
+  const spelled = p.flightDate ? new Date(`${p.flightDate}T12:00:00+05:30`).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"}) : "";
+  const day = p.flightDate === todayIso ? `Today (${spelled})`
+    : p.flightDate === addDaysIso(todayIso, 1) ? `Tomorrow (${spelled})`
+    : p.flightDate === addDaysIso(todayIso, -1) ? `Yesterday (${spelled})`
+    : spelled;
   return [
     p.flightNumber || "Flight number not spotted",
     p.origin && p.destination ? `${p.origin} → ${p.destination}` : "Route not spotted",
@@ -56,6 +57,8 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
   const [text, setText] = useState("");
   const [parsed, setParsed] = useState<PanicParsed | null>(null);
   const [evidence, setEvidence] = useState("");
+  const [source, setSource] = useState("manual");
+  const [flightError, setFlightError] = useState("");
   const [error, setError] = useState("");
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrStatus, setOcrStatus] = useState("");
@@ -73,7 +76,8 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
   };
   useEffect(() => stopScan, []);
 
-  const showParsed = (p: PanicParsed, ev: string) => {
+  const showParsed = (p: PanicParsed, ev: string, src = "manual") => {
+    setSource(p.isDemo ? "demo" : src);
     setParsed(p);
     setEvidence(ev);
     setError("");
@@ -83,8 +87,8 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
 
   const fromFlightNumber = () => {
     const p = parseFlightNumberInput(flightInput, addDaysIso(todayIso, dayOffset));
-    if (!p) { setError("Type the flight number like 6E 2341 — it is on your ticket and the airport screen."); return; }
-    showParsed(p, "");
+    if (!p) { setFlightError("Type the flight number like 6E 2341 — it is on your ticket and the airport screen."); return; }
+    setFlightError(""); showParsed(p, "", "flight_number");
   };
 
   const fromText = (raw: string) => {
@@ -97,7 +101,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
       setError("We could not spot flight details in that text on this device. Try just the flight number above, or enter details manually.");
       return;
     }
-    showParsed(p, scrubPanicText(raw));
+    showParsed(p, scrubPanicText(raw), raw === sampleSms ? "demo" : "sms");
   };
 
   const onScreenshot = async (file: File | undefined) => {
@@ -111,7 +115,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
       const scrubbed = scrubPanicText(textFromImage);
       setText(scrubbed);
       setOcrStatus("Text read on your device — the image was not uploaded anywhere. Confirm below.");
-      fromText(scrubbed);
+      fromText(scrubbed); setSource("screenshot");
     } catch (e) {
       setOcrStatus("");
       setError(e instanceof Error ? e.message : "Could not read that screenshot. Paste the message text instead.");
@@ -137,7 +141,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
         return;
       }
       const p = parseBoardingPass(raw, todayIso) ?? parsePanicText(raw, todayIso);
-      showParsed(p, "");
+      showParsed(p, "", "boarding_pass");
     } catch {
       setError("Could not read that image. Upload a screenshot of the ticket instead.");
     }
@@ -163,7 +167,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
         if (raw) {
           stopScan();
           const p = parseBoardingPass(raw, todayIso) ?? parsePanicText(raw, todayIso);
-          showParsed(p, "");
+          showParsed(p, "", "boarding_pass");
         }
       }, 600);
     } catch {
@@ -197,11 +201,12 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
           <label htmlFor="panic-flight-number" className="mt-3 block text-sm font-bold text-[var(--text)]">Flight number</label>
           <input id="panic-flight-number" value={flightInput} onChange={(e) => setFlightInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") fromFlightNumber(); }}
-            placeholder="e.g. 6E 2341" autoComplete="off" className={`${inputCls} mt-1.5 flight-data`} />
+            placeholder="Example only: 6E 2341" autoComplete="off" className={`${inputCls} mt-1.5 flight-data`} />
+          {flightError ? <p role="alert" className="mt-2 text-sm font-semibold text-[var(--bad)]">{flightError}</p> : null}
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Flight day">
-            {([[0, "Today"], [1, "Tomorrow"], [-1, "Yesterday"]] as const).map(([off, label]) => (
-              <button key={label} type="button" aria-pressed={dayOffset === off} onClick={() => setDayOffset(off)} className={chipCls(dayOffset === off)}>{label}</button>
-            ))}
+            {([[0, "Today"], [1, "Tomorrow"], [-1, "Yesterday"]] as const).map(([off, label]) => { const iso=addDaysIso(todayIso,off); const d=new Date(`${iso}T12:00:00+05:30`).toLocaleDateString("en-IN",{day:"numeric",month:"short",timeZone:"Asia/Kolkata"}); return (
+              <button key={label} type="button" aria-pressed={dayOffset === off} onClick={() => setDayOffset(off)} className={chipCls(dayOffset === off)}>{label} · {d}</button>
+            ); })}
           </div>
           <button type="button" onClick={fromFlightNumber} className={`${primaryCls} mt-4 w-full sm:w-auto`}>
             Check my rights <ArrowRight className="h-5 w-5" aria-hidden />
@@ -218,8 +223,8 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
             placeholder="Example only (fictional): Dear Passenger, your flight XX-0000 Delhi to Hyderabad has been cancelled due to low visibility…"
             className={`${inputCls} mt-1.5`} />
           {text.trim().length >= 10 ? (() => { const tri = parsePanicText(text, todayIso);
-            const pnr = /\bPNR[:\s]*([A-Z0-9]{6})\b/i.exec(text)?.[1];
-            const mask = (v: string) => v.slice(0, 2) + "••••" + v.slice(-1);
+            const pnr = /\bPNR\s*(?:is\s*)?[:#-]?\s*([A-Z0-9]{5,8})\b/i.exec(text)?.[1];
+            const mask = (_v: string) => "••••••";
             return (
               <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3" role="status">
                 <p className="text-sm font-extrabold text-[var(--text)]">SMS triage <span className="font-semibold text-[var(--dim)]">(spotted on your device — you confirm next, this decides nothing)</span></p>
@@ -279,7 +284,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
       {parsed ? (
         <section id="panic-confirm" aria-label="Confirm your flight" className="mt-5 scroll-mt-24 rounded-3xl border-2 border-[var(--accent)] bg-[var(--surface)] p-4 sm:p-5">
           <p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">Step 2 · Confirm, one tap</p>
-          <h3 className="font-display mt-1 text-2xl font-semibold text-[var(--text)]">Is this your flight?</h3>
+          <h3 className="font-display mt-1 text-2xl font-semibold text-[var(--text)]">Is this your flight? {parsed.isDemo ? <span className="demo-badge">DEMO — not your flight, cannot be saved</span> : null}</h3>
           <p className="flight-data mt-2 text-base font-extrabold text-[var(--text)]">{summaryLine(parsed, todayIso)}</p>
           <p className="mt-3 text-sm font-bold text-[var(--text)]">What happened?</p>
           <div className="mt-1.5 flex flex-wrap gap-2" role="group" aria-label="What happened">
@@ -301,10 +306,10 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
             </p>
           ) : null}
           <div className="mt-4 flex flex-wrap gap-2.5">
-            <button type="button" disabled={!parsed.disruptionType} onClick={() => onConfirm(parsed, evidence)} className={primaryCls}>
+            <button type="button" disabled={!parsed.disruptionType} onClick={() => onConfirm(parsed, evidence, source)} className={primaryCls}>
               <Check className="h-5 w-5" aria-hidden /> Yes, that's mine — show my rights
             </button>
-            <button type="button" onClick={() => onFix(parsed, evidence)} className={ghostCls}>No, fix it</button>
+            <button type="button" onClick={() => onFix(parsed, evidence, source)} className={ghostCls}>No, fix it</button>
           </div>
           {!parsed.disruptionType ? <p className="mt-2 text-sm font-semibold text-[var(--dim)]">Tap what happened above first — one tap.</p> : null}
         </section>

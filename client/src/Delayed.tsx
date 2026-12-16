@@ -28,15 +28,18 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
   const [formError, setFormError] = useState("");
   const [watchStatus, setWatchStatus] = useState<"unknown"|"on_time"|"delayed"|"cancelled">("unknown");
   const [shareLink, setShareLink] = useState("");
+  const [shareVerified, setShareVerified] = useState<boolean|null>(null);
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}), staleTime: 30_000 });
   const watches = useQuery({ queryKey: ["familyWatches", account.data?.user?.email ?? "guest"], queryFn: () => api.listFamilyWatches({}), enabled: !account.isPending, refetchOnWindowFocus: true });
   const saveWatch = useMutation({
     mutationFn: () => api.createFamilyWatch({ airline, flightNumber, origin, destination, flightDate, departureTime: "", status: watchStatus, delayHours: delayHours === "" ? null : Number(delayHours), etaText, reasonCategory }),
-    onSuccess: (r) => { setShareLink(`${location.origin}${r.sharePath}`); void watches.refetch(); },
+    onSuccess: async (r) => { const link=`${location.origin}${r.sharePath}`; setShareLink(link); void watches.refetch();
+      // Verify the fresh link actually opens before telling the user to share it.
+      try { const v=await api.getFamilyWatch({shareToken:r.shareToken}); setShareVerified(v.found); } catch { setShareVerified(false); } },
   });
   const updateWatch = useMutation({
     mutationFn: (a: { id: number; status?: "unknown"|"on_time"|"delayed"|"cancelled"; revoke?: boolean; remove?: boolean }) => api.updateFamilyWatch({ id: a.id, status: a.status, revoke: a.revoke ?? false, remove: a.remove ?? false }),
-    onSuccess: () => void watches.refetch(),
+    onSuccess: (_r, vars) => { if (vars.revoke || vars.remove) { setShareLink(""); setShareVerified(null); } void watches.refetch(); },
   });
   const run = useMutation({
     mutationFn: () => api.winterDisruption({
@@ -44,7 +47,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
       disruptionType, reasonCategory, reasonText: "", noticeTiming: "unknown",
       blockTimeHours: null, delayHours: delayHours === "" ? null : Number(delayHours),
       checkedIn: null, contactProvided: null, bookingChannel: "unknown",
-      paymentMethod: "unknown", fareInr: null, downgraded: null, ticketCostInr: null,
+      paymentMethod: "unknown", fareInr: null, downgraded: null, ticketCostInr: null, preferredOption: "undecided",
       familyName, etaText,
     }),
     onSuccess: (r: Result) => { setMessage(r.family.message); setCopied(false); },
@@ -207,9 +210,10 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
           {shareLink ? (
             <div className="mt-4 rounded-2xl bg-white/5 p-4" aria-live="polite">
               <p className="text-sm font-bold text-white">Family link (no PNR inside — anyone with this link can see flight status only):</p>
-              <p className="flight-data mt-1 break-all text-sm text-amber-200">{shareLink}</p>
+              <a href={shareLink} target="_blank" rel="noreferrer" className="flight-data mt-1 block break-all text-sm font-bold text-amber-200 underline">{shareLink}</a>
+              <p className="mt-1 text-xs font-semibold text-stone-300" role="status">{shareVerified===true?"Verified just now: this link opens the family page.":shareVerified===false?"Warning: we could not verify this link opens — do not share it yet, tap Save again for a fresh link.":"Checking that this link opens…"}</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <a aria-label="Send family link on WhatsApp" href={`https://wa.me/?text=${encodeURIComponent(`Flight update link (no PNR): ${shareLink}`)}`} target="_blank" rel="noreferrer" className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-emerald-500 px-4 py-2.5 font-extrabold text-white"><MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp family</a>
+                <a aria-label="Send family link on WhatsApp" href={`https://wa.me/?text=${encodeURIComponent(`FogRescue flight update link (no PNR, expires in 7 days): ${shareLink}`)}`} target="_blank" rel="noreferrer" className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-emerald-500 px-4 py-2.5 font-extrabold text-white"><MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp family</a>
                 <button type="button" onClick={async()=>{await navigator.clipboard.writeText(shareLink); setCopied(true);}} className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl border border-stone-600 px-4 py-2.5 font-bold text-white"><Copy className="h-4 w-4" aria-hidden /> {copied ? "Copied" : "Copy link"}</button>
               </div>
             </div>
@@ -235,11 +239,11 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
 }
 
 export function FamilyPage() {
-  const token = (() => { const m = /[#&]t=([A-Za-z0-9]+)/.exec(location.hash); return m ? m[1]! : ""; })();
+  const token = (() => { const m = /[#&]t=([A-Za-z0-9._~-]+)/.exec(location.hash); return m ? decodeURIComponent(m[1]!) : ""; })();
   const [pastedLink, setPastedLink] = useState("");
   const [linkError, setLinkError] = useState("");
   const recover = () => {
-    const m = /[#&]t=([A-Za-z0-9]{20,})/.exec(pastedLink.trim());
+    const m = /[#&]t=([A-Za-z0-9._~-]{20,})/.exec(pastedLink.trim());
     if (!m) { setLinkError("That does not contain a complete family key. Ask the traveller to copy the full link again — do not type a PNR here."); return; }
     location.hash = `t=${m[1]}`;
     location.reload();
@@ -268,6 +272,7 @@ export function FamilyPage() {
       <p className="eyebrow eyebrow-light rounded-full border border-amber-400/40 bg-amber-400/10 px-3.5 py-2"><Users className="h-4 w-4" aria-hidden /> Family flight watch</p>
       {!token ? recovery
       : q.isPending ? <div className="mt-6 grid gap-3" role="status" aria-label="Loading the latest reported status"><p className="text-stone-300">Loading the latest reported status…</p><div className="skeleton-dark h-28" aria-hidden /><div className="skeleton-dark h-20" aria-hidden /></div>
+      : q.isError ? <><p role="alert" className="mt-6 font-semibold text-red-200">We could not check this link right now (network/server error) — it may still be valid. <button type="button" onClick={()=>void q.refetch()} className="underline">Retry</button></p>{recovery}</>
       : !r?.found || !r.watch || !r.whatToDo ? <><p role="alert" className="mt-6 font-semibold text-red-200">{r?.liveStatusNote ?? "Link not found, expired or revoked."}</p>{recovery}</>
       : (<>
         <h1 className="font-display mt-4 text-4xl font-semibold text-white">Are we stranded? <span className="text-amber-300">{r.whatToDo.headline}</span></h1>
