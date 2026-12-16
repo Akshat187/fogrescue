@@ -1008,5 +1008,5 @@ input::placeholder,textarea::placeholder{font-size:.92em;letter-spacing:0}
 
 /* Recheck round: mobile hero must not push panic input past 900px;
    assistant button must not cover bottom nav/content on small screens. */
-@media(max-width:640px){.hero-frame{padding-bottom:2.2rem}.hero-photo{height:84px}.hero-caption{bottom:.4rem;font-size:.72rem}}
+@media(max-width:640px){.hero-frame{padding-bottom:1.15rem}.hero-photo{height:112px}.hero-caption{bottom:.25rem;font-size:.68rem}.editorial-hero .mx-auto{padding-top:.25rem}.editorial-split{gap:.2rem}.sms-hero{margin-top:.2rem}}
 .help-assistant{max-width:calc(100vw - 2rem)}
