@@ -169,7 +169,7 @@ test("weather: indicator label, legend, filter, keyboard map dot, manual refresh
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("tower premium v2 + ui v3: chips, route visual, bottom nav, 48px targets, axe on weather/family", async ({ page }) => {
@@ -255,7 +255,7 @@ test("ui v3: cases search + status filter chips filter real-shaped cases", async
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("ui v4: cockpit instruments, decision cockpit evidence checklist no fake percent, rail/companion", async ({ page }) => {
@@ -278,7 +278,7 @@ test("ui v4: cockpit instruments, decision cockpit evidence checklist no fake pe
   else await expect(companion).toBeVisible();
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("gemini round: sms triage + pii xray, entitlement ladder, gate agent card", async ({ page }) => {
@@ -304,7 +304,7 @@ test("gemini round: sms triage + pii xray, entitlement ladder, gate agent card",
   await tap(page.getByRole("button", { name: "Close gate agent card" }));
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("claude round: paste first, verdict receipt, said vs inferred", async ({ page }) => {
@@ -469,7 +469,7 @@ test("professional: showcase tilt fine-pointer only, trust timestamp, focus ring
   expect(overflow).toBeLessThanOrEqual(1);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("review fixes: expectation + independent disclaimer + og meta visible in DOM", async ({ page, request }) => {
@@ -531,7 +531,7 @@ test("clean wine/brass: sms hero, next strip, tabular, 48px actions", async ({ p
   }
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("creative beacon: cord + switch toggle fog/clear, doors, journey, axe", async ({ page }) => {
@@ -551,7 +551,7 @@ test("creative beacon: cord + switch toggle fog/clear, doors, journey, axe", asy
   await expect(page.locator(".journey-stop")).toHaveCount(5);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
   await page.getByRole("button", { name: /Winter fog alerts/ }).click();
   await expect(page).toHaveURL(/\/weather/);
 });
@@ -610,7 +610,7 @@ test("hold-to-delete: release cancels, keyboard Enter twice, full hold confirms"
   expect(updates[1]).toMatchObject({ id: 7, revoke: true });
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("clean wine/brass: dark/light toggle persists, no background lines, axe both modes", async ({ page }) => {
@@ -637,7 +637,7 @@ test("clean wine/brass: dark/light toggle persists, no background lines, axe bot
     await page.goto(path);
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-    expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+    expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
   }
 });
 
@@ -661,5 +661,5 @@ test("honest guides: problem entry, jurisdiction router, baggage, airline/airpor
   await expect(page.getByLabel("Airline", { exact: true })).toHaveValue("IndiGo");
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
