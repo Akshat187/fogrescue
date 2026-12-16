@@ -418,3 +418,5 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   agent, AirSewa checklist, freshness); 3D pins BOM/PNQ + BLR/MAA spread
   with smaller chips; hero frame reserves caption space so the artwork
   watermark is not clipped. Tests tests/bug12.test.ts.
+
+- Recheck round (16 Dec 2026): mobile hero 112px + tighter frame keeps panic input <900px; DEMO SMS date dynamic (today+2 IST); date chips dynamic via istToday; assistant panel bottom offset clears mobile nav.
