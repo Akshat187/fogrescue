@@ -18,7 +18,13 @@ function sanitize(text: string): string {
     .replace(/[“”]/g, '"')
     .replace(/•/g, "-")
     .replace(/…/g, "...")
-    .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, "");
+    // Accented Latin (e.g. passenger names) transliterates instead of vanishing.
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    // Scripts Helvetica cannot render (e.g. Devanagari Hindi) must not
+    // silently disappear from a downloaded PDF — mark them honestly.
+    .replace(/[\u0900-\u097F]+(?:\s+[\u0900-\u097F]+)*/g, "[Hindi text - see FogRescue app]")
+    .replace(/[^\x09\x0A\x0D\x20-\x7E]+/g, "[text in another script - see FogRescue app]");
 }
 
 function esc(text: string): string {
