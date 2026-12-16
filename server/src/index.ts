@@ -90,7 +90,7 @@ function sentinelToken(): string | null {
   const v = (process.env.SENTINELTRACE_VERIFICATION_TOKEN ?? "").trim();
   return /^[A-Za-z0-9_-]{8,200}$/.test(v) ? v : null;
 }
-function injectSentinel(html: string): string {
+export function injectSentinel(html: string): string {
   const token = sentinelToken();
   const siteId = sentinelSiteId();
   let out = html;
