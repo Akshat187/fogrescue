@@ -989,3 +989,4 @@ mark{background:rgb(229 194 107/.5)}
 [data-theme="light"] .route-city,[data-theme="light"] .route-code{color:var(--text)}
 input::placeholder,textarea::placeholder{color:var(--dim);opacity:1}
 [data-theme="light"] input::placeholder,[data-theme="light"] textarea::placeholder{color:#6b5546;opacity:1}
+[data-theme="light"] .hold-delete-alt-dark{color:var(--terra-ink)!important}
