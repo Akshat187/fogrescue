@@ -67,7 +67,8 @@ test("axe: no critical/serious WCAG violations on key pages", async ({ page }) =
   for (const path of ["/", "/delayed", "/dashboard"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle").catch(() => undefined);
-    const results = await new AxeBuilder({ page })
+    await page.waitForTimeout(800);
+  const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
       .analyze();
     const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
@@ -165,11 +166,12 @@ test("weather: indicator label, legend, filter, keyboard map dot, manual refresh
   await page.getByRole("button", { name: "Refresh now" }).click();
   await expect.poll(() => batchCalls).toBeGreaterThan(before);
   expect(lastForceRefresh).toBe(true);
+  await page.waitForTimeout(800);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("tower premium v2 + ui v3: chips, route visual, bottom nav, 48px targets, axe on weather/family", async ({ page }) => {
@@ -192,7 +194,8 @@ test("tower premium v2 + ui v3: chips, route visual, bottom nav, 48px targets, a
   for (const path of ["/weather", "/family"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle").catch(() => undefined);
-    const results = await new AxeBuilder({ page })
+    await page.waitForTimeout(800);
+  const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
       .analyze();
     const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
@@ -251,11 +254,12 @@ test("ui v3: cases search + status filter chips filter real-shaped cases", async
   await expect(page.locator("main")).toContainText("No cases match your search");
   await page.getByRole("button", { name: "Clear search and filters" }).click();
   await expect(page.locator("main")).toContainText("Showing 2 of 2 cases");
+  await page.waitForTimeout(800);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("ui v4: cockpit instruments, decision cockpit evidence checklist no fake percent, rail/companion", async ({ page }) => {
@@ -276,9 +280,10 @@ test("ui v4: cockpit instruments, decision cockpit evidence checklist no fake pe
   const companion = page.getByLabel("Mobile");
   if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(rail).toBeVisible();
   else await expect(companion).toBeVisible();
+  await page.waitForTimeout(800);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("gemini round: sms triage + pii xray, entitlement ladder, gate agent card", async ({ page }) => {
@@ -302,9 +307,10 @@ test("gemini round: sms triage + pii xray, entitlement ladder, gate agent card",
   await expect(page.getByLabel("Show gate agent card")).toContainText("No PNR on this card");
   await expect(page.getByLabel("Show gate agent card")).not.toContainText("X7K2PQ");
   await tap(page.getByRole("button", { name: "Close gate agent card" }));
+  await page.waitForTimeout(800);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("claude round: paste first, verdict receipt, said vs inferred", async ({ page }) => {
@@ -467,9 +473,10 @@ test("professional: showcase tilt fine-pointer only, trust timestamp, focus ring
   await page.keyboard.press("Tab");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+  await page.waitForTimeout(800);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("review fixes: expectation + independent disclaimer + og meta visible in DOM", async ({ page, request }) => {
@@ -504,6 +511,7 @@ test("consensus fixes: hidden admin, guest clarity, family recovery, login", asy
   await expect(page.getByLabel("Password")).toHaveAttribute("placeholder", "Enter your password");
   await expect(page.getByRole("button", { name: /Forgot password/ })).toBeVisible();
   await page.goto("/");
+  await page.waitForTimeout(800);
   const pasteTop = await page.locator("#sms-input").evaluate((e) => e.getBoundingClientRect().top + window.scrollY);
   expect(pasteTop).toBeLessThan(900);
 });
@@ -529,9 +537,10 @@ test("clean wine/brass: sms hero, next strip, tabular, 48px actions", async ({ p
     const box = await page.getByRole("button", { name }).first().boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
   }
+  await page.waitForTimeout(800);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("creative beacon: cord + switch toggle fog/clear, doors, journey, axe", async ({ page }) => {
@@ -549,9 +558,10 @@ test("creative beacon: cord + switch toggle fog/clear, doors, journey, axe", asy
   await expect(page.locator(".mission-door")).toHaveCount(4);
   await expect(page.getByRole("heading", { name: /From fog message to final answer/ })).toBeVisible();
   await expect(page.locator(".journey-stop")).toHaveCount(5);
+  await page.waitForTimeout(800);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
   await page.getByRole("button", { name: /Winter fog alerts/ }).click();
   await expect(page).toHaveURL(/\/weather/);
 });
@@ -608,9 +618,10 @@ test("hold-to-delete: release cancels, keyboard Enter twice, full hold confirms"
   await expect.poll(() => updates.length, { timeout: 5000 }).toBe(2);
   await page.mouse.up();
   expect(updates[1]).toMatchObject({ id: 7, revoke: true });
+  await page.waitForTimeout(800);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
 
 test("clean wine/brass: dark/light toggle persists, no background lines, axe both modes", async ({ page }) => {
@@ -635,9 +646,11 @@ test("clean wine/brass: dark/light toggle persists, no background lines, axe bot
   // Axe clean in the toggled mode on home + login.
   for (const path of ["/", "/login"]) {
     await page.goto(path);
+    await page.waitForTimeout(800);
+  await page.waitForTimeout(800);
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-    expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+    expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
   }
 });
 
@@ -659,7 +672,8 @@ test("honest guides: problem entry, jurisdiction router, baggage, airline/airpor
   await page.getByRole("button", { name: "IndiGo rights" }).click();
   await expect(page).toHaveURL(/\/check/);
   await expect(page.getByLabel("Airline", { exact: true })).toHaveValue("IndiGo");
+  await page.waitForTimeout(800);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
-  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  expect(serious.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.html.slice(0,120)} ${n.any?.[0]?.message ?? ""}`))).toEqual([]);
 });
