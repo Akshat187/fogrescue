@@ -132,7 +132,7 @@ test("ui v3: espresso/terracotta/amber, exact headline, entitlement cards, badge
   const app = read("../client/src/App.tsx");
   const css = read("../client/src/theme.css");
   // Exact homepage headline; paste hero + trust strip preserved.
-  assert.match(app, /Your flight changed\. Your rights didn't\./);
+  assert.match(app, /Your flight changed\.\s*<span className=\"editorial-rights\">Your rights didn/);
   assert.doesNotMatch(app, /Your journey doesn't stop at a delay/);
   assert.match(app, /Paste your cancellation \/ delay SMS or email/);
   assert.match(app, /trust-strip/);
@@ -239,12 +239,12 @@ test("claude round: paste first, verdict receipt, said vs inferred, sticky deadl
 test("professional round: tilt showcase only, isometric map, trust timestamps, focus", () => {
   const app = read("../client/src/App.tsx");
   const css = read("../client/src/theme.css");
-  assert.match(app, /function TiltButton/);
+  assert.match(app, /mission-door/); // arched doors supersede tilt tool buttons
   assert.match(app, /function TiltCard/);
   assert.match(app, /matchMedia\("\(hover: hover\) and \(pointer: fine\)"\)/);
   assert.match(app, /prefers-reduced-motion: reduce/);
   assert.match(app, /pointerType !== "mouse"/);
-  assert.equal((app.match(/<TiltButton/g) ?? []).length, 3);
+  assert.equal((app.match(/mission-door \$\{d\.tone\}/g) ?? []).length, 1); assert.match(app, /Door 4/);
   assert.ok(((app.match(/<TiltCard/g) ?? []).length) >= 2);
   assert.doesNotMatch(app, /road rescue|passengers helped|rescued \d/i);
   assert.match(app, /DGCA rules checked <time dateTime="2026-12-13">13 Dec 2026<\/time>/);

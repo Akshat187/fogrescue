@@ -21,6 +21,7 @@ Download,
 FileText,
 FolderOpen,
 Landmark,
+Lightbulb,
 Mail,
 MessageCircle,
 Plane,
@@ -40,12 +41,13 @@ X,
 } from "lucide-react";
 import { api, setAdminToken, type ApiResponse } from "./api";
 import { ocrScreenshot, validateScreenshotFile } from "./ocr";
-import heroImg from "./assets/fog-runway-hero.svg";
+import { heroImg } from "./heroImage";
 import { DelayedPage, FamilyPage } from "./Delayed";
 import { formatIstDateTime, formatIstTime, istToday, IST_TIME_ZONE } from "./ist";
 import { filterWeatherEntries, searchWeatherEntries, visibilityBarPct, fogPillarHeight, mapLabelOffset, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, lastSuccessfulFetchAt, oldestSuccessfulFetchAt, projectIndia, formatVisibility, FRESHNESS_DEFINITION, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
 import { DashboardPage, DocumentsPanel, TurnstileWidget } from "./Dashboard";
 import { downloadPdf, sharePdf } from "./pdf";
+import { HoldToDelete } from "./HoldToDelete";
 
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
   return (
@@ -80,9 +82,6 @@ function tiltReset(e: ReactPointerEvent<HTMLElement>) {
   delete el.dataset.tilting;
 }
 const tiltProps = { onPointerMove: tiltMove, onPointerLeave: tiltReset, onPointerCancel: tiltReset };
-function TiltButton({ children, className, onClick }: { children: ReactNode; className: string; onClick: () => void }) {
-  return <button type="button" onClick={onClick} {...tiltProps} className={`tilt-showcase ${className}`}>{children}</button>;
-}
 function TiltCard({ children, className, as = "article" }: { children: ReactNode; className: string; as?: "article" | "li" }) {
   const Tag = as;
   return <Tag {...tiltProps} className={`tilt-showcase ${className}`}>{children}</Tag>;
@@ -253,7 +252,7 @@ function AccountPage({user,go,onLogout,onDeleted}:{user:AuthUser|null;go:(v:View
       </div>
       {privacyErr?<p role="alert" className="mt-3 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{privacyErr}</p>:null}
       <div className="mt-5 flex flex-wrap gap-3">
-        <button type="button" disabled={deleting||deleteConfirm!=="DELETE"||deletePw.length===0} onClick={deleteAccount} className="rounded-full bg-[var(--bad)] px-5 py-2.5 font-bold text-white disabled:opacity-50">{deleting?"Deleting…":"Yes, delete my account"}</button>
+        <HoldToDelete label="Hold to delete my account" pendingLabel="Deleting…" durationMs={1600} disabled={deleting||deleteConfirm!=="DELETE"||deletePw.length===0} onConfirm={deleteAccount} className="rounded-full bg-[var(--bad)] px-5 py-2.5 font-bold text-white" />
         <button type="button" disabled={deleting} onClick={()=>setDeleteOpen(false)} className={btnGhost}>Cancel</button>
       </div>
     </div>
@@ -558,6 +557,67 @@ const SAMPLE_SMS =
 
 const AIRLINES = ["IndiGo", "Air India", "Air India Express", "SpiceJet", "Akasa Air", "Vistara", "Alliance Air", "Other"];
 
+
+// ---- Honest Skycop/Flightright-inspired guides (16 Dec 2026) ----
+// Problem-first entry, jurisdiction routing, outcome split, airline/airport
+// and baggage guides. No EU amounts are ever shown for India departures,
+// no fees/assignment, no fake trust numbers — DGCA decides India cases.
+export const INDIAN_AIRPORTS: [string, string][] = [
+  ["DEL", "Delhi"], ["BOM", "Mumbai"], ["BLR", "Bengaluru"], ["HYD", "Hyderabad"],
+  ["MAA", "Chennai"], ["CCU", "Kolkata"], ["PNQ", "Pune"], ["AMD", "Ahmedabad"],
+  ["JAI", "Jaipur"], ["LKO", "Lucknow"], ["PAT", "Patna"], ["GAU", "Guwahati"],
+  ["COK", "Kochi"], ["GOI", "Goa"], ["IDR", "Indore"], ["BBI", "Bhubaneswar"],
+  ["ATQ", "Amritsar"], ["IXC", "Chandigarh"], ["SXR", "Srinagar"], ["VNS", "Varanasi"],
+];
+const EU_AIRPORT_CODES = new Set(["FRA","MUC","BER","HAM","CDG","ORY","AMS","MAD","BCN","FCO","MXP","VIE","ZRH","BRU","CPH","ARN","OSL","HEL","WAW","PRG","BUD","ATH","LIS","DUB","KEF","RIX","TLL","VNO","OTP","SOF","ZAG","LJU","BTS","LUX","MLA","LCA"]);
+const UK_AIRPORT_CODES = new Set(["LHR","LGW","STN","LTN","MAN","EDI","GLA","BHX","BRS","NCL","LPL","BFS"]);
+export type Jurisdiction = { kind: "dgca" | "eu" | "uk" | "unknown"; label: string; note: string };
+export function jurisdictionForDeparture(origin: string): Jurisdiction {
+  const text = origin.trim().toLowerCase();
+  if (!text) return { kind: "unknown", label: "Which law applies?", note: "Enter your departure airport — the law that governs your flight depends on where it departs from, not where you live." };
+  const code = (text.match(/\b([a-z]{3})\b/)?.[1] ?? "").toUpperCase();
+  if (INDIAN_AIRPORTS.some(([c, city]) => code === c || text.includes(city.toLowerCase())))
+    return { kind: "dgca", label: "India departure — DGCA rules apply", note: "FogRescue checks your case clause by clause under DGCA CAR. EU compensation amounts do not apply to a flight departing India." };
+  if (UK_AIRPORT_CODES.has(code) || /london|manchester|edinburgh|glasgow|birmingham/.test(text))
+    return { kind: "uk", label: "UK departure — UK261 may apply, not DGCA", note: "A flight departing the UK is usually governed by UK261, not DGCA CAR. FogRescue does not calculate UK amounts — claim with the airline first, then the UK CAA / ADR scheme. The DGCA verdict below would not be the governing law for this departure." };
+  if (EU_AIRPORT_CODES.has(code) || /frankfurt|munich|paris|amsterdam|madrid|barcelona|rome|milan|vienna|zurich|brussels|copenhagen|stockholm|oslo|helsinki|warsaw|prague|budapest|athens|lisbon|dublin/.test(text))
+    return { kind: "eu", label: "EU/EEA departure — EU261 may apply, not DGCA", note: "A flight departing the EU/EEA is usually governed by EU261, not DGCA CAR. FogRescue does not calculate EU amounts — claim with the airline first, then the National Enforcement Body of the departure country. The DGCA verdict below would not be the governing law for this departure." };
+  return { kind: "unknown", label: "Departure not recognised", note: "FogRescue's verdict uses DGCA rules for India departures. If you departed outside India, another law may govern — check before relying on the verdict." };
+}
+export type OutcomeBucket = "cash" | "refund" | "rebook" | "care" | "expenses";
+export function outcomeBucket(title: string): OutcomeBucket {
+  const t = title.toLowerCase();
+  if (/meal|hotel|refreshment|accommodation|facilit/.test(t)) return "care";
+  if (/alternate|rebook|rerout/.test(t)) return "rebook";
+  if (/refund/.test(t)) return "refund";
+  if (/compensation|cash/.test(t)) return "cash";
+  return "expenses";
+}
+const OUTCOME_LABELS: Record<OutcomeBucket, string> = {
+  cash: "Cash compensation", refund: "Refund", rebook: "Rebooking / alternate flight",
+  care: "Care — meals & hotel", expenses: "Expenses & other asks",
+};
+function OutcomeSplit({ items }: { items: { title: string; status: string }[] }) {
+  const buckets = (Object.keys(OUTCOME_LABELS) as OutcomeBucket[]).map((b) => {
+    const mine = items.filter((i) => outcomeBucket(i.title) === b);
+    const status = mine.some((i) => i.status === "entitled") ? "Owed"
+      : mine.some((i) => i.status === "ask" || i.status === "uncertain") ? "Ask / needs proof"
+      : mine.length ? "Not owed" : b === "expenses" ? "Keep receipts" : "Not in this verdict";
+    return { b, status, count: mine.length };
+  });
+  return (
+    <div aria-label="Outcome split" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+      {buckets.map(({ b, status, count }) => (
+        <div key={b} className="rounded-2xl bg-[var(--surface)] px-3 py-2.5 text-[var(--text)]">
+          <p className="text-xs font-extrabold tracking-wide uppercase text-[var(--dim)]">{OUTCOME_LABELS[b]}</p>
+          <p className="mt-0.5 text-sm font-extrabold">{status}{count ? <span className="font-semibold text-[var(--dim)]"> · {count}</span> : null}</p>
+        </div>
+      ))}
+      <p className="col-span-2 text-xs text-stone-300 sm:col-span-5">Cash, refund, rebooking and care are separate rights — proven fog can remove cash while refund/rebooking/care remain. Keep meal, hotel and cab receipts; expenses are claimed with proof, never guaranteed.</p>
+    </div>
+  );
+}
+
 const STATUS_LABELS: Record<string, string> = {
   draft: "Draft",
   claim_ready: "Claim ready",
@@ -619,7 +679,7 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
 const inputCls =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-strong)]/30";
 const btnPrimary =
-  "cta-dark inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#c2410c] to-[#9a3412] px-6 py-3.5 min-h-[49px] text-base font-extrabold tracking-tight text-[var(--on-accent)] shadow-[0_14px_30px_-10px_rgb(194_65_12/0.65)] transition hover:brightness-105 hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-50";
+  "cta-dark inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#7d2735] to-[#571824] px-6 py-3.5 min-h-[49px] text-base font-extrabold tracking-tight text-[var(--on-accent)] shadow-[0_14px_30px_-10px_rgb(109_31_44/0.55)] transition hover:brightness-105 hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-50";
 // DD/MM/YYYY text entry (review round 3): native date inputs render
 // mm/dd/yyyy in many locales and silently swap day/month for Indian
 // passengers. Accept day-first text, store ISO, echo spelled-out date.
@@ -763,6 +823,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
           <span><strong>{verdict.items.filter((i) => i.status === "not_entitled").length}</strong> not owed</span>
           <span><strong>{verdict.items.filter((i) => i.status === "uncertain" || i.status === "ask").length}</strong> needs proof / human</span>
         </div>
+        <OutcomeSplit items={verdict.items} />
         {lang === "hi" && hindi ? (
           <ul aria-label="हिंदी परिणाम" className="mt-3 list-disc space-y-1.5 rounded-xl bg-[var(--surface)] px-6 py-3 text-base leading-relaxed text-[var(--text)]">
             {hindi.lines.map((l) => <li key={l}>{l}</li>)}
@@ -962,11 +1023,41 @@ function ShareReport({ facts }: { facts: Facts }) {
   );
 }
 
+// Clean wine/brass theme (15 Dec 2026, Akshat approved preview v3):
+// light porcelain / dark espresso-plum, choice saved, system first visit.
+type ThemeMode = "light" | "dark";
+function initialTheme(): ThemeMode {
+  const attr = document.documentElement.dataset.theme;
+  if (attr === "dark" || attr === "light") return attr;
+  try {
+    const saved = localStorage.getItem("fogrescue-theme");
+    if (saved === "dark" || saved === "light") return saved;
+  } catch { /* private mode */ }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+function ThemeToggle({ theme, onToggle }: { theme: ThemeMode; onToggle: () => void }) {
+  const dark = theme === "dark";
+  return (
+    <button type="button" onClick={onToggle} aria-pressed={dark}
+      aria-label={dark ? "Dark mode — switch to light mode" : "Light mode — switch to dark mode"}
+      className="theme-toggle">
+      <span>{dark ? "Dark" : "Light"}</span>
+      <span className="theme-toggle-track" aria-hidden><span className="theme-toggle-knob" aria-hidden /></span>
+    </button>
+  );
+}
+
 export function App() {
   // Account state: logged-in user, guest, or owner mode (admin token).
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}), staleTime: 30_000 });
   const authPending = account.isPending && !account.data;
   const ownerMode = !!account.data?.ownerMode;
+  const [theme, setTheme] = useState<ThemeMode>(() => initialTheme());
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("fogrescue-theme", theme); } catch { /* private mode */ }
+  }, [theme]);
+  const toggleTheme = () => setTheme((t) => (t === "dark" ? "light" : "dark"));
   const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["dashboard","delayed","family","check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
   const [view, setView] = useState<View>(() => pathView());
   const [navDepth, setNavDepth] = useState(0);
@@ -977,6 +1068,8 @@ export function App() {
   const [pnr, setPnr] = useState("");
   const [extractionNotes, setExtractionNotes] = useState<string[]>([]);
   const [selectedCase, setSelectedCase] = useState<number | null>(null);
+  const [scenarioPreset, setScenarioPreset] = useState(false);
+  const [rightsAnchor, setRightsAnchor] = useState<string | null>(null);
   const casesQuery = useQuery({
     queryKey: ["cases"],
     queryFn: () => api.listCases({ accessTokens: Object.values(loadCaseTokens()) }),
@@ -1039,7 +1132,8 @@ export function App() {
           {([["home","Home"],["delayed","My flight is delayed"],["check","Check my rights"],["cases","My cases"],["dashboard","Dashboard"],["weather","Fog watch"],["rights","DGCA rights"]] as [View,string][]).map(([v,label])=><span key={v} className="grid">{navBtn(v,label)}</span>)}
           {authPending?<span className="auth-pending skeleton" aria-busy="true" aria-label="Checking account" role="status" />:<span className="grid">{account.data?.user?navBtn("account","Account"):navBtn("login","Log in")}</span>}
         </nav>
-        <p className="mt-auto text-xs leading-relaxed text-stone-400">Real data only. DGCA rules decide rights — AI never does.</p>
+        <div className="mt-auto"><ThemeToggle theme={theme} onToggle={toggleTheme} /></div>
+        <p className="mt-3 text-xs leading-relaxed text-stone-400">Real data only. DGCA rules decide rights — AI never does.</p>
       </aside> : null}
       {view !== "family" ? <header className="tower-header sticky top-0 z-40 lg:hidden border-b border-stone-700/60 pt-safe backdrop-blur">
         <nav aria-label="FogRescue sections" className="mx-auto flex max-w-7xl flex-wrap items-center gap-1 px-3 py-2.5 sm:px-6">
@@ -1055,8 +1149,9 @@ export function App() {
           {navBtn("weather", "Fog watch", "Fog")}
           {navBtn("rights", "DGCA rights", "DGCA")}
           {authPending ? <span className="auth-pending skeleton" aria-busy="true" aria-label="Checking account" role="status" /> : account.data?.user ? navBtn("account", "Account", "Account") : navBtn("login", "Log in", "Log in")}
+          <span className="ml-auto"><ThemeToggle theme={theme} onToggle={toggleTheme} /></span>
           <span
-            className="ml-auto inline-flex min-w-0 max-w-[13rem] items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--dim)]"
+            className="hidden min-w-0 max-w-[13rem] items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--dim)] sm:inline-flex"
             title={ownerMode ? "Owner mode" : account.data?.user ? `Signed in as ${account.data.user.email}` : "Guest — checking is free; log in to save cases"}
           >
             <UserRound className="h-3.5 w-3.5" aria-hidden />
@@ -1089,6 +1184,8 @@ export function App() {
             setExtractionNotes([]);
             go("check");
           }}
+          onProblem={(t) => { setFacts((f) => ({ ...f, disruptionType: t })); setScenarioPreset(true); setExtractionNotes([]); go("check"); }}
+          onBaggage={() => { setRightsAnchor("baggage-guide"); go("rights"); }}
           onDelayed={() => go("delayed")}
           onWeather={() => go("weather")}
           onRights={() => go("rights")}
@@ -1098,7 +1195,7 @@ export function App() {
       ) : null}
       {view === "dashboard" ? <DashboardPage accessTokens={Object.values(loadCaseTokens())} onOpenCase={openCase} onCheck={() => go("check")} onLogin={() => go("login")} /> : null}
       {view === "delayed" ? <DelayedPage onCheck={() => go("check")} onWeather={() => go("weather")} /> : null}
-      {view === "family" ? <FamilyPage /> : null}
+      {view === "family" ? <><div className="theme-toggle-float"><ThemeToggle theme={theme} onToggle={toggleTheme} /></div><FamilyPage /></> : null}
       {view === "check" ? (
         <CheckRights
           facts={facts}
@@ -1108,6 +1205,7 @@ export function App() {
           pnr={pnr}
           setPnr={setPnr}
           extractionNotes={extractionNotes}
+          scenarioPreset={scenarioPreset}
           onSaved={openCase}
         />
       ) : null}
@@ -1118,7 +1216,7 @@ export function App() {
         <CaseView id={selectedCase} onBack={() => go("cases")} />
       ) : null}
       {view === "weather" ? <WeatherPage onCheck={() => go("check")} /> : null}
-      {view === "rights" ? <RightsLibrary onCheck={() => go("check")} /> : null}
+      {view === "rights" ? <RightsLibrary anchor={rightsAnchor} onCheck={() => go("check")} onWeather={() => go("weather")} onCheckAirline={(a) => { setFacts((f) => ({ ...f, airline: a })); go("check"); }} onCheckAirport={(code, city) => { setFacts((f) => ({ ...f, origin: `${city} (${code})` })); go("check"); }} /> : null}
       {view === "privacy" || view === "terms" || view === "disclaimer" ? <LegalPage section={view} /> : null}
 
       </div>
@@ -1247,6 +1345,8 @@ function Home({
   onDelayed,
   onWeather,
   onCheck,
+  onProblem,
+  onBaggage,
   onRights,
   onCases,
   caseCount,
@@ -1255,6 +1355,8 @@ function Home({
   onDelayed: () => void;
   onWeather: () => void;
   onCheck: () => void;
+  onProblem: (t: Facts["disruptionType"]) => void;
+  onBaggage: () => void;
   onRights: () => void;
   onCases: () => void;
   caseCount: number;
@@ -1288,6 +1390,18 @@ function Home({
     onError: (e) => setError(e instanceof Error ? e.message : "Could not start the human check. Please try again."),
   });
   const [turnstileToken, setTurnstileToken] = useState("");
+  // Creative round: beacon cord toggles fog <-> clear in the hero. The cord
+  // is a real labelled button (keyboard + touch), and a conventional switch
+  // beside it does the same thing — novelty is never the only control.
+  const [beaconOn, setBeaconOn] = useState(false);
+  const SIGNAL_PHRASES = ["know your DGCA rights", "track rebooking options", "tell family without your PNR", "send a claim letter yourself"];
+  const [signalIdx, setSignalIdx] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = window.setInterval(() => setSignalIdx((i) => (i + 1) % SIGNAL_PHRASES.length), 2800);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const extract = useMutation({
     mutationFn: (t: string) =>
       api.extractEvidence({
@@ -1366,31 +1480,43 @@ function Home({
   return (
     <main>
       {/* Hero */}
-      <section className="lamp-hero relative overflow-hidden bg-[#1c1b18] text-white">
-        <img
-          src={heroImg}
-          alt="" aria-hidden="true"
-          className="hero-bg absolute inset-0 h-full w-full object-cover opacity-100"
-        />
-        <div className="hero-top-glow pointer-events-none absolute inset-x-0 top-0 h-56" aria-hidden /><div className="absolute inset-0 bg-gradient-to-r from-[#1c1b18]/78 via-[#1c1b18]/38 to-transparent" aria-hidden />
-        <div className="fog-drift pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-white/25 to-transparent blur-md" aria-hidden />
+      <section className={`editorial-hero mist-hero lamp-hero beacon-hero relative overflow-hidden bg-[#f7f3e8] text-[#123528] ${beaconOn ? "beacon-clear" : "beacon-fog"}`} data-beacon={beaconOn ? "clear" : "fog"}>
         <div className="relative mx-auto max-w-6xl px-4 pt-6 pb-10 sm:px-6 sm:pt-10 sm:pb-14">
-          <div className="rise max-w-3xl">
-            <p className="eyebrow eyebrow-light rounded-full border border-amber-300/40 bg-[#1c1b18]/60 px-3.5 py-2 backdrop-blur">
-              <CloudFog className="h-4 w-4" aria-hidden /> India · Winter fog season
-            </p>
-            <h1 className="font-display mt-3 text-3xl leading-[1.05] font-semibold text-white sm:text-5xl">
-              Your flight changed. Your rights didn't.
-              <br />
-              <span className="highlight-sepia">Track options. Know your rights. Tell family.</span>
-            </h1>
-            <p className="mt-3 max-w-2xl text-base leading-relaxed text-stone-200 sm:text-lg">
-              Paste the airline's message. FogRescue reads it, checks the official DGCA rules clause by clause, drafts your claim,
-              and tracks it until the airline answers — or you escalate to AirSewa.
-            </p>
+          <div className="editorial-split">
+            <div className="rise editorial-copy">
+              <p className="eyebrow eyebrow-light editorial-eyebrow">
+                <Scale className="h-4 w-4" aria-hidden /> DGCA passenger rights · India fog season
+              </p>
+              <h1 className="font-display editorial-title">
+                Your flight changed.
+                <span className="editorial-rights">Your rights didn't.</span>
+              </h1>
+              <p className="editorial-sub">
+                Paste the airline's message. FogRescue checks the official DGCA rules clause by clause,
+                drafts your claim, and tracks it until the airline answers — or you escalate to AirSewa.
+              </p>
+              <div className="editorial-ctas">
+                <a href="#sms-input" className="emerald-cta">Check my rights <ArrowRight className="h-5 w-5" aria-hidden /></a>
+                <button type="button" onClick={onRights} className="editorial-secondary">Read the DGCA guide</button>
+              </div>
+              <p className="editorial-proof"><ShieldCheck className="h-4 w-4" aria-hidden /> Rules cited clause by clause · No invented seats, prices or status</p>
+            </div>
+            <figure className="hero-frame">
+              <img src={heroImg} alt="Passenger plane taking off through fog from a wet runway, with a FogRescue DGCA Passenger Rights sign" className="hero-photo" />
+              <div className="beacon-fog-layer pointer-events-none absolute inset-0" aria-hidden />
+              <div className="beacon-cone pointer-events-none absolute inset-0" aria-hidden />
+              <button type="button" onClick={() => setBeaconOn((v) => !v)} aria-pressed={beaconOn}
+                aria-label={beaconOn ? "Pull the beacon cord to dim the light back to fog" : "Pull the beacon cord to switch the beacon light on and clear the fog"}
+                className="beacon-cord">
+                <span className="beacon-cord-line" aria-hidden />
+                <span className="beacon-bulb" aria-hidden><Lightbulb className="h-5 w-5" aria-hidden /></span>
+                <span className="beacon-cord-label" aria-hidden>{beaconOn ? "Clear" : "Pull"}</span>
+              </button>
+              <figcaption className="hero-caption"><span>DGCA Passenger Rights</span><span>Refund · Rebook · Meals / Hotel · AirSewa</span></figcaption>
+            </figure>
           </div>
 
-          <div className="rise mt-5 max-w-3xl sms-hero boarding-pass tarmac-pass rounded-[28px] p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
+          <div className="rise mt-8 max-w-4xl sms-hero boarding-pass tarmac-pass rounded-[28px] p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
             <p className="mb-2 text-xs font-extrabold tracking-widest text-amber-700 uppercase">Step 1 · Paste first — everything else follows</p>
             <label htmlFor="sms-input" className="flex items-center gap-2 text-base font-bold text-stone-900">
               <Sparkles className="h-5 w-5 text-amber-600" aria-hidden /> Paste your cancellation / delay SMS or email
@@ -1462,6 +1588,16 @@ function Home({
             </p>
           </div>
 
+            <div className="mt-4 flex flex-wrap items-center gap-3"><p className="signal-board"><span className="sr-only">FogRescue helps you know your DGCA rights, track rebooking options, tell family without your PNR, and send a claim letter yourself.</span>
+              <span aria-hidden>FogRescue helps you</span>
+              <span className="signal-phrase" aria-hidden key={signalIdx}>{SIGNAL_PHRASES[signalIdx]}</span>
+            </p>
+              <button type="button" role="switch" aria-checked={beaconOn} onClick={() => setBeaconOn((v) => !v)} className="beacon-switch">
+                <span className="beacon-switch-track" aria-hidden><span className="beacon-switch-thumb" aria-hidden /></span>
+                Beacon light: {beaconOn ? "Clear" : "Fog"}
+              </button>
+              <span className="text-sm font-semibold text-stone-200" role="status">{beaconOn ? "Beacon on — fog cleared." : "Beacon off — pull the cord, or use this switch."}</span>
+            </div>
             <p className="expectation-note">
               <span aria-hidden>⚠</span>
               <span><strong>Honest expectation first:</strong> if fog is the proven cause, cash compensation is usually
@@ -1477,10 +1613,35 @@ function Home({
             <li><CalendarClock className="h-4 w-4 text-amber-300" aria-hidden /> DGCA rules checked <time dateTime="2026-12-13">13 Dec 2026</time> · weather shows source + IST time</li>
             <li><ShieldCheck className="h-4 w-4 text-amber-300" aria-hidden /> Independent tool — not DGCA, AirSewa or any airline</li>
           </ul>
-          <div className="bento-grid mt-8 max-w-3xl">
-            <TiltButton onClick={onDelayed} className="tower-tool text-left"><Plane className="tilt-layer-3 h-6 w-6 text-amber-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">My flight is delayed</span><span className="tilt-layer-1 mt-1 block text-sm text-stone-200">Rebooking options + family ETA + rights</span></TiltButton>
-            <TiltButton onClick={onWeather} className="tower-tool text-left"><CloudFog className="tilt-layer-3 h-6 w-6 text-amber-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">Winter fog alerts</span><span className="tilt-layer-1 mt-1 block text-sm text-stone-200">Airport visibility map across India</span></TiltButton>
-            <TiltButton onClick={onCheck} className="tower-tool text-left"><Scale className="tilt-layer-3 h-6 w-6 text-amber-300" aria-hidden /><span className="tilt-layer-2 mt-2 block font-extrabold text-white">Check my rights</span><span className="tilt-layer-1 mt-1 block text-sm text-stone-200">DGCA verdict with clauses cited</span></TiltButton>
+          <div className="mt-10 max-w-3xl" role="group" aria-label="What went wrong">
+            <p className="eyebrow eyebrow-light">What went wrong?</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => onProblem("cancelled")} className="filter-chip">Flight cancelled</button>
+              <button type="button" onClick={() => onProblem("delayed")} className="filter-chip">Flight delayed</button>
+              <button type="button" onClick={() => onProblem("denied_boarding")} className="filter-chip">Denied boarding</button>
+              <button type="button" onClick={onBaggage} className="filter-chip">Baggage lost / delayed / damaged</button>
+              <button type="button" onClick={onWeather} className="filter-chip">Fog risk at my airport</button>
+            </div>
+            <p className="mt-2 text-sm text-[var(--dim)]">Start from the problem — we pre-select it in the checker, you confirm every fact. Fog risk is a visibility indicator, not an official warning.</p>
+          </div>
+          <p className="eyebrow eyebrow-light mt-10">Four doors. Pick your mission.</p>
+          <div className="mission-doors mt-4 max-w-3xl" role="group" aria-label="FogRescue mission doors">
+            {[
+              { n: "Door 1", icon: Plane, title: "My flight is delayed", body: "Rebooking options + family ETA + rights", go: onDelayed, tone: "door-terra" },
+              { n: "Door 2", icon: CloudFog, title: "Winter fog alerts", body: "Airport visibility map across India", go: onWeather, tone: "door-amber" },
+              { n: "Door 3", icon: Scale, title: "Check my rights", body: "DGCA verdict with clauses cited", go: onCheck, tone: "door-olive" },
+              { n: "Door 4", icon: BookOpenText, title: "DGCA rights guide", body: "The honest fog rule, in plain words", go: onRights, tone: "door-sepia" },
+            ].map((d) => (
+              <button key={d.n} type="button" onClick={d.go} className={`mission-door ${d.tone} text-left`}>
+                <span className="mission-door-arch" aria-hidden />
+                <span className="mission-door-knob" aria-hidden />
+                <span className="mission-door-num" aria-hidden>{d.n}</span>
+                <d.icon className="h-6 w-6 text-amber-300" aria-hidden />
+                <span className="mt-2 block font-extrabold text-white">{d.title}</span>
+                <span className="mt-1 block text-sm text-stone-200">{d.body}</span>
+                <span className="mission-door-open">Open door <ArrowRight className="h-4 w-4" aria-hidden /></span>
+              </button>
+            ))}
           </div>
         </div>
         <div className="runway-strip relative" aria-hidden />
@@ -1557,6 +1718,30 @@ function Home({
               </button>
             ) : null}
           </div>
+        </div>
+      </section>
+
+      {/* Rescue journey timeline (creative round) */}
+      <section className="journey-band border-y border-[var(--border)]">
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+          <p className="eyebrow eyebrow-dark">The rescue journey</p>
+          <h2 className="font-display mt-2 text-3xl font-semibold sm:text-4xl">From fog message to final answer</h2>
+          <ol className="journey-timeline mt-10">
+            {[
+              ["T+0", "Message lands", "The airline SMS or email arrives. You paste it — nothing is sent anywhere yet."],
+              ["T+2 min", "Rights checked", "You confirm the facts; the fixed DGCA table gives a clause-cited verdict."],
+              ["T+5 min", "Letter ready", "English + Hindi claim letter and AirSewa pack, ready for you to send yourself."],
+              ["Days 1-30", "Deadline tracked", "Refund and reply deadlines are watched; follow-up drafts are prepared."],
+              ["If ignored", "Escalate", "Nodal Officer, then AirSewa — with your evidence pack already assembled."],
+            ].map(([t, title, body]) => (
+              <li key={title} className="journey-stop">
+                <span className="journey-node" aria-hidden />
+                <span className="journey-time flight-data">{t}</span>
+                <h3 className="font-bold">{title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{body}</p>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
@@ -1685,6 +1870,7 @@ function CheckRights({
   pnr,
   setPnr,
   extractionNotes,
+  scenarioPreset,
   onSaved,
 }: {
   facts: Facts;
@@ -1694,6 +1880,7 @@ function CheckRights({
   pnr: string;
   setPnr: (s: string) => void;
   extractionNotes: string[];
+  scenarioPreset?: boolean;
   onSaved: (id: number) => void;
 }) {
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
@@ -1704,7 +1891,7 @@ function CheckRights({
   useEffect(() => { const u = account.data?.user; if (u) { setName((n) => n || u.name || ""); setEmail((e) => e || u.email || ""); } }, [account.data]);
   const [error, setError] = useState("");
   const [bannerDismissed, setBannerDismissed] = useState(false);
-  const [scenarioChosen, setScenarioChosen] = useState(extractionNotes.length > 0);
+  const [scenarioChosen, setScenarioChosen] = useState(extractionNotes.length > 0 || !!scenarioPreset);
   const [showOptional, setShowOptional] = useState(extractionNotes.length > 0);
   // Draft autosave (facts + evidence only, never PNR/name/email) so a
   // stressed passenger on a weak airport network loses nothing.
@@ -1833,6 +2020,12 @@ function CheckRights({
               <input aria-label="Scheduled departure time" type="time" className={inputCls} value={/^\d{2}:\d{2}$/.test(facts.departureTime) ? facts.departureTime : ""} onChange={(e) => set("departureTime", e.target.value)} />
             </Field>
           </div>
+
+          {(() => { const j = jurisdictionForDeparture(facts.origin); return (
+            <div role="note" aria-label="Which law applies" className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3">
+              <p className="text-sm font-extrabold">{j.label}</p>
+              <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{j.note}</p>
+            </div> ); })()}
 
           {facts.disruptionType === "cancelled" ? (
             <Segmented
@@ -2241,6 +2434,15 @@ function CasesList({ onOpen, onCheck, onLogin }: { onOpen: (id: number) => void;
                 </p>
                 {c.headline ? <p className="font-display mt-3 text-lg leading-snug font-medium">{c.headline}</p> : null}
                 <p className="mt-2 text-xs font-bold tracking-wide text-[var(--dim)] uppercase">{progressText(c.status)}</p>
+                <span aria-label={`Case tracker: ${progressText(c.status)}`} className="mt-2 flex gap-1" role="img">
+                  {PIPELINE.map((p, i) => {
+                    const idx = PIPELINE.findIndex((x) => x.status === c.status);
+                    return <span key={p.status} title={p.label} className="h-1.5 flex-1 rounded-full" style={{ background: idx >= 0 && i <= idx ? "var(--accent)" : "var(--border)" }} />;
+                  })}
+                </span>
+                {(() => { const r = reminders.filter((x) => x.caseId === c.id).sort((a, b) => a.dueAt.localeCompare(b.dueAt))[0]; return r ? (
+                  <p className="mt-2 text-xs font-bold text-[var(--warn)]">Next: {r.kind.replace("_", " ")} by {new Date(`${r.dueAt}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE })}{r.overdue ? " — overdue" : ""}</p>
+                ) : <p className="mt-2 text-xs font-semibold text-[var(--dim)]">Next: open the case for its next step and deadlines.</p>; })()}
                 <p className="mt-2"><FreshnessBadge label={`Updated ${new Date(c.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE })}`} tone="neutral" /></p>
                 {c.purgeAt ? (
                   <p className="mt-2 text-xs font-semibold text-[var(--dim)]">
@@ -2822,11 +3024,9 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-semibold text-[var(--bad)]">Delete this case permanently?</p>
+            <p className="font-semibold text-[var(--bad)]">Delete this case permanently? <span className="font-normal text-[var(--dim)]">Press and hold to confirm — release to cancel.</span></p>
             <div className="flex gap-2.5">
-              <button type="button" disabled={del.isPending} onClick={() => del.mutate()} className="rounded-xl bg-[var(--bad)] px-4 py-2.5 text-sm font-bold text-white">
-                Yes, delete
-              </button>
+              <HoldToDelete label="Hold to delete case" pendingLabel="Deleting…" durationMs={1400} disabled={del.isPending} onConfirm={() => del.mutate()} className="rounded-xl bg-[var(--bad)] px-4 py-2.5 text-sm font-bold text-white" />
               <button type="button" onClick={() => setConfirmDelete(false)} className={btnGhost}>
                 Keep it
               </button>
@@ -2945,8 +3145,15 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
   );
 }
 
-function RightsLibrary({ onCheck }: { onCheck: () => void }) {
+function RightsLibrary({ anchor, onCheck, onWeather, onCheckAirline, onCheckAirport }: {
+  anchor?: string | null; onCheck: () => void; onWeather: () => void;
+  onCheckAirline: (a: string) => void; onCheckAirport: (code: string, city: string) => void;
+}) {
   const [scenarioFilter, setScenarioFilter] = useState<string>("all");
+  const [guideSearch, setGuideSearch] = useState("");
+  useEffect(() => {
+    if (anchor) document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [anchor]);
   const sections: { title: string; icon: typeof Plane; rows: [string, string, string][] }[] = [
     {
       title: "Flight cancelled by the airline",
@@ -3039,6 +3246,71 @@ function RightsLibrary({ onCheck }: { onCheck: () => void }) {
           </section>
         ))}
       </div>
+
+
+      <section aria-label="Outcome split and jurisdiction" className="mt-8 grid gap-4 lg:grid-cols-2">
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+          <h2 className="font-display text-2xl font-semibold">Five separate outcomes</h2>
+          <ul className="mt-3 space-y-2 text-sm leading-relaxed text-[var(--dim)]">
+            <li><strong className="text-[var(--text)]">Cash compensation</strong> — only where DGCA provides it; proven fog usually removes it.</li>
+            <li><strong className="text-[var(--text)]">Refund</strong> — full ticket refund where the rules give you that choice, with Part II deadlines.</li>
+            <li><strong className="text-[var(--text)]">Rebooking</strong> — alternate flight, as acceptable to you where the clause says so.</li>
+            <li><strong className="text-[var(--text)]">Care</strong> — meals, refreshments and hotel by waiting time; fog softens this duty, so ask and keep receipts.</li>
+            <li><strong className="text-[var(--text)]">Expenses</strong> — meal/hotel/cab costs you paid: claim with receipts and the complaint reference; never guaranteed.</li>
+          </ul>
+          <p className="mt-3 text-sm font-semibold">FogRescue charges no fee and takes no assignment of your claim — the letter is yours to send.</p>
+        </div>
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+          <h2 className="font-display text-2xl font-semibold">Which law applies?</h2>
+          <ul className="mt-3 space-y-2 text-sm leading-relaxed text-[var(--dim)]">
+            <li><strong className="text-[var(--text)]">Departing India</strong> — DGCA CAR governs; this guide and the checker apply. EU amounts do not apply.</li>
+            <li><strong className="text-[var(--text)]">Departing the EU/EEA</strong> — EU261 may govern instead. Claim with the airline, then the departure country's National Enforcement Body.</li>
+            <li><strong className="text-[var(--text)]">Departing the UK</strong> — UK261 may govern instead. Claim with the airline, then UK CAA / ADR.</li>
+          </ul>
+          <p className="mt-3 text-sm text-[var(--dim)]">The checker routes you by departure airport and warns when a DGCA verdict would not be the governing law. FogRescue does not calculate EU/UK amounts.</p>
+        </div>
+      </section>
+
+      <section id="baggage-guide" aria-label="Baggage guide" className="mt-8 scroll-mt-24 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+        <h2 className="font-display text-2xl font-semibold">Baggage lost, delayed or damaged — separate guide</h2>
+        <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">Baggage is not decided by the fog/disruption verdict above. Do this first, in order:</p>
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[var(--dim)]">
+          <li><strong className="text-[var(--text)]">Report at the airport before leaving</strong> — file a Property Irregularity Report (PIR) at the airline baggage desk and keep the PIR reference and baggage tag.</li>
+          <li><strong className="text-[var(--text)]">Photograph everything</strong> — damaged bag, contents, tags and the PIR form.</li>
+          <li><strong className="text-[var(--text)]">Keep essential-purchase receipts</strong> if your bag is delayed; reimbursement is assessed by the airline, not guaranteed.</li>
+          <li><strong className="text-[var(--text)]">Claim in writing to the airline</strong> with PIR reference, ticket and receipts, and note the complaint reference number they must give you.</li>
+          <li><strong className="text-[var(--text)]">Deadlines are short and vary</strong> by domestic/international carriage and airline conditions — check your airline's baggage page today rather than waiting. International carriage may fall under the Montreal Convention; domestic carriage under DGCA/airline conditions.</li>
+          <li><strong className="text-[var(--text)]">Escalate</strong> via the airline Nodal Officer, then AirSewa, with the PIR and reference numbers.</li>
+        </ol>
+        <p className="mt-3 text-sm font-semibold">FogRescue does not invent baggage amounts or deadlines — your PIR, receipts and the airline's written reply decide the claim.</p>
+      </section>
+
+      <section aria-label="Airline and airport rights pages" className="mt-8 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+        <h2 className="font-display text-2xl font-semibold">Airline &amp; airport rights pages</h2>
+        <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">Same DGCA rules for every Indian airline and airport — no invented success rates. Pick yours to start a check pre-filled, or open fog risk for the airport.</p>
+        <label className="mt-4 grid max-w-md gap-1.5 text-sm font-bold">Search airline or airport
+          <input aria-label="Search airline or airport" type="search" className={inputCls} value={guideSearch} onChange={(e) => setGuideSearch(e.target.value)} placeholder="Example: IndiGo, Delhi, DEL" />
+        </label>
+        <h3 className="mt-5 font-bold">Airlines</h3>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {AIRLINES.filter((a) => a.toLowerCase().includes(guideSearch.trim().toLowerCase())).map((a) => (
+            <button key={a} type="button" onClick={() => onCheckAirline(a)} className="filter-chip">{a} rights</button>
+          ))}
+        </div>
+        <h3 className="mt-5 font-bold">Airports — fog risk + rights</h3>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {INDIAN_AIRPORTS.filter(([code, city]) => `${code} ${city}`.toLowerCase().includes(guideSearch.trim().toLowerCase())).map(([code, city]) => (
+            <div key={code} className="rounded-2xl bg-[var(--surface-2)] p-3">
+              <p className="font-extrabold">{city} <span className="flight-data text-sm text-[var(--dim)]">{code}</span></p>
+              <p className="mt-1 flex flex-wrap gap-2 text-sm font-bold">
+                <button type="button" onClick={() => onCheckAirport(code, city)} className="tap text-[var(--accent)] underline-offset-2 hover:underline">Check rights from {code}</button>
+                <button type="button" onClick={onWeather} className="tap text-[var(--accent)] underline-offset-2 hover:underline">Fog risk</button>
+              </p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-[var(--dim)]">Fog risk is FogRescue's visibility indicator with source + IST time — not an official IMD, DGCA or airport warning.</p>
+      </section>
 
       <div className="mt-10 flex flex-wrap items-center gap-3">
         <button type="button" onClick={onCheck} className={btnPrimary}>

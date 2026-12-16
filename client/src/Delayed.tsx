@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BadgeCheck, CloudFog, Copy, ExternalLink, HeartHandshake, MessageCircle, Plane, Scale, Share2, Users, X } from "lucide-react";
 import { api, type ApiResponse } from "./api";
 import { formatVisibility, FRESHNESS_DEFINITION } from "./weather";
+import { HoldToDelete } from "./HoldToDelete";
 
 type Result = ApiResponse<typeof api, "winterDisruption">;
 const input = "min-h-[48px] w-full rounded-xl border border-stone-600 bg-[#292524] px-3.5 py-3 text-base text-white placeholder:text-stone-400 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/30";
@@ -102,7 +103,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
                 if (!airline.trim() || !flightNumber.trim() || !flightDate) { setFormError("Enter your own airline, flight number and flight date first — the grey text is only an example, not your flight."); return; }
                 setFormError(""); run.mutate();
               }}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#c2410c] to-[#9a3412] px-6 py-3.5 text-base font-extrabold text-[#fff7ed] shadow-lg transition hover:brightness-105 disabled:opacity-50">
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#7d2735] to-[#571824] px-6 py-3.5 text-base font-extrabold text-[#fff7ed] shadow-lg transition hover:brightness-105 disabled:opacity-50">
               {run.isPending ? "Checking…" : "Show my options"}
             </button>
             </div>
@@ -197,7 +198,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
                 if (!airline.trim() || !flightNumber.trim() || !flightDate) { setFormError("Enter airline, flight number and date above first, then save for family."); return; }
                 if (!/^[A-Z]{3}$/.test(origin) || !/^[A-Z]{3}$/.test(destination) || (origin!=="DEL" && destination!=="DEL")) { setFormError("Family watcher is for Delhi flights: enter both airport codes and one side must be DEL (from Delhi or to Delhi)."); return; }
                 setFormError(""); saveWatch.mutate();
-              }} className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#c2410c] px-5 py-3 font-extrabold text-[#fff7ed] disabled:opacity-50">
+              }} className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#6d1f2c] px-5 py-3 font-extrabold text-[#fff7ed] disabled:opacity-50">
               <HeartHandshake className="h-4 w-4" aria-hidden /> {saveWatch.isPending ? "Saving…" : "Save flight + get family link"}
             </button>
           </div>
@@ -220,8 +221,8 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
                   {!w.revoked ? <>
                     <button type="button" onClick={()=>updateWatch.mutate({id:w.id,status:"delayed"})} className="tap rounded-full border border-stone-600 px-3.5 py-1.5 font-bold text-white">Mark delayed</button>
                     <button type="button" onClick={()=>updateWatch.mutate({id:w.id,status:"cancelled"})} className="tap rounded-full border border-stone-600 px-3.5 py-1.5 font-bold text-white">Mark cancelled</button>
-                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,revoke:true})} className="tap rounded-full border border-red-400/60 px-3.5 py-1.5 font-bold text-red-200">Revoke link</button>
-                    <button type="button" onClick={()=>updateWatch.mutate({id:w.id,remove:true})} className="tap rounded-full border border-red-400/60 px-3.5 py-1.5 font-bold text-red-200">Remove</button>
+                    <HoldToDelete label="Hold to revoke link" pendingLabel="Revoking…" durationMs={1000} tone="dark" disabled={updateWatch.isPending} onConfirm={()=>updateWatch.mutate({id:w.id,revoke:true})} className="tap rounded-full border border-red-400/60 px-3.5 py-1.5 font-bold text-red-200" />
+                    <HoldToDelete label="Hold to remove" pendingLabel="Removing…" durationMs={1000} tone="dark" disabled={updateWatch.isPending} onConfirm={()=>updateWatch.mutate({id:w.id,remove:true})} className="tap rounded-full border border-red-400/60 px-3.5 py-1.5 font-bold text-red-200" />
                   </> : null}
                 </li>))}
             </ul>
@@ -255,7 +256,7 @@ export function FamilyPage() {
         <input aria-label="Complete family link" className={input} value={pastedLink} onChange={(e) => setPastedLink(e.target.value)} placeholder="Paste the full link sent by the traveller" autoComplete="off" />
       </label>
       {linkError ? <p role="alert" className="mt-2 font-semibold text-red-200">{linkError}</p> : null}
-      <button type="button" onClick={recover} className="mt-4 inline-flex min-h-[48px] items-center rounded-2xl bg-[#c2410c] px-5 py-3 font-extrabold text-[#fff7ed]">Open family watch</button>
+      <button type="button" onClick={recover} className="mt-4 inline-flex min-h-[48px] items-center rounded-2xl bg-[#6d1f2c] px-5 py-3 font-extrabold text-[#fff7ed]">Open family watch</button>
       <p className="mt-4 text-xs text-stone-400">Independent guidance, not an airline or government page. Weather is context only and never proves the cause of a disruption.</p>
     </section>
   );
