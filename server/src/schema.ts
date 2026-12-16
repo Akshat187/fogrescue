@@ -40,6 +40,7 @@ export const cases = sqliteTable("cases", {
   // including taxes (para 3.5.1 base).
   downgraded: integer("downgraded"),
   ticketCostInr: integer("ticket_cost_inr"),
+  preferredOption: text("preferred_option", { enum: ["alternate", "refund", "undecided"] }).notNull().default("undecided"),
   pnr: text("pnr"),
   // Phase 2 owner binding (standalone): the env-configured owner identity
   // (FOGRESCUE_OWNER_ID) when the case was created/opened in owner mode

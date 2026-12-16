@@ -125,12 +125,14 @@ export function caseReminders(input: DeadlineInput, now: Date): Reminder[] {
       });
     }
     const daysSinceSent = istDaysBetween(input.sentAt, now);
-    if ((input.status === "sent" || input.status === "waiting") && daysSinceSent >= 7) {
+    if (["sent", "waiting", "reply_received"].includes(input.status) && daysSinceSent >= 7) {
       out.push({
         kind: "follow_up",
         dueAt: istDateKey(new Date(input.sentAt.getTime() + 7 * DAY_MS)),
         overdue: true,
-        message: "No airline reply logged after 7 days — send the follow-up draft, or escalate to the airline's Nodal Officer (para 3.10.4).",
+        message: input.status === "reply_received"
+          ? "7 days since the claim was sent and the reply has not resolved it — send the follow-up draft, or escalate to the airline's Nodal Officer (para 3.10.4)."
+          : "No airline reply logged after 7 days — send the follow-up draft, or escalate to the airline's Nodal Officer (para 3.10.4).",
       });
     }
     if (daysSinceSent >= 30) {

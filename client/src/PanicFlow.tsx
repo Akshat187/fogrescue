@@ -44,6 +44,8 @@ function summaryLine(p: PanicParsed, todayIso: string): string {
     p.origin && p.destination ? `${p.origin} → ${p.destination}` : "Route not spotted",
     day || "Date not spotted",
     p.disruptionType ? PANIC_DISRUPTION_LABELS[p.disruptionType] : "What happened?",
+    p.departureTime && p.revisedDepartureTime ? `Scheduled ${p.departureTime} → revised ${p.revisedDepartureTime}` : p.departureTime ? `Scheduled ${p.departureTime}` : p.revisedDepartureTime ? `Revised ${p.revisedDepartureTime}` : "",
+    p.delayHours != null ? `Delay ${p.delayHours}h` : "",
     p.reasonCategory === "fog_weather" ? "Reason given: fog"
       : p.reasonCategory === "unknown" ? "Reason: not told"
       : `Reason given: ${p.reasonCategory.replace("_", " ")}`,
@@ -101,7 +103,10 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
       setError("We could not spot flight details in that text on this device. Try just the flight number above, or enter details manually.");
       return;
     }
-    showParsed(p, scrubPanicText(raw), raw === sampleSms ? "demo" : "sms");
+    const scrubbed = scrubPanicText(raw);
+    const combined = evidence && !evidence.includes(scrubbed) && raw !== sampleSms
+      ? `${evidence}\n--- newer airline update ---\n${scrubbed}`.slice(0, 3000) : scrubbed;
+    showParsed(combined === scrubbed ? p : parsePanicText(combined, todayIso), combined, raw === sampleSms ? "demo" : "sms");
   };
 
   const onScreenshot = async (file: File | undefined) => {
@@ -176,7 +181,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
   };
 
   const setDisruption = (d: PanicDisruption) =>
-    setParsed((p) => p ? { ...p, disruptionType: d, missing: p.missing.filter((x) => !x.startsWith("What happened")) } : p);
+    setParsed((p) => p ? { ...p, disruptionType: d, missing: [...p.missing.filter((x) => !x.startsWith("What happened") && !x.startsWith("Delay length")), ...(d === "delayed" && p.delayHours == null ? ["Delay length (hours)"] : [])] } : p);
   const setReason = (r: PanicReason) =>
     setParsed((p) => p ? { ...p, reasonCategory: r, missing: p.missing.filter((x) => !x.startsWith("Reason")) } : p);
 

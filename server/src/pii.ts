@@ -5,7 +5,7 @@
 
 export type MaskedText = { masked: string; pnr: string | null; maskedCount: number };
 
-const PNR_LABEL = /\b(?:PNR|booking\s*(?:ref(?:erence)?|id|code)|record\s*locator|confirmation\s*(?:code|no\.?|number))\s*(?:is\s*)?[:#-]?\s*([A-Z0-9]{5,8})\b/i;
+const PNR_LABEL = /\b(?:PNR|booking\s*(?:ref(?:erence)?|id|code)|record\s*locator|confirmation\s*(?:code|no\.?|number))\s*(?:is\s*)?[:#-]?\s*(?!(?:masked|removed)\b)([A-Z0-9]{5,8})\b/i;
 
 export function extractPnrLocal(text: string): string | null {
   const m = PNR_LABEL.exec(text);
@@ -30,7 +30,7 @@ export function maskPii(text: string): MaskedText {
   sub(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email masked]");
   // Labelled PNR / booking reference values.
   text = text.replace(
-    /\b(PNR|booking\s*(?:ref(?:erence)?|id|code)|record\s*locator|confirmation\s*(?:code|no\.?|number))\s*(?:is\s*)?[:#-]?\s*[A-Z0-9]{5,8}\b/gi,
+    /\b(PNR|booking\s*(?:ref(?:erence)?|id|code)|record\s*locator|confirmation\s*(?:code|no\.?|number))\s*(?:is\s*)?[:#-]?\s*(?!(?:masked|removed)\b)[A-Z0-9]{5,8}\b/gi,
     (_m, label: string) => { count++; return `${label} [PNR masked]`; },
   );
   // The exact extracted PNR anywhere else it appears standalone.
@@ -39,7 +39,13 @@ export function maskPii(text: string): MaskedText {
   }
   // Indian mobile numbers: +91 / 0 prefix optional, 10 digits starting 6-9,
   // with optional spaces/dashes. Also generic long digit runs (landlines).
-  sub(/(?:\+91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}\b/g, "[phone masked]");
+  // Labelled contact numbers first (landlines/international groupings),
+  // then Indian mobiles in every common grouping: +91 98765 43210,
+  // 91-9876543210, 098765 43210, +91-98-7654-3210.
+  text = text.replace(/\b(phone|mobile|contact(?:\s*(?:no\.?|number))?|tel(?:ephone)?|whatsapp)\s*[:#-]\s*(?:\+?\d[\d\s().-]{6,}\d)/gi,
+    (_m, label: string) => { count++; return `${label}: [phone masked]`; });
+  sub(/(?:\+91|91|0)?[\s-]?[6-9](?:[\s-]?\d){9}\b/g, "[phone masked]");
+  sub(/\b0\d{2,4}[\s-]\d{6,8}\b/g, "[phone masked]");
   sub(/\b\d{11,}\b/g, "[number masked]");
   // Passenger names after common labels / salutations.
   text = text.replace(
