@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { IST_TIME_ZONE } from "./ist";
+import { HoldToDelete } from "./HoldToDelete";
 
 // ---- Turnstile -------------------------------------------------------------
 declare global {
@@ -227,15 +228,17 @@ export function DocumentsPanel({ caseId, accessToken }: { caseId: number; access
                   <span className="font-bold">{d.categoryLabel}</span>
                   <span className="text-[var(--dim)]">{d.fileName} · {d.mimeType} · {Math.ceil(d.sizeBytes / 1024)} KB</span>
                   <span className="text-xs text-[var(--dim)]" title={d.sha256}>fingerprint {d.sha256.slice(0, 10)}…</span>
-                  <button
-                    type="button"
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate(d.id)}
-                    aria-label={`Delete evidence record ${d.fileName}`}
-                    className="ml-auto rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-bold text-[var(--bad)]"
-                  >
-                    Delete
-                  </button>
+                  <span className="ml-auto">
+                    <HoldToDelete
+                      label="Hold to delete"
+                      pendingLabel="Deleting…"
+                      durationMs={1000}
+                      disabled={remove.isPending}
+                      onConfirm={() => remove.mutate(d.id)}
+                      ariaLabel={`Hold to delete evidence record ${d.fileName}. Release to cancel. Keyboard: hold Space, or press Enter twice.`}
+                      className="rounded-full border border-[var(--border)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--bad)]"
+                    />
+                  </span>
                 </li>
               ))}
             </ul>

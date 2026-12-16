@@ -106,7 +106,7 @@ test("live bugs: north map labels spread, tooltip, auth pending, hero top, nav p
   assert.match(app, /map-tooltip/); assert.match(app, /onMouseEnter=\{\(\)=>setHoverCode/);
   assert.match(app, /data-iata=\{e\.airport\.iata\}/); assert.match(app, /className="map-hit"/);
   assert.match(app, /authPending \? <span className="auth-pending skeleton"/);
-  assert.match(app, /hero-bg absolute inset-0/); assert.match(css, /\.hero-bg\{object-position:72% 16%\}/);
+  assert.match(app, /editorial-split/); assert.match(app, /hero-frame/); assert.match(css, /\.hero-photo\{[^}]*object-fit:cover/);
   assert.match(css, /\.nav-pill:not\(\[aria-current="page"\]\):hover/);
   assert.match(css, /\.desktop-rail nav button:not\(\[aria-current="page"\]\):hover/);
   assert.match(css, /\.weather-map-dot text,\.weather-map-dot line,\.weather-map-dot ellipse\{pointer-events:none\}/);
