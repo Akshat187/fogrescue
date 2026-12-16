@@ -972,3 +972,20 @@ mark{background:rgb(229 194 107/.5)}
 [data-theme="light"] .cockpit-panel strong{color:#20110b}
 [data-theme="light"] .cockpit-head .evidence-count{color:#6d1f2c}
 [data-theme="light"] .outcome-split-note{color:#4a3428}
+
+/* Gemini review P1 (16 Dec 2026): Delayed page light-mode contrast.
+   Hardcoded dark-surface utilities (white/5 panels, stone/red/emerald/amber
+   text, stone borders) must flip to dark ink on porcelain in light mode. */
+[data-theme="light"] .tower-bg .text-stone-200,[data-theme="light"] .tower-bg .text-stone-300,[data-theme="light"] .tower-bg .text-stone-400{color:var(--dim)!important}
+[data-theme="light"] .tower-bg .text-red-200,[data-theme="light"] .tower-bg .text-red-300{color:var(--bad)!important}
+[data-theme="light"] .tower-bg .text-emerald-300{color:#0f6b34!important}
+[data-theme="light"] .tower-bg .text-amber-200,[data-theme="light"] .tower-bg .text-amber-300{color:var(--terra-ink)!important}
+[data-theme="light"] .tower-card [class*="bg-white/"]{background:var(--surface-2)!important}
+[data-theme="light"] .tower-card [class*="border-stone-"]{border-color:var(--border)!important}
+[data-theme="light"] .tower-bg .instrument{background:var(--surface);border-color:var(--border);color:var(--text)}
+[data-theme="light"] .tower-bg .instrument span,[data-theme="light"] .tower-bg .instrument small{color:var(--dim)}
+[data-theme="light"] .tower-bg .instrument strong{color:var(--text)}
+[data-theme="light"] .premium-empty,[data-theme="light"] .premium-error{background:var(--surface-2);color:var(--text);border-color:var(--border)}
+[data-theme="light"] .route-city,[data-theme="light"] .route-code{color:var(--text)}
+input::placeholder,textarea::placeholder{color:var(--dim);opacity:1}
+[data-theme="light"] input::placeholder,[data-theme="light"] textarea::placeholder{color:#6b5546;opacity:1}

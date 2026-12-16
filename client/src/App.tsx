@@ -134,7 +134,7 @@ type CaseSummary = ApiResponse<typeof api, "listCases">["cases"][number];
 type View = "notfound" | "home" | "dashboard" | "delayed" | "family" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "weather" | "login" | "register" | "forgot" | "reset" | "account";
 type AuthUser={id:number;email:string;name:string};
 async function authCall(path:string,body?:unknown){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error??"Request failed.");return j;}
-function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-[#1c1917] shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
+function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--text)] shadow-sm hover:border-[var(--accent)]" aria-label={`Back to previous page (you are on ${label})`}><ArrowLeft className="h-4 w-4" aria-hidden/> Back</button></div>;}
 function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" | "reset"; go: (v: View) => void; onDone: () => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -263,11 +263,11 @@ function AccountPage({user,go,onLogout,onDeleted}:{user:AuthUser|null;go:(v:View
 
 function NotificationsPanel(){
   const qc=useQueryClient();
-  const q=useQuery({queryKey:["notifications"],queryFn:()=>api.listNotifications({})});
+  const q=useQuery({queryKey:["notifications"],queryFn:()=>api.listNotifications({}),staleTime:0,refetchOnMount:"always",refetchOnWindowFocus:true});
   const items=q.data?.notifications??[];
-  return <section className="rounded-3xl border border-[var(--border)] bg-white p-5" aria-label="Notifications">
+  return <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5" aria-label="Notifications">
     <div className="flex items-center justify-between gap-2"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Notifications{q.data&&q.data.unread>0?` (${q.data.unread} new)`:""}</p>
-    {q.data&&q.data.unread>0?<button type="button" className="text-sm font-bold text-[var(--accent)]" onClick={async()=>{await api.markNotificationsRead({});void qc.invalidateQueries({queryKey:["notifications"]});}}>Mark all read</button>:null}</div>
+    {q.data&&q.data.unread>0?<button type="button" className="text-sm font-bold text-[var(--accent)]" onClick={async()=>{await api.markNotificationsRead({});await Promise.all([qc.invalidateQueries({queryKey:["notifications"]}),qc.invalidateQueries({queryKey:["dashboard"]}),qc.invalidateQueries({queryKey:["account"]})]);}}>Mark all read</button>:null}</div>
     <p className="mt-1 text-xs text-[var(--dim)]">In-app only — FogRescue does not email or message you.</p>
     {q.isLoading?<p className="mt-3 text-sm text-[var(--dim)]">Loading…</p>:items.length===0?<p className="mt-3 text-sm text-[var(--dim)]">No notifications yet. Deadline reminders for your cases will appear here.</p>:
     <ul className="mt-3 grid gap-2">{items.slice(0,8).map(n=><li key={n.id} className={`rounded-2xl border border-[var(--border)] px-3 py-2 text-sm ${n.read?"opacity-70":"bg-[var(--surface-2)]"}`}><p className="font-bold">{n.title}</p><p className="text-[var(--dim)]">{n.message}</p><p className="text-xs text-[var(--dim)]">{new Date(n.createdAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</p></li>)}</ul>}
@@ -844,6 +844,7 @@ function StatusPill({ status }: { status: string }) {
 function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missing?: string[]; readiness?: Readiness }) {
   const [lang, setLang] = useState<"en" | "hi">("en");
   const [gateAgent, setGateAgent] = useState(false);
+  const [verdictCopied, setVerdictCopied] = useState<"idle"|"copied"|"blocked">("idle");
   const ladder = [...verdict.items].sort((a, b) => ({ entitled: 0, ask: 1, uncertain: 1, not_entitled: 2 }[a.status] ?? 1) - ({ entitled: 0, ask: 1, uncertain: 1, not_entitled: 2 }[b.status] ?? 1));
   const hindi = verdict.hindi?.headline ? verdict.hindi : null;
   const iconFor = (s: string) =>
@@ -866,6 +867,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
             </div>
           ) : null}
         </div>
+        <button type="button" className="mt-3 inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--text)]" onClick={async () => { const text = [lang === "hi" && hindi ? hindi.headline : verdict.headline, lang === "hi" && hindi ? hindi.summary : verdict.summary, ...ladder.map((i) => `• ${i.title} (${i.status.replace("_", " ")})${i.clause ? ` — ${i.clause}` : ""}: ${i.detail}`), verdict.refundTimeline, verdict.disclaimer].filter(Boolean).join("\n\n"); try { await navigator.clipboard.writeText(text); setVerdictCopied("copied"); } catch { setVerdictCopied("blocked"); } }}><ClipboardCopy className="h-4 w-4" aria-hidden /> {verdictCopied === "copied" ? "Verdict copied!" : verdictCopied === "blocked" ? "Copy blocked — select text manually" : "Copy verdict"}</button>
         <h3 className="font-display mt-2 text-2xl leading-snug font-semibold text-white sm:text-3xl">{lang === "hi" && hindi ? hindi.headline : verdict.headline}</h3>
         <p className="mt-2 text-base leading-relaxed text-stone-300">{lang === "hi" && hindi ? hindi.summary : verdict.summary}</p>
         <div aria-label="Verdict receipt" className="verdict-receipt mt-4">
@@ -1098,7 +1100,7 @@ function ThemeToggle({ theme, onToggle }: { theme: ThemeMode; onToggle: () => vo
     <button type="button" onClick={onToggle} aria-pressed={dark}
       aria-label={dark ? "Dark mode — switch to light mode" : "Light mode — switch to dark mode"}
       className="theme-toggle">
-      <span>{dark ? "Dark" : "Light"}</span>
+      <span>{dark ? "Light mode" : "Dark mode"}</span>
       <span className="theme-toggle-track" aria-hidden><span className="theme-toggle-knob" aria-hidden /></span>
     </button>
   );
@@ -1407,10 +1409,10 @@ function ReportIssue({ compact = false }: { compact?: boolean } = {}) {
             </select>
           </label>
           <label className="grid gap-1 font-semibold text-[var(--text)]">Airline (optional)
-            <input aria-label="Airline" className={inputCls} maxLength={80} value={airline} onChange={(e) => setAirline(e.target.value)} placeholder="e.g. IndiGo" />
+            <input aria-label="Airline" className={inputCls} maxLength={80} value={airline} onChange={(e) => setAirline(e.target.value)} placeholder="Example only: IndiGo" />
           </label>
           <label className="grid gap-1 font-semibold text-[var(--text)]">What happened?
-            <textarea aria-label="Report detail" className={inputCls} rows={3} maxLength={500} value={detail} onChange={(e) => setDetail(e.target.value)} placeholder="e.g. Nodal officer email bounced on 13 Dec" />
+            <textarea aria-label="Report detail" className={inputCls} rows={3} maxLength={500} value={detail} onChange={(e) => setDetail(e.target.value)} placeholder="Example only: Nodal officer email bounced on 13 Dec" />
           </label>
           {error ? <p className="font-semibold text-red-600">{error}</p> : null}
           <div className="flex gap-2">
@@ -1952,6 +1954,9 @@ function CheckRights({
           className="space-y-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7"
           onSubmit={(e) => {
             e.preventDefault();
+            const missingFacts = [!facts.airline.trim() && "airline", !facts.flightNumber.trim() && "flight number", !facts.origin.trim() && "From airport", !facts.destination.trim() && "To airport", !facts.flightDate.trim() && "flight date"].filter(Boolean);
+            if (missingFacts.length) { setError(`Enter your ${missingFacts.join(", ")} first — FogRescue will not give a firm verdict without the airline and route. The grey text is only an example.`); return; }
+            setError("");
             check.mutate();
           }}
         >
@@ -1982,7 +1987,7 @@ function CheckRights({
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Airline">
-              <input {...FIELDS.checkRights.airline} aria-label="Airline" list="airlines" className={inputCls} value={facts.airline} onChange={(e) => set("airline", e.target.value)} placeholder="e.g. IndiGo" />
+              <input {...FIELDS.checkRights.airline} aria-label="Airline" list="airlines" className={inputCls} value={facts.airline} onChange={(e) => set("airline", e.target.value)} placeholder="Example only: IndiGo" />
               <datalist id="airlines">
                 {AIRLINES.map((a) => (
                   <option key={a} value={a} />
@@ -2027,15 +2032,15 @@ function CheckRights({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Flight duration (hours)" hint="Block time — decides meal & compensation tiers.">
-              <input {...FIELDS.checkRights.blockTimeHours} aria-label="Flight duration in hours" type="number" className={inputCls} value={facts.blockTimeHours ?? ""} onChange={(e) => set("blockTimeHours", num(e.target.value))} placeholder="e.g. 2.2" />
+              <input {...FIELDS.checkRights.blockTimeHours} aria-label="Flight duration in hours" type="number" className={inputCls} value={facts.blockTimeHours ?? ""} onChange={(e) => set("blockTimeHours", num(e.target.value))} placeholder="Example only: 2.2" />
             </Field>
             {facts.disruptionType === "delayed" ? (
               <Field label="Expected delay (hours)">
-                <input {...FIELDS.checkRights.delayHours} aria-label="Expected delay in hours" type="number" className={inputCls} value={facts.delayHours ?? ""} onChange={(e) => set("delayHours", num(e.target.value))} placeholder="e.g. 7" />
+                <input {...FIELDS.checkRights.delayHours} aria-label="Expected delay in hours" type="number" className={inputCls} value={facts.delayHours ?? ""} onChange={(e) => set("delayHours", num(e.target.value))} placeholder="Example only: 7" />
               </Field>
             ) : (
               <Field label="One-way basic fare + fuel charge (₹)" hint="Optional — caps compensation in non-weather cases.">
-                <input {...FIELDS.checkRights.fareInr} aria-label="One-way basic fare plus fuel charge in rupees" type="number" className={inputCls} value={facts.fareInr ?? ""} onChange={(e) => set("fareInr", num(e.target.value))} placeholder="e.g. 4500" />
+                <input {...FIELDS.checkRights.fareInr} aria-label="One-way basic fare plus fuel charge in rupees" type="number" className={inputCls} value={facts.fareInr ?? ""} onChange={(e) => set("fareInr", num(e.target.value))} placeholder="Example only: 4500" />
               </Field>
             )}
           </div>
@@ -2104,13 +2109,13 @@ function CheckRights({
             />
             {facts.downgraded ? (
               <Field label="Full ticket cost incl. taxes (₹)" hint="Para 3.5.1 base: domestic reimbursement is 75% of this.">
-                <input aria-label="Full ticket cost including taxes in rupees" type="number" min={0} max={10000000} step={1} inputMode="numeric" className={inputCls} value={facts.ticketCostInr ?? ""} onChange={(e) => set("ticketCostInr", num(e.target.value))} placeholder="e.g. 20000" />
+                <input aria-label="Full ticket cost including taxes in rupees" type="number" min={0} max={10000000} step={1} inputMode="numeric" className={inputCls} value={facts.ticketCostInr ?? ""} onChange={(e) => set("ticketCostInr", num(e.target.value))} placeholder="Example only: 20000" />
               </Field>
             ) : null}
           </div>
 
           <Field label="Reason in the airline's words" hint="Copy it exactly if you have it — it matters for the weather exception.">
-            <input {...FIELDS.checkRights.reasonText} aria-label="Reason in the airline's words" className={inputCls} value={facts.reasonText} onChange={(e) => set("reasonText", e.target.value)} placeholder="e.g. low visibility / fog at Delhi" />
+            <input {...FIELDS.checkRights.reasonText} aria-label="Reason in the airline's words" className={inputCls} value={facts.reasonText} onChange={(e) => set("reasonText", e.target.value)} placeholder="Example only: low visibility / fog at Delhi" />
           </Field>
           </> : null}
           <Segmented label="If you can choose: alternate flight or refund?" value={facts.preferredOption} onChange={(v) => set("preferredOption", v)} options={[{value:"alternate",label:"Alternate flight"},{value:"refund",label:"Full refund"},{value:"undecided",label:"Not decided"}]} />
@@ -2171,13 +2176,13 @@ function CheckRights({
                 </p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
                   <Field label="Full name as on ticket">
-                    <input {...FIELDS.createCase.passengerName} aria-label="Full name as on ticket" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name as on ticket — check this signs your letter" />
+                    <input {...FIELDS.createCase.passengerName} aria-label="Full name as on ticket" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name — this signs your letter" />
                   </Field>
                   <Field label="Your email / phone">
-                    <input {...FIELDS.createCase.contactEmail} aria-label="Your email or phone" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="For the letter signature" />
+                    <input {...FIELDS.createCase.contactEmail} aria-label="Your email or phone" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Example only: you@example.com or phone" />
                   </Field>
                   <Field label="PNR">
-                    <input {...FIELDS.createCase.pnr} aria-label="PNR" className={inputCls} value={pnr} onChange={(e) => setPnr(e.target.value.toUpperCase())} placeholder="e.g. X7K2PQ" />
+                    <input {...FIELDS.createCase.pnr} aria-label="PNR" className={inputCls} value={pnr} onChange={(e) => setPnr(e.target.value.toUpperCase())} placeholder="Example only: X7K2PQ" />
                   </Field>
                 </div>
                 <button type="button" disabled={save.isPending || flightDateInvalid || stale || isDemo} onClick={() => save.mutate()} className={cx(btnPrimary, "mt-5")}>
@@ -2887,7 +2892,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               rows={5}
               value={reply}
               onChange={(e) => setReply(e.target.value)}
-              placeholder="e.g. Dear Guest, due to low visibility your flight was cancelled. Refund will be processed as per policy…"
+              placeholder="Example only: Dear Guest, due to low visibility your flight was cancelled. Refund will be processed as per policy…"
             />
             <button
               type="button"
