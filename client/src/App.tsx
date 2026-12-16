@@ -32,6 +32,7 @@ SearchCheck,
 Send,
 Share2,
 ShieldCheck,
+Sparkles,
 Trash2,
 UserRound,
 UtensilsCrossed,
@@ -145,8 +146,18 @@ function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" 
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const title = { login: "Welcome back", register: "Create your account", forgot: "Forgot password", reset: "Reset password" }[mode];
+  // Validation state must never leak across auth routes (register -> forgot).
+  useEffect(() => { setErr(""); setMsg(""); setBusy(false); }, [mode]);
   const submit = async () => {
-    setBusy(true); setErr("");
+    // Validate on this page first: an empty submit must say what is
+    // missing, never flash "Please wait…" and silently reset.
+    const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+    if (mode === "register" && !name.trim()) { setErr("Enter your name."); return; }
+    if (mode !== "reset" && !emailOk) { setErr(email.trim() ? "Enter a valid email address." : "Enter your email address."); return; }
+    if (mode === "reset" && !token.trim()) { setErr("Paste the reset token from your email first."); return; }
+    if (mode !== "forgot" && !pw) { setErr("Enter your password."); return; }
+    if ((mode === "register" || mode === "reset") && pw.length < 8) { setErr("Password must be at least 8 characters."); return; }
+    setBusy(true); setErr(""); setMsg("");
     try {
       if (mode === "forgot") { const r = await authCall("/auth/forgot", { email }); setMsg(r.message + (r.devResetToken ? ` Dev reset token: ${r.devResetToken}` : "")); }
       else if (mode === "reset") { await authCall("/auth/reset", { token, password: pw }); setMsg("Password updated. Please log in."); }
@@ -167,7 +178,7 @@ function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" 
         <div className="mt-6 grid gap-4">
           {mode === "register" ? <Field label="Your name"><input aria-label="Your name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Your name" /></Field> : null}
           {mode !== "reset"
-            ? <Field label="Email" hint="The email you registered with."><input aria-label="Email" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" /></Field>
+            ? <Field label="Email" hint={mode === "register" ? "We will use this email for your account and password reset." : mode === "forgot" ? "The email you registered with — we send the reset link there." : "The email you registered with."}><input aria-label="Email" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" /></Field>
             : <Field label="Reset token"><input aria-label="Reset token" className={inputCls} value={token} onChange={(e) => setToken(e.target.value)} /></Field>}
           {mode !== "forgot" ? (
             <Field label="Password" hint={mode === "register" ? "At least 8 characters. Never share it with anyone." : "Your FogRescue password."}>
@@ -859,7 +870,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
     <section aria-label="DGCA decision cockpit verdict" className="decision-cockpit overflow-hidden rounded-[28px] border border-[var(--border)] bg-[var(--surface)] shadow-sm">
       <div className="cockpit-head px-5 py-5 sm:px-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="eyebrow text-amber-300">DGCA decision cockpit · CAR Section 3, Series M, Part IV</p>
+          <p className="eyebrow text-amber-300">{lang === "hi" ? "DGCA निर्णय · CAR Section 3, Series M, Part IV" : "DGCA decision cockpit · CAR Section 3, Series M, Part IV"}</p>
           {hindi ? (
             <div role="group" aria-label="Result language" className="flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
               <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")} className={cx("rounded-full px-3 py-1 text-sm font-bold", lang === "en" ? "bg-[var(--accent-strong)] text-[var(--on-accent)]" : "text-[var(--dim)]")}>English</button>
@@ -867,7 +878,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
             </div>
           ) : null}
         </div>
-        <button type="button" className="mt-3 inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--text)]" onClick={async () => { const text = [lang === "hi" && hindi ? hindi.headline : verdict.headline, lang === "hi" && hindi ? hindi.summary : verdict.summary, ...ladder.map((i) => `• ${i.title} (${i.status.replace("_", " ")})${i.clause ? ` — ${i.clause}` : ""}: ${i.detail}`), verdict.refundTimeline, verdict.disclaimer].filter(Boolean).join("\n\n"); try { await navigator.clipboard.writeText(text); setVerdictCopied("copied"); } catch { setVerdictCopied("blocked"); } }}><ClipboardCopy className="h-4 w-4" aria-hidden /> {verdictCopied === "copied" ? "Verdict copied!" : verdictCopied === "blocked" ? "Copy blocked — select text manually" : "Copy verdict"}</button>
+        <button type="button" className="mt-3 inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--text)]" onClick={async () => { const text = [lang === "hi" && hindi ? hindi.headline : verdict.headline, lang === "hi" && hindi ? hindi.summary : verdict.summary, ...ladder.map((i) => `• ${i.title} (${i.status.replace("_", " ")})${i.clause ? ` — ${i.clause}` : ""}: ${i.detail}`), verdict.refundTimeline, verdict.disclaimer].filter(Boolean).join("\n\n"); try { await navigator.clipboard.writeText(text); setVerdictCopied("copied"); } catch { setVerdictCopied("blocked"); } }}><ClipboardCopy className="h-4 w-4" aria-hidden /> {verdictCopied === "copied" ? (lang === "hi" ? "निर्णय कॉपी हो गया!" : "Verdict copied!") : verdictCopied === "blocked" ? (lang === "hi" ? "कॉपी नहीं हुआ — पाठ स्वयं चुनें" : "Copy blocked — select text manually") : (lang === "hi" ? "निर्णय कॉपी करें" : "Copy verdict")}</button>
         <h3 className="font-display mt-2 text-2xl leading-snug font-semibold text-white sm:text-3xl">{lang === "hi" && hindi ? hindi.headline : verdict.headline}</h3>
         <p className="mt-2 text-base leading-relaxed text-stone-300">{lang === "hi" && hindi ? hindi.summary : verdict.summary}</p>
         <div aria-label="Verdict receipt" className="verdict-receipt mt-4">
@@ -883,23 +894,23 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
         ) : null}
         {verdict.consistency?.status === "needs_information" ? (
           <div role="alert" className="cockpit-panel mt-3 border border-amber-300/60">
-            <p className="font-bold text-amber-200">Facts need correction — preview only, do not send a claim yet</p>
+            <p className="font-bold text-amber-200">{lang === "hi" ? "तथ्य ठीक करने हैं — केवल पूर्वावलोकन, अभी दावा न भेजें" : "Facts need correction — preview only, do not send a claim yet"}</p>
             <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-stone-200">{verdict.consistency.issues.map((i) => <li key={i}>{i}</li>)}</ul>
           </div>
         ) : null}
         {verdict.statedReason ? (
           <p className="cockpit-panel mt-3 text-sm leading-relaxed">
-            <strong className="text-white">Airline's stated reason:</strong> {verdict.statedReason}
+            <strong className="text-white">{lang === "hi" ? "एयरलाइन द्वारा बताया गया कारण:" : "Airline's stated reason:"}</strong> {verdict.statedReason}
             {verdict.extraordinary
-              ? " — the no-compensation answer holds only if this was the real, recorded cause of your flight's disruption."
+              ? (lang === "hi" ? " — मुआवज़ा न मिलने का उत्तर तभी सही है जब यही आपकी उड़ान की असली, दर्ज वजह हो।" : " — the no-compensation answer holds only if this was the real, recorded cause of your flight's disruption.")
               : ""}
           </p>
         ) : null}
         {verdict.evidenceStrength && verdict.evidenceStrength.note ? (
           <div className="cockpit-panel mt-3">
             <p className="flex flex-wrap items-center gap-2 text-sm">
-              <strong>Legal facts recorded: {verdict.evidenceStrength.level}</strong> <span className="text-stone-400">(documents attached and AirSewa readiness are counted separately below)</span>
-              <span className="evidence-count">{missing && missing.length > 0 ? `${missing.length} item${missing.length === 1 ? "" : "s"} still to collect` : "No missing evidence listed"}</span>
+              <strong>{lang === "hi" ? `दर्ज कानूनी तथ्य: ${verdict.evidenceStrength.level}` : `Legal facts recorded: ${verdict.evidenceStrength.level}`}</strong> <span className="text-stone-400">{lang === "hi" ? "(दस्तावेज़ और AirSewa तैयारी नीचे अलग से गिनी जाती है)" : "(documents attached and AirSewa readiness are counted separately below)"}</span>
+              <span className="evidence-count">{missing && missing.length > 0 ? (lang === "hi" ? `${missing.length} चीज़ें अभी जुटानी हैं` : `${missing.length} item${missing.length === 1 ? "" : "s"} still to collect`) : (lang === "hi" ? "कोई सबूत बाकी नहीं बताया गया" : "No missing evidence listed")}</span>
             </p>
             <p className="mt-1.5 text-sm leading-relaxed text-stone-300">{verdict.evidenceStrength.note} Shown as a checklist, not a score — a percentage would pretend to a precision the facts do not support.</p>
           </div>
@@ -918,14 +929,14 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
         ) : null}
         {verdict.skeptic?.note ? (
           <div aria-label="Airline claim versus DGCA" className="cockpit-panel mt-3">
-            <p className="text-sm font-bold">Airline said vs inferred — do not just take the airline's word</p>
+            <p className="text-sm font-bold">{lang === "hi" ? "एयरलाइन ने कहा बनाम तथ्यों से निकला निष्कर्ष — केवल एयरलाइन की बात न मानें" : "Airline said vs inferred — do not just take the airline's word"}</p>
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg bg-[var(--surface-2)] px-3 py-2.5 text-[var(--text)]">
-                <p className="text-xs font-bold tracking-wide uppercase text-[var(--dim)]">Airline said</p>
+                <p className="text-xs font-bold tracking-wide uppercase text-[var(--dim)]">{lang === "hi" ? "एयरलाइन ने कहा" : "Airline said"}</p>
                 <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm">{verdict.skeptic.airlineClaims.map((c)=><li key={c}>{c}</li>)}</ul>
               </div>
               <div className="rounded-lg bg-[var(--good-bg)] px-3 py-2.5 text-[var(--text)]">
-                <p className="text-xs font-bold tracking-wide uppercase text-[var(--dim)]">Inferred from your confirmed facts + DGCA</p>
+                <p className="text-xs font-bold tracking-wide uppercase text-[var(--dim)]">{lang === "hi" ? "आपके पुष्ट तथ्यों + DGCA से निष्कर्ष" : "Inferred from your confirmed facts + DGCA"}</p>
                 <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm">{verdict.skeptic.dgcaRequires.map((c)=><li key={c}>{c}</li>)}</ul>
               </div>
             </div>
@@ -934,7 +945,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
         ) : null}
         {readiness ? (
           <div aria-label="AirSewa evidence readiness" className="cockpit-panel mt-3">
-            <p className="flex flex-wrap items-center gap-2 text-sm"><strong>AirSewa evidence checklist: {readiness.checklist.filter((c) => c.done).length} of {readiness.checklist.length} ready</strong><span className="evidence-count">{readiness.level.replace("_"," ")}</span></p>
+            <p className="flex flex-wrap items-center gap-2 text-sm"><strong>{lang === "hi" ? `AirSewa सबूत सूची: ${readiness.checklist.filter((c) => c.done).length} / ${readiness.checklist.length} तैयार` : `AirSewa evidence checklist: ${readiness.checklist.filter((c) => c.done).length} of ${readiness.checklist.length} ready`}</strong><span className="evidence-count">{readiness.level.replace("_"," ")}</span></p>
             <ul className="mt-2 space-y-1 text-sm">
               {readiness.checklist.map((c)=>(<li key={c.label} className="flex gap-2">{c.done?<Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden />:<X className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden />}<span>{c.label}{c.done?"":<span className="text-stone-300"> — {c.hint}</span>}</span></li>))}
             </ul>
@@ -943,24 +954,24 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2 px-5 pt-4 sm:px-7">
-        <FreshnessBadge label={`Source: DGCA CAR · Rules verified ${verdict.verifiedOn}`} />
+        <FreshnessBadge label={lang === "hi" ? `स्रोत: DGCA CAR · नियम सत्यापित ${verdict.verifiedOn}` : `Source: DGCA CAR · Rules verified ${verdict.verifiedOn}`} />
         <span className="text-xs font-semibold text-[var(--dim)]">{verdict.rulesVersion}</span>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4 sm:px-7">
         <p className="text-sm font-extrabold">{lang === "hi" ? "अधिकारों की सूची (विवरण अंग्रेज़ी में — हिंदी सारांश ऊपर है)" : "Entitlement ladder"} <span className="font-semibold text-[var(--dim)]">{lang === "hi" ? "— सबसे मज़बूत पहले" : "— strongest first"}</span></p>
-        <button type="button" onClick={() => setGateAgent(true)} className={btnGhost}>Show gate agent</button>
+        <button type="button" onClick={() => setGateAgent(true)} className={btnGhost}>{lang === "hi" ? "गेट एजेंट को दिखाएँ" : "Show gate agent"}</button>
       </div>
       {gateAgent ? (
         <div role="dialog" aria-label="Show gate agent card" className="gate-agent-card mx-5 mt-3 sm:mx-7">
-          <p className="text-xs font-extrabold tracking-widest text-amber-300 uppercase">Show this to the gate agent · No PNR on this card</p>
+          <p className="text-xs font-extrabold tracking-widest text-amber-300 uppercase">{lang === "hi" ? "यह गेट एजेंट को दिखाएँ · इस कार्ड पर PNR नहीं है" : "Show this to the gate agent · No PNR on this card"}</p>
           <p className="font-display mt-2 text-2xl font-semibold text-white">{verdict.headline}</p>
           <ul className="mt-3 grid gap-2">
             {ladder.filter((i) => i.status === "entitled" || i.status === "ask").map((i) => (
               <li key={i.title} className="rounded-2xl bg-white/10 px-4 py-3 text-white"><strong>{i.title}</strong> <span className="flight-data text-sm text-amber-200">{i.clause}</span><span className="mt-0.5 block text-sm text-stone-200">{i.detail}</span></li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-stone-300">Please confirm the recorded cause of this disruption in writing. Rules verified {verdict.verifiedOn}.</p>
-          <button type="button" onClick={() => setGateAgent(false)} className="mt-4 min-h-[48px] rounded-full bg-amber-400 px-5 font-extrabold text-[#1a1205]">Close gate agent card</button>
+          <p className="mt-3 text-sm text-stone-300">{lang === "hi" ? `कृपया इस बाधा की दर्ज वजह लिखित में बताएँ। नियम सत्यापित ${verdict.verifiedOn}।` : `Please confirm the recorded cause of this disruption in writing. Rules verified ${verdict.verifiedOn}.`}</p>
+          <button type="button" onClick={() => setGateAgent(false)} className="mt-4 min-h-[48px] rounded-full bg-amber-400 px-5 font-extrabold text-[#1a1205]">{lang === "hi" ? "कार्ड बंद करें" : "Close gate agent card"}</button>
         </div>
       ) : null}
       <ol aria-label="Your entitlements, clause by clause" className="entitlement-ladder grid gap-3 px-5 py-4 sm:px-7">
@@ -1103,6 +1114,42 @@ function ThemeToggle({ theme, onToggle }: { theme: ThemeMode; onToggle: () => vo
       <span>{dark ? "Light mode" : "Dark mode"}</span>
       <span className="theme-toggle-track" aria-hidden><span className="theme-toggle-knob" aria-hidden /></span>
     </button>
+  );
+}
+
+function HelpAssistant({ go }: { go: (v: View) => void }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open ]);
+  const jump = (v: View) => { setOpen(false); go(v); };
+  return (
+    <div className="help-assistant">
+      {open ? (
+        <section role="dialog" aria-label="FogRescue assistant" className="help-assistant-panel">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl font-semibold">FogRescue Assistant</h2>
+              <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">Quick help, one step at a time. DGCA rules decide your rights — never AI guesswork, and nothing is sent for you.</p>
+            </div>
+            <button type="button" aria-label="Close assistant" onClick={() => setOpen(false)} className="shrink-0 rounded-full border border-[var(--border)] p-2"><X className="h-4 w-4" aria-hidden /></button>
+          </div>
+          <div className="mt-4 grid gap-2">
+            <button type="button" onClick={() => jump("check")} className={btnPrimary}>Check my rights</button>
+            <button type="button" onClick={() => jump("delayed")} className={btnGhost}>My flight is delayed</button>
+            <button type="button" onClick={() => jump("weather")} className={btnGhost}>Fog watch</button>
+            <button type="button" onClick={() => jump("rights")} className={btnGhost}>Read the DGCA guide</button>
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">In a panic? Go home and paste the airline SMS — it is read on your device and your name/PNR are removed.</p>
+        </section>
+      ) : null}
+      <button type="button" aria-expanded={open} aria-label={open ? "Close AI Assistant" : "Open AI Assistant"} onClick={() => setOpen((v) => !v)} className="help-assistant-btn">
+        <Sparkles className="h-5 w-5" aria-hidden /> Assistant
+      </button>
+    </div>
   );
 }
 
@@ -1318,7 +1365,7 @@ export function App() {
           onSaved={openCase}
         />
       ) : null}
-      {view === "login" || view === "register" || view === "forgot" || view === "reset" ? <AuthPage mode={view} go={go} onDone={() => { queryClient.removeQueries({ queryKey: ["cases"] }); queryClient.removeQueries({ queryKey: ["reminders"] }); queryClient.removeQueries({ queryKey: ["dashboard"] }); queryClient.removeQueries({ queryKey: ["case"] }); void account.refetch(); go("account"); }} /> : null}
+      {view === "login" || view === "register" || view === "forgot" || view === "reset" ? <AuthPage key={view} mode={view} go={go} onDone={() => { queryClient.removeQueries({ queryKey: ["cases"] }); queryClient.removeQueries({ queryKey: ["reminders"] }); queryClient.removeQueries({ queryKey: ["dashboard"] }); queryClient.removeQueries({ queryKey: ["case"] }); void account.refetch(); go("account"); }} /> : null}
       {view === "account" ? <AccountPage user={account.data?.user ?? null} go={go} onLogout={async () => { await authCall("/auth/logout", {}); queryClient.clear(); await account.refetch(); go("home"); }} onDeleted={async () => { queryClient.clear(); await account.refetch(); go("home"); }} /> : null}
       {view === "cases" ? <CasesList onOpen={openCase} onCheck={() => go("check")} onLogin={() => go("login")} /> : null}
       {view === "case" && selectedCase != null ? (
@@ -1329,6 +1376,7 @@ export function App() {
       {view === "privacy" || view === "terms" || view === "disclaimer" ? <LegalPage section={view} /> : null}
 
       </div>
+      {view !== "family" ? <HelpAssistant go={go} /> : null}
       {view !== "family" ? <nav aria-label="Mobile" className="bottom-nav bottom-nav-safe fixed inset-x-3 z-40 grid grid-cols-5 rounded-[26px] p-1.5 sm:hidden">
         {([["home","Home",House],["delayed","Delayed",Plane],["check","Check",SearchCheck],["cases","Cases",FolderOpen],[authPending?"home":account.data?.user?"account":"login",authPending?"Checking":account.data?.user?"Account":"Log in",UserRound]] as const).map(([v,label,Icon])=>(
           <button key={label} type="button" onClick={()=>go(v as View)} aria-current={view===v?"page":undefined} className={cx("mobile-companion-btn flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[20px] px-2 py-2 text-[11px] font-bold", view===v && "mobile-companion-active")}><Icon className="h-5 w-5" aria-hidden/>{label}</button>))}
@@ -1849,7 +1897,7 @@ function CheckRights({
 }) {
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
   const [result, setResult] = useState<{ verdict: Verdict; missing: string[]; readiness: Readiness; hindiLetter: string; fingerprint: string; snapshotFacts: Facts; identity: string } | null>(null);
-  const isDemo = /^XX[- ]?0+$/i.test(facts.flightNumber.trim()) || source === "demo";
+  const isDemo = /^XX[- ]?0+$/i.test(facts.flightNumber.trim());
   const [hindiCopied, setHindiCopied] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -1937,7 +1985,7 @@ function CheckRights({
         <div className="mt-6 flex items-start gap-3 rounded-3xl border border-[var(--warn)] bg-[var(--warn-bg)] px-5 py-4" role="note" aria-label="Confirm the extracted details">
           <SearchCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--warn)]" aria-hidden />
           <div className="min-w-0 flex-1">
-            <p className="font-bold text-[var(--text)]">{source === "demo" ? "DEMO example — not your flight. Change the flight number to your own before saving." : source === "flight_number" ? "You typed the flight number — please confirm the rest before the verdict." : source === "boarding_pass" ? "We read these details from your boarding pass on this device — please confirm them." : source === "screenshot" ? "We read these details from your screenshot on this device — please confirm them." : "We read these details from your message on this device; name/PNR/email/phone were removed — please confirm them before the verdict."}</p>
+            <p className="font-bold text-[var(--text)]">{isDemo ? "DEMO example — not your flight. Change the flight number to your own before saving." : source === "flight_number" ? "You typed the flight number — please confirm the rest before the verdict." : source === "boarding_pass" ? "We read these details from your boarding pass on this device — please confirm them." : source === "screenshot" ? "We read these details from your screenshot on this device — please confirm them." : "We read these details from your message on this device; name/PNR/email/phone were removed — please confirm them before the verdict."}</p>
             <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
               A wrong date, flight number, or reason produces a wrong legal answer.{autoCheck ? " You already confirmed once, so the verdict below ran from those confirmed facts — change anything and it is marked stale until you re-run." : " The rules only run when you tap “Show my rights”."} These fields were missing or unclear — check them first:{" "}
               <strong className="text-[var(--text)]">{extractionNotes.join(", ")}</strong>.
@@ -1995,7 +2043,7 @@ function CheckRights({
               </datalist>
             </Field>
             <Field label="Flight number">
-              <input {...FIELDS.checkRights.flightNumber} aria-label="Flight number" className={inputCls} value={facts.flightNumber} onChange={(e) => set("flightNumber", e.target.value)} placeholder="Example only: XX-0000" />
+              <input {...FIELDS.checkRights.flightNumber} aria-label="Flight number" className={inputCls} value={facts.flightNumber} onChange={(e) => { const v = e.target.value; set("flightNumber", v); if (isDemo && !/^XX[- ]?0+$/i.test(v.trim()) && /XX[- ]?0+/i.test(evidence)) setEvidence(""); }} placeholder="Example only: XX-0000" />
             </Field>
             <Field label="From">
               <input {...FIELDS.checkRights.origin} aria-label="From airport or city" className={inputCls} value={facts.origin} onChange={(e) => set("origin", e.target.value)} placeholder="Example only: Delhi (DEL)" />

@@ -61,7 +61,8 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
   const [evidence, setEvidence] = useState("");
   const [source, setSource] = useState("manual");
   const [flightError, setFlightError] = useState("");
-  const [error, setError] = useState("");
+  const [smsError, setSmsError] = useState("");
+  const [mediaError, setMediaError] = useState("");
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrStatus, setOcrStatus] = useState("");
   const [scanning, setScanning] = useState(false);
@@ -82,25 +83,26 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
     setSource(p.isDemo ? "demo" : src);
     setParsed(p);
     setEvidence(ev);
-    setError("");
+    setSmsError(""); setMediaError("");
     requestAnimationFrame(() =>
       document.getElementById("panic-confirm")?.scrollIntoView({ behavior: "smooth", block: "center" }));
   };
 
   const fromFlightNumber = () => {
     const p = parseFlightNumberInput(flightInput, addDaysIso(todayIso, dayOffset));
-    if (!p) { setFlightError("Type the flight number like 6E 2341 — it is on your ticket and the airport screen."); return; }
+    if (!p) { setFlightError(flightInput.trim() ? "That flight number does not look right — type it like 6E 2341, as on your ticket." : "Enter your flight number first — like 6E 2341, on your ticket and the airport screen."); document.getElementById("panic-flight-number")?.focus(); return; }
     setFlightError(""); showParsed(p, "", "flight_number");
   };
 
   const fromText = (raw: string) => {
     if (raw.trim().length < 10) {
-      setError("Paste the airline's cancellation or delay message first — or tap “Try a DEMO sample message”.");
+      setSmsError("Paste the airline's cancellation or delay message first — or tap “Try a DEMO sample message” below.");
+      document.getElementById("sms-input")?.focus();
       return;
     }
     const p = parsePanicText(raw, todayIso);
     if (!p.flightNumber && !p.disruptionType) {
-      setError("We could not spot flight details in that text on this device. Try just the flight number above, or enter details manually.");
+      setSmsError("We could not spot flight details in that text on this device. Try just the flight number above, or enter details manually.");
       return;
     }
     const scrubbed = scrubPanicText(raw);
@@ -112,8 +114,8 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
   const onScreenshot = async (file: File | undefined) => {
     if (!file) return;
     const problem = validateScreenshotFile(file);
-    if (problem) { setError(problem); return; }
-    setError(""); setOcrBusy(true); setOcrStatus("Reading screenshot on your device…");
+    if (problem) { setMediaError(problem); return; }
+    setMediaError(""); setOcrBusy(true); setOcrStatus("Reading screenshot on your device…");
     try {
       const textFromImage = await ocrScreenshot(file, (pr) =>
         setOcrStatus(`Reading screenshot on your device… ${Math.round(pr.progress * 100)}%`));
@@ -123,7 +125,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
       fromText(scrubbed); setSource("screenshot");
     } catch (e) {
       setOcrStatus("");
-      setError(e instanceof Error ? e.message : "Could not read that screenshot. Paste the message text instead.");
+      setMediaError(e instanceof Error ? e.message : "Could not read that screenshot. Paste the message text instead.");
     } finally { setOcrBusy(false); }
   };
 
@@ -137,26 +139,26 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
 
   const onQrImage = async (file: File | undefined) => {
     if (!file) return;
-    setError("");
+    setMediaError("");
     try {
       const bitmap = await createImageBitmap(file);
       const raw = await decodeBarcode(bitmap);
       if (!raw) {
-        setError("No boarding-pass code could be read in this browser. Upload a screenshot instead — it is read on your device.");
+        setMediaError("No boarding-pass code could be read in this browser. Upload a screenshot instead — it is read on your device.");
         return;
       }
       const p = parseBoardingPass(raw, todayIso) ?? parsePanicText(raw, todayIso);
       showParsed(p, "", "boarding_pass");
     } catch {
-      setError("Could not read that image. Upload a screenshot of the ticket instead.");
+      setMediaError("Could not read that image. Upload a screenshot of the ticket instead.");
     }
   };
 
   const startScan = async () => {
-    setError("");
+    setMediaError("");
     const Detector = (window as unknown as { BarcodeDetector?: unknown }).BarcodeDetector;
     if (!Detector || !navigator.mediaDevices?.getUserMedia) {
-      setError("Camera scanning is not supported in this browser. Upload a photo of the boarding pass instead — it is read on your device.");
+      setMediaError("Camera scanning is not supported in this browser. Upload a photo of the boarding pass instead — it is read on your device.");
       return;
     }
     try {
@@ -176,7 +178,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
         }
       }, 600);
     } catch {
-      setError("Camera permission was not given. Upload a photo of the boarding pass instead.");
+      setMediaError("Camera permission was not given. Upload a photo of the boarding pass instead.");
     }
   };
 
@@ -204,10 +206,10 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
           <h3 className="flex items-center gap-2 font-extrabold text-[var(--text)]"><Plane className="h-5 w-5 text-[var(--accent)]" aria-hidden /> Just the flight number</h3>
           <p className="mt-1 text-sm text-[var(--dim)]">It is on your ticket and the airport screen.</p>
           <label htmlFor="panic-flight-number" className="mt-3 block text-sm font-bold text-[var(--text)]">Flight number</label>
-          <input id="panic-flight-number" value={flightInput} onChange={(e) => setFlightInput(e.target.value)}
+          <input id="panic-flight-number" value={flightInput} onChange={(e) => { setFlightInput(e.target.value); if (flightError) setFlightError(""); }}
             onKeyDown={(e) => { if (e.key === "Enter") fromFlightNumber(); }}
-            placeholder="Example only: 6E 2341" autoComplete="off" className={`${inputCls} mt-1.5 flight-data`} />
-          {flightError ? <p role="alert" className="mt-2 text-sm font-semibold text-[var(--bad)]">{flightError}</p> : null}
+            placeholder="Example only: 6E 2341" autoComplete="off" aria-invalid={!!flightError || undefined} aria-describedby={flightError ? "panic-flight-error" : undefined} className={`${inputCls} mt-1.5 flight-data`} />
+          {flightError ? <p id="panic-flight-error" role="alert" className="mt-2 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-bold text-[var(--bad)]">{flightError}</p> : null}
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Flight day">
             {([[0, "Today"], [1, "Tomorrow"], [-1, "Yesterday"]] as const).map(([off, label]) => { const iso=addDaysIso(todayIso,off); const d=new Date(`${iso}T12:00:00+05:30`).toLocaleDateString("en-IN",{day:"numeric",month:"short",timeZone:"Asia/Kolkata"}); return (
               <button key={label} type="button" aria-pressed={dayOffset === off} onClick={() => setDayOffset(off)} className={chipCls(dayOffset === off)}>{label} · {d}</button>
@@ -224,9 +226,10 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
           <label htmlFor="sms-input" className="mt-3 flex items-center gap-2 text-sm font-bold text-[var(--text)]">
             <Sparkles className="h-4 w-4 text-[var(--accent)]" aria-hidden /> Paste your cancellation / delay SMS or email
           </label>
-          <textarea id="sms-input" value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={3000}
+          <textarea id="sms-input" value={text} onChange={(e) => { setText(e.target.value); if (smsError) setSmsError(""); }} rows={3} maxLength={3000}
             placeholder="Example only (fictional): Dear Passenger, your flight XX-0000 Delhi to Hyderabad has been cancelled due to low visibility…"
-            className={`${inputCls} mt-1.5`} />
+            aria-invalid={!!smsError || undefined} aria-describedby={smsError ? "panic-sms-error" : undefined} className={`${inputCls} mt-1.5`} />
+          {smsError ? <p id="panic-sms-error" role="alert" className="mt-2 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-bold text-[var(--bad)]">{smsError}</p> : null}
           {text.trim().length >= 10 ? (() => { const tri = parsePanicText(text, todayIso);
             const pnr = /\bPNR\s*(?:is\s*)?[:#-]?\s*([A-Z0-9]{5,8})\b/i.exec(text)?.[1];
             const mask = (_v: string) => "••••••";
@@ -250,7 +253,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
             <button type="button" onClick={() => fromText(text)} className={primaryCls}>
               Read on my device <ArrowRight className="h-5 w-5" aria-hidden />
             </button>
-            <button type="button" onClick={() => { setText(sampleSms); setError(""); }} className={ghostCls}>
+            <button type="button" onClick={() => { setText(sampleSms); setSmsError(""); }} className={ghostCls}>
               Try a DEMO sample message
             </button>
           </div>
@@ -281,10 +284,10 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
             </div>
           ) : null}
           {ocrStatus ? <p role="status" className="mt-2 text-sm font-semibold text-[var(--dim)]">{ocrStatus}</p> : null}
+          {mediaError ? <p role="alert" className="mt-2 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-bold text-[var(--bad)]">{mediaError}</p> : null}
         </section>
       </div>
 
-      {error ? <p role="alert" className="mt-3 text-sm font-semibold text-[var(--bad)]">{error}</p> : null}
 
       {parsed ? (
         <section id="panic-confirm" aria-label="Confirm your flight" className="mt-5 scroll-mt-24 rounded-3xl border-2 border-[var(--accent)] bg-[var(--surface)] p-4 sm:p-5">

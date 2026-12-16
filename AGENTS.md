@@ -402,3 +402,19 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   light-mode overrides for stone/red/emerald/amber text, white/5 panels,
   stone borders, instruments, premium empty/error. Tests
   tests/gemini-review.test.ts.
+- 12-bug round (16 Dec 2026): home panic validation is inline + focused
+  (flight/SMS/media errors in their own sections, aria-describedby, clear
+  on typing — never a silent empty submit or a far-away error); auth
+  validates empty/invalid email, name, password, reset token before any
+  request and AuthPage is keyed by mode + clears err/msg on mode change
+  (no register->forgot leak), register email helper is register-specific;
+  DEMO is a property of the XX-0000 flight number only (editing to a real
+  flight clears the demo banner/save block and drops demo evidence);
+  FogRescue Assistant floating button opens a real deterministic help
+  panel (aria-expanded/dialog, Escape/close, bottom offset clears the
+  mobile bottom nav; DGCA rules decide, never AI guesswork); Delayed
+  empty-state light contrast, shorter placeholders + smaller placeholder
+  font; Hindi verdict labels (stated reason, legal facts, copy, gate
+  agent, AirSewa checklist, freshness); 3D pins BOM/PNQ + BLR/MAA spread
+  with smaller chips; hero frame reserves caption space so the artwork
+  watermark is not clipped. Tests tests/bug12.test.ts.

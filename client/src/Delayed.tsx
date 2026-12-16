@@ -81,7 +81,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
           <section aria-label="Your flight" className="tower-card p-5 sm:p-6">
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-white"><Plane className="h-5 w-5 text-amber-300" aria-hidden /> Your flight</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <label className={label}>Airline<input aria-label="Airline" className={input} value={airline} onChange={(e) => setAirline(e.target.value)} placeholder="Example only: airline name" /></label>
+              <label className={label}>Airline<input aria-label="Airline" className={input} value={airline} onChange={(e) => setAirline(e.target.value)} placeholder="Example only: IndiGo" /></label>
               <label className={label}>Flight number<input aria-label="Flight number" className={`${input} flight-data`} value={flightNumber} onChange={(e) => setFlightNumber(e.target.value.toUpperCase())} placeholder="Example only: XX0000" /></label>
               <label className={label}>Flight date (DD/MM/YYYY)<input aria-label="Flight date (DD/MM/YYYY)" aria-invalid={flightDateText !== "" && !flightDate || undefined} inputMode="numeric" autoComplete="off" placeholder="DD/MM/YYYY" className={`${input} flight-data`} value={flightDateText} onChange={(e) => { setFlightDateText(e.target.value); setFlightDate(parseDdMm(e.target.value)); }} /><span className="text-xs font-semibold text-stone-400">{flightDate ? `We read this as ${spelled(flightDate)}.` : flightDateText ? `“${flightDateText}” is not a real calendar date. Use DD/MM/YYYY, day first — for example 15/12/2026.` : "Indian format DD/MM/YYYY: day first, then month. Nothing is pre-filled."}</span></label>
               <label className={label}>What happened?
@@ -97,7 +97,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
                   <option value="technical">Technical</option><option value="crew_operations">Crew / operations</option>
                 </select></label>
               <label className={label}>Family member name (optional)<input aria-label="Family member name" className={input} value={familyName} onChange={(e) => setFamilyName(e.target.value)} placeholder="Example only: family" /></label>
-              <label className={label}>New arrival time airline told you (optional)<input aria-label="Revised arrival time" className={input} value={etaText} onChange={(e) => setEtaText(e.target.value)} placeholder="Example only: 1:05 PM today" /></label>
+              <label className={label}>New arrival time airline told you (optional)<input aria-label="Revised arrival time" className={input} value={etaText} onChange={(e) => setEtaText(e.target.value)} placeholder="Example only: 1:05 PM" /></label>
             </div>
             <p className="mt-3 text-xs text-stone-400">Your entries stay on this page; use Check my rights for the full verdict. Do not enter your PNR here — this page never needs it, and family messages never contain it.</p>
             {formError ? <p role="alert" className="mt-3 font-semibold text-red-300">{formError}</p> : null}
