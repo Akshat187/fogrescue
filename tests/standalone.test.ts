@@ -453,9 +453,25 @@ test("round 3: wrong-token lockout and per-device AI limit", async () => {
         /no longer exists/,
       );
     }
-    // Even the correct token is now locked for the window.
+    // Privacy fix (16 Dec 2026): this case is account-owned, so even the
+    // correct token never opens it for a guest/other account.
     await assert.rejects(
       () => dispatchAction(Actions, attacker, "getCase", { id: created.id, accessToken: created.accessToken }),
+      /no longer exists/,
+    );
+    // Wrong-token lockout still guards unowned legacy guest cases.
+    const legacy = database.sqlite
+      .prepare("INSERT INTO cases (title, access_token, owner_id, created_at, updated_at) VALUES (?,?,?,?,?)")
+      .run("Legacy guest case", "legacy-token", null, Date.now(), Date.now());
+    const legacyId = Number(legacy.lastInsertRowid);
+    for (let i = 0; i < 10; i++) {
+      await assert.rejects(
+        () => dispatchAction(Actions, attacker, "getCase", { id: legacyId, accessToken: `wrong-${i}` }),
+        /no longer exists/,
+      );
+    }
+    await assert.rejects(
+      () => dispatchAction(Actions, attacker, "getCase", { id: legacyId, accessToken: "legacy-token" }),
       /Too many wrong access-key attempts/,
     );
 
