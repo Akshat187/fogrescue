@@ -272,6 +272,10 @@ export function DashboardPage({
   const q = useQuery({
     queryKey: ["dashboard", accessTokens.length],
     queryFn: () => api.getDashboard({ accessTokens }),
+    // Next steps must never be stale: always refetch when the dashboard is
+    // opened again after a case stage/reply change elsewhere.
+    staleTime: 0,
+    refetchOnMount: "always",
   });
   const [msg, setMsg] = useState("");
   const savePrefs = useMutation({

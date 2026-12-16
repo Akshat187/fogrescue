@@ -73,14 +73,15 @@ export function extractEvidenceFallback(text: string): ExtractedEvidence {
   );
   const airportRoute = text.match(/\b([A-Z]{3})\s*(?:→|->|-|to)\s*([A-Z]{3})\b/);
   const pnr = text.match(/\bPNR(?:\s*(?:is|:|-))?\s*([A-Z0-9]{5,8})\b/i)?.[1]?.toUpperCase() ?? null;
+  const to24 = (h: number, mer?: string) => !mer ? h : /^p/i.test(mer) ? (h % 12) + 12 : h % 12;
   const labelled = (labels: string) => {
-    const re = new RegExp(`\\b(?:${labels})\\b[^0-9]{0,24}([01]?\\d|2[0-3]):([0-5]\\d)\\b`, "gi");
+    const re = new RegExp(`\\b(?:${labels})\\b[^0-9]{0,24}([01]?\\d|2[0-3])[:.]([0-5]\\d)\\s*(am|pm)?\\b`, "gi");
     let found: string | null = null;
-    for (const m of text.matchAll(re)) found = `${m[1]!.padStart(2, "0")}:${m[2]}`;
+    for (const m of text.matchAll(re)) found = `${String(to24(Number(m[1]), m[3])).padStart(2, "0")}:${m[2]}`;
     return found;
   };
-  let scheduled = labelled("scheduled(?: departure)?|original(?: departure)?|departure was|was scheduled");
-  let revised = labelled("revised(?: departure| time)?|new departure|estimated departure|now departing|departure revised to|rescheduled to");
+  let scheduled = labelled("scheduled(?: departure)?|original(?: departure)?|departure was|was scheduled|std|scheduled time of departure");
+  let revised = labelled("revised(?: departure| time)?|new departure|estimated departure|now departing(?: at)?|departure revised to|rescheduled to|etd|estimated time of departure|will now depart(?: at)?|now at");
   if (!scheduled || !revised) {
     const pair = [...text.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\s*(?:→|->|to)\s*([01]?\d|2[0-3]):([0-5]\d)\b/g)].at(-1);
     if (pair && /delay|revised|reschedul/i.test(text)) {
@@ -93,8 +94,12 @@ export function extractEvidenceFallback(text: string): ExtractedEvidence {
   const explicitDelay = (() => {
     const hm = [...text.toLowerCase().matchAll(/\bdelay(?:ed)?\b[^.]{0,24}?(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)\b(?:\s*(?:and\s*)?(\d{1,2})\s*(?:m|min|mins|minutes))?/g)].at(-1);
     if (hm) return Number(hm[1]) + (hm[2] ? Number(hm[2]) / 60 : 0);
+    const compact = [...text.toLowerCase().matchAll(/\b(\d{1,2})\s*h\s*(\d{1,2})\s*m(?:in)?\b/g)].at(-1);
+    if (compact && /delay/i.test(text)) return Number(compact[1]) + Number(compact[2]) / 60;
     const mm = [...text.toLowerCase().matchAll(/\bdelay(?:ed)?\b[^.]{0,24}?(\d+)\s*(?:m|min|mins|minutes)\b/g)].at(-1);
-    return mm ? Number(mm[1]) / 60 : null;
+    if (mm) return Number(mm[1]) / 60;
+    const md = [...text.toLowerCase().matchAll(/\b(\d+)\s*(?:-| )?(?:minute|min)s?\s+delay/g)].at(-1);
+    return md ? Number(md[1]) / 60 : null;
   })();
   const delayHours = explicitDelay != null && explicitDelay > 0 && explicitDelay <= 96
     ? Math.round(explicitDelay * 100) / 100
@@ -172,7 +177,11 @@ export interface ReplyAnalysis {
  * explicit commitments with a concrete object, amount, date, or reference are
  * credited. An inference provider can replace this when configured.
  */
-export function analyseReplyFallback(replyText: string, verdict: Verdict, passengerName = ""): ReplyAnalysis {
+export interface ReplyCaseContext {
+  airline?: string; flightNumber?: string; origin?: string; destination?: string;
+  flightDate?: string; disruptionType?: string; preferredOption?: string; fareInr?: number | null;
+}
+export function analyseReplyFallback(replyText: string, verdict: Verdict, passengerName = "", ctx: ReplyCaseContext = {}): ReplyAnalysis {
   const entitled = verdict.items.filter((item) => item.status === "entitled");
   const lower = replyText.toLowerCase();
   const rejected = /regret|unable|cannot|not eligible|no refund|no meals?|meals? (?:will )?not|as per policy|extraordinary circumstance|denied|refus/i.test(replyText);
@@ -216,6 +225,13 @@ export function analyseReplyFallback(replyText: string, verdict: Verdict, passen
       : "The reply does not specifically commit to every entitlement below. Vague wording, a bare timeline, or a denial of meals/hotel is treated as a gap, not an offer. The case stays open.";
   const gapLines = entitled.filter((item) => gaps.includes(item.title))
     .map((item) => `- ${item.title} (${item.clause}): ${item.detail}`).join("\n");
-  const followUpDraft = `Dear Sir/Madam,\n\nThank you for your reply. It does not yet clearly resolve the following DGCA entitlements:\n\n${gapLines || "- Please confirm the amount, date, and reference for the relief already offered."}\n\nPlease confirm, in writing, exactly what will be provided, the amount where applicable, and the date by which it will be completed. Refund timeline: ${verdict.refundTimeline}\n\n${verdict.extraordinary ? "I understand that fog/weather is an extraordinary circumstance and I am not seeking cash compensation for it; I am asking only for the alternate-flight/refund and other relief that remains applicable.\n\n" : ""}Regards,\n${passengerName || "[Your full name]"}`;
+  const flightLine = [ctx.airline, ctx.flightNumber, ctx.origin && ctx.destination ? `${ctx.origin} to ${ctx.destination}` : "", ctx.flightDate ? `on ${ctx.flightDate}` : "", ctx.disruptionType ? `(${ctx.disruptionType.replace("_", " ")})` : ""].filter(Boolean).join(" ");
+  const choiceLine = ctx.preferredOption === "refund"
+    ? "My chosen option is a full refund to my original payment method — please confirm the exact amount, the date it will be credited, and the refund reference.\n\n"
+    : ctx.preferredOption === "alternate"
+    ? "My chosen option is an alternate flight — please confirm the flight number, date and departure time of the alternate flight you are providing, at no extra charge.\n\n"
+    : "";
+  const fareLine = ctx.fareInr ? `The one-way basic fare plus fuel charge I paid was \u20b9${ctx.fareInr.toLocaleString("en-IN")}; please show how any amount you offer is calculated from it.\n\n` : "";
+  const followUpDraft = `Subject: Follow-up — DGCA entitlements still not confirmed${flightLine ? ` for ${flightLine}` : ""}\n\nDear Sir/Madam,\n\nThank you for your reply${flightLine ? ` about my flight ${flightLine}` : ""}. It does not yet clearly resolve the following DGCA entitlements:\n\n${gapLines || "- Please confirm the amount, date, and reference for the relief already offered."}\n\n${choiceLine}${fareLine}Please confirm, in writing, for each item above: exactly what will be provided, the amount where applicable, the date by which it will be completed, and a reference number I can quote. A general statement that this is "as per policy" does not answer these specific entitlements. Refund timeline: ${verdict.refundTimeline}\n\n${verdict.extraordinary ? "I understand that fog/weather is an extraordinary circumstance and I am not seeking cash compensation for it; I am asking only for the alternate-flight/refund and other relief that remains applicable.\n\n" : ""}If I do not receive a specific confirmation, I will escalate to your Nodal Officer and then file on AirSewa with this correspondence attached.\n\nRegards,\n${passengerName || "[Your full name]"}`;
   return { assessment, offered, gaps, explanation, followUpDraft };
 }
