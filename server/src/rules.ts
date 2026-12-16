@@ -728,9 +728,12 @@ FogRescue द्वारा DGCA नियमों से तैयार (${v
 export function airSewaPack(
   f: Facts,
   verdict: Verdict,
-  opts: { passengerName: string; pnr: string; contactEmail: string; evidenceText: string; status: string; events: { title: string; detail: string; eventDate: string | null }[] },
+  opts: { passengerName: string; pnr: string; contactEmail: string; evidenceText: string; status: string; events: { title: string; detail: string; eventDate: string | null }[]; sentAt?: string | null; generatedAt?: string },
 ): string {
   const entitled = verdict.items.filter((i) => i.status === "entitled");
+  const uncertain = verdict.items.filter((i) => i.status === "uncertain" || i.status === "ask");
+  const hasReply = opts.events.some((e) => /reply/i.test(e.title + " " + e.detail));
+  const readiness = evidenceReadiness({...f, evidenceText: opts.evidenceText, pnr: opts.pnr, passengerName: opts.passengerName, contactEmail: opts.contactEmail, hasAirlineReply: hasReply});
   return `AIRSEWA GRIEVANCE PACK — prepared with FogRescue
 File at: https://airsewa.gov.in (AirSewa portal/app, Ministry of Civil Aviation)
 Legal basis: DGCA CAR Section 3, Series M, Part IV, Rev. 4 — para 3.9.2 (grievance on AirSewa)
@@ -743,13 +746,23 @@ Route: ${[f.origin, f.destination].filter(Boolean).join(" -> ") || "[fill in]"}
 PNR / booking reference: ${opts.pnr || "[fill in]"}
 Passenger name: ${opts.passengerName || "[fill in]"}
 Contact: ${opts.contactEmail || "[fill in]"}
-Problem type: ${f.disruptionType === "cancelled" ? "Cancellation" : f.disruptionType === "delayed" ? "Delay" : "Denied boarding"}${f.reasonText ? ` — ${f.reasonText}` : ""}
+Problem type: ${f.disruptionType === "cancelled" ? "Cancellation" : f.disruptionType === "delayed" ? "Delay" : "Denied boarding"}${f.reasonText ? ` — reason as recorded by passenger: ${f.reasonText}` : ""}
+Passenger choice recorded: ${f.preferredOption === "refund" ? "full refund" : f.preferredOption === "alternate" ? "alternate flight" : "not decided"}
+Claim sent to airline: ${opts.sentAt ? opts.sentAt.slice(0, 10) : "not recorded in FogRescue — complain to the airline first and keep the reference number"}
+
+== Where each part came from (provenance) ==
+- Flight facts above: entered/confirmed by the passenger in FogRescue; not independently verified by FogRescue.
+- Airline message quoted below (if any): pasted by the passenger, with name/PNR/email/phone removed; attach the original screenshot on AirSewa.
+- Relief list: deterministic DGCA rules calculation (${verdict.rulesVersion}, checked ${verdict.verifiedOn}), not an airline admission and not legal advice.
+- Case history: stages/notes logged by the passenger in FogRescue with the dates shown.
+- Pack generated: ${opts.generatedAt ?? "date not recorded"}.
 
 == Grievance summary (paste into AirSewa) ==
 My flight ${routeLine(f)} was ${f.disruptionType === "denied_boarding" ? "subject to denied boarding" : f.disruptionType}.${f.reasonText ? ` Reason given by airline: ${f.reasonText}.` : ""} ${verdict.summary}
 
-Relief sought under DGCA CAR Part IV:
+Relief sought under DGCA CAR Part IV (entitled on the recorded facts):
 ${entitled.map((i) => `- ${i.title} (${i.clause})`).join("\n") || "- Resolution as per CAR Part IV"}
+${uncertain.length ? `Also asked for, not guaranteed on these facts:\n${uncertain.map((i) => `- ${i.title} (${i.clause})`).join("\n")}\n` : ""}
 Refund timeline applicable: ${verdict.refundTimeline}
 
 == Case history so far ==
@@ -757,8 +770,8 @@ Current status in FogRescue: ${opts.status}
 ${opts.events.length ? opts.events.map((e) => `- ${e.eventDate ?? ""} ${e.title}${e.detail ? ": " + e.detail : ""}`).join("\n") : "- (No steps logged yet — complain to the airline first and keep the reference number.)"}
 
 == Evidence readiness ==
-Score: ${evidenceReadiness({...f, evidenceText: opts.evidenceText, pnr: opts.pnr, passengerName: opts.passengerName, contactEmail: opts.contactEmail, hasAirlineReply: opts.events.some(e=>/reply/i.test(e.title))}).score}% — ${evidenceReadiness({...f, evidenceText: opts.evidenceText, pnr: opts.pnr, passengerName: opts.passengerName, contactEmail: opts.contactEmail, hasAirlineReply: opts.events.some(e=>/reply/i.test(e.title))}).note}
-${evidenceReadiness({...f, evidenceText: opts.evidenceText, pnr: opts.pnr, passengerName: opts.passengerName, contactEmail: opts.contactEmail, hasAirlineReply: opts.events.some(e=>/reply/i.test(e.title))}).checklist.map(c=>`- [${c.done?"x":" "}] ${c.label}`).join("\n")}
+Score: ${readiness.score}% — ${readiness.note}
+${readiness.checklist.map(c=>`- [${c.done?"x":" "}] ${c.label}`).join("\n")}
 
 == Evidence to attach on AirSewa ==
 - E-ticket / booking confirmation (with PNR)

@@ -92,7 +92,7 @@ export function scrubShareText(text: string): string {
     .replace(/\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{6}\b/g, (m) =>
       // Keep flight-like codes (2 letters + digits handled by caller fields);
       // a bare 6-char alphanumeric token in free text is treated as PNR-like.
-      /^[A-Za-z]{2}\d{4}$/.test(m) ? m : "[hidden]",
+      /^[A-Za-z0-9]{2}\d{3,4}$/.test(m) ? m : "[hidden]",
     );
 }
 

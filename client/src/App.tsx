@@ -47,7 +47,7 @@ import { DashboardPage, DocumentsPanel, TurnstileWidget } from "./Dashboard";
 import { downloadPdf, sharePdf } from "./pdf";
 import { HoldToDelete } from "./HoldToDelete";
 import { PanicFlow } from "./PanicFlow";
-import type { PanicParsed } from "./panic";
+import { parsePanicText, scrubPanicText, type PanicParsed } from "./panic";
 
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
   return (
@@ -1457,6 +1457,7 @@ function Home({
         destination: p.destination,
         flightDate: p.flightDate,
         departureTime: p.departureTime,
+        delayHours: p.disruptionType === "delayed" ? p.delayHours : null,
         disruptionType: p.disruptionType ?? "cancelled",
         reasonCategory: p.reasonCategory,
         reasonText: p.reasonText,
@@ -2096,6 +2097,19 @@ function CheckRights({
           <Field label="Airline message (evidence)">
             <textarea {...FIELDS.checkRights.evidenceText} aria-label="Airline message evidence" className={inputCls} rows={3} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Paste the SMS/email here. Name, PNR, email and phone are removed before saving or quoting in a letter." />
             <span className="text-xs font-semibold text-[var(--dim)]">Privacy: name, PNR, email, phone and ticket numbers in this box are removed before the evidence is saved or quoted in any letter. Keep your original screenshot yourself.</span>
+            <button type="button" className="mt-2 min-h-[48px] rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold" disabled={evidence.trim().length < 10}
+              onClick={() => { const p = parsePanicText(evidence, istToday()); setFacts({ ...facts,
+                airline: p.airline || facts.airline, flightNumber: p.flightNumber || facts.flightNumber,
+                origin: p.origin || facts.origin, destination: p.destination || facts.destination,
+                flightDate: p.flightDate || facts.flightDate, departureTime: p.departureTime || facts.departureTime,
+                disruptionType: p.disruptionType ?? facts.disruptionType,
+                delayHours: p.disruptionType === "delayed" ? (p.delayHours ?? facts.delayHours) : facts.delayHours,
+                reasonCategory: p.reasonCategory !== "unknown" ? p.reasonCategory : facts.reasonCategory,
+                reasonText: p.reasonText || facts.reasonText, fareInr: p.fareInr ?? facts.fareInr });
+                setEvidence(scrubPanicText(evidence)); setScenarioChosen(true); }}>
+              Re-read this evidence on my device
+            </button>
+            <span className="block text-xs font-semibold text-[var(--dim)]">Use after pasting a newer delay update: scheduled and revised times are read separately and the delay length is derived. Your evidence text is kept (with PII removed), never replaced by a summary.</span>
           </Field>
 
           {error ? (

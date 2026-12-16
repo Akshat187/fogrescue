@@ -7,6 +7,8 @@ export interface ExtractedEvidence {
   destination: string | null;
   flightDate: string | null;
   departureTime: string | null;
+  revisedDepartureTime: string | null;
+  delayHours: number | null;
   pnr: string | null;
   disruptionType: "cancelled" | "delayed" | "denied_boarding" | "unknown";
   reasonCategory:
@@ -71,7 +73,36 @@ export function extractEvidenceFallback(text: string): ExtractedEvidence {
   );
   const airportRoute = text.match(/\b([A-Z]{3})\s*(?:→|->|-|to)\s*([A-Z]{3})\b/);
   const pnr = text.match(/\bPNR(?:\s*(?:is|:|-))?\s*([A-Z0-9]{5,8})\b/i)?.[1]?.toUpperCase() ?? null;
-  const time = text.match(/\b(?:departing|departure|scheduled(?:\s+departure)?(?:\s+at)?|at)\s+([01]?\d|2[0-3]):([0-5]\d)\b/i);
+  const labelled = (labels: string) => {
+    const re = new RegExp(`\\b(?:${labels})\\b[^0-9]{0,24}([01]?\\d|2[0-3]):([0-5]\\d)\\b`, "gi");
+    let found: string | null = null;
+    for (const m of text.matchAll(re)) found = `${m[1]!.padStart(2, "0")}:${m[2]}`;
+    return found;
+  };
+  let scheduled = labelled("scheduled(?: departure)?|original(?: departure)?|departure was|was scheduled");
+  let revised = labelled("revised(?: departure| time)?|new departure|estimated departure|now departing|departure revised to|rescheduled to");
+  if (!scheduled || !revised) {
+    const pair = [...text.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\s*(?:→|->|to)\s*([01]?\d|2[0-3]):([0-5]\d)\b/g)].at(-1);
+    if (pair && /delay|revised|reschedul/i.test(text)) {
+      scheduled ??= `${pair[1]!.padStart(2, "0")}:${pair[2]}`;
+      revised = `${pair[3]!.padStart(2, "0")}:${pair[4]}`;
+    }
+  }
+  const time = scheduled ? null : text.match(/\b(?:departing|departure|scheduled(?:\s+departure)?(?:\s+at)?|at)\s+([01]?\d|2[0-3]):([0-5]\d)\b/i);
+  const departureTime = scheduled ?? (time ? `${time[1]!.padStart(2, "0")}:${time[2]}` : null);
+  const explicitDelay = (() => {
+    const hm = [...text.toLowerCase().matchAll(/\bdelay(?:ed)?\b[^.]{0,24}?(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)\b(?:\s*(?:and\s*)?(\d{1,2})\s*(?:m|min|mins|minutes))?/g)].at(-1);
+    if (hm) return Number(hm[1]) + (hm[2] ? Number(hm[2]) / 60 : 0);
+    const mm = [...text.toLowerCase().matchAll(/\bdelay(?:ed)?\b[^.]{0,24}?(\d+)\s*(?:m|min|mins|minutes)\b/g)].at(-1);
+    return mm ? Number(mm[1]) / 60 : null;
+  })();
+  const delayHours = explicitDelay != null && explicitDelay > 0 && explicitDelay <= 96
+    ? Math.round(explicitDelay * 100) / 100
+    : departureTime && revised ? (() => {
+        const [sh, sm] = departureTime.split(":").map(Number); const [rh, rm] = revised.split(":").map(Number);
+        let diff = (rh! * 60 + rm!) - (sh! * 60 + sm!); if (diff < 0) diff += 1440;
+        return diff > 0 && diff <= 1440 ? Math.round((diff / 60) * 100) / 100 : null;
+      })() : null;
 
   const disruptionType = /denied boarding|refused (?:a )?seat|overbook/i.test(text)
     ? "denied_boarding"
@@ -109,7 +140,7 @@ export function extractEvidenceFallback(text: string): ExtractedEvidence {
         : route[3]!.trim()
       : (airportRoute?.[2] ?? null),
     flightDate: extractDate(text),
-    departureTime: time ? `${time[1]!.padStart(2, "0")}:${time[2]}` : null,
+    departureTime, revisedDepartureTime: revised, delayHours,
     pnr,
     disruptionType,
     reasonCategory,
@@ -120,7 +151,8 @@ export function extractEvidenceFallback(text: string): ExtractedEvidence {
       ...(!flight ? ["flightNumber"] : []),
       ...(!route && !airportRoute ? ["origin", "destination"] : []),
       ...(!extractDate(text) ? ["flightDate"] : []),
-      ...(!time ? ["departureTime"] : []),
+      ...(!departureTime ? ["departureTime"] : []),
+      ...(disruptionType === "delayed" && delayHours == null ? ["delayHours"] : []),
       ...(!pnr ? ["pnr"] : []),
       "noticeTiming",
     ],

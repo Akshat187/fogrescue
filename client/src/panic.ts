@@ -18,6 +18,10 @@ export type PanicParsed = {
   destination: string;
   flightDate: string;
   departureTime: string;
+  /** Revised/new departure from a delay message; never overwrites scheduled. */
+  revisedDepartureTime: string;
+  /** Explicit delay, or derived revised minus scheduled (next-day aware). */
+  delayHours: number | null;
   disruptionType: PanicDisruption | null;
   reasonCategory: PanicReason;
   reasonText: string;
@@ -67,13 +71,15 @@ export function addDaysIso(iso: string, days: number): string {
 /** Strip PNR / booking reference / email / phone before text is kept. */
 export function scrubPanicText(text: string): string {
   let out = text;
-  const labelled = /\b(PNR|booking\s*(?:ref(?:erence)?|id|code)|record\s*locator|confirmation\s*(?:code|no\.?|number))\s*(?:is\s*)?[:#-]?\s*([A-Z0-9]{5,8})\b/gi;
+  const labelled = /\b(PNR|booking\s*(?:ref(?:erence)?|id|code)|record\s*locator|confirmation\s*(?:code|no\.?|number))\s*(?:is\s*)?[:#-]?\s*(?!(?:masked|removed)\b)([A-Z0-9]{5,8})\b/gi;
   const pnrs = [...out.matchAll(labelled)].map(m=>m[2]!);
   out = out.replace(labelled, "$1: [removed]");
   for (const p of pnrs) out = out.replace(new RegExp(`\\b${p}\\b`,"gi"), "[removed]");
   out = out
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email removed]")
-    .replace(/(?:\+91[\s-]?|0)?\b[6-9]\d{4}[\s-]?\d{5}\b/g, "[phone removed]")
+    .replace(/\b(phone|mobile|contact(?:\s*(?:no\.?|number))?|tel(?:ephone)?|whatsapp)\s*[:#-]\s*(?:\+?\d[\d\s().-]{6,}\d)/gi, "$1: [phone removed]")
+    .replace(/(?:\+91|91|0)?[\s-]?[6-9](?:[\s-]?\d){9}\b/g, "[phone removed]")
+    .replace(/\b0\d{2,4}[\s-]\d{6,8}\b/g, "[phone removed]")
     .replace(/\b\d{3}-?\d{10}\b/g, "[ticket removed]")
     .replace(/\b(passenger(?:\s*name)?|name|guest|traveller|traveler)\s*[:\-]\s*[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){0,3}/gi, "$1: [name removed]")
     .replace(/\b(dear|hello|hi)\s+(?:mr|mrs|ms|miss|dr)\.?\s+[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){0,2}/gi, "$1 [name removed]")
@@ -127,6 +133,40 @@ function parseRoute(text: string): { origin: string; destination: string } {
   return { origin: "", destination: "" };
 }
 
+
+function clockMinutes(h: string, m: string): number { return Number(h) * 60 + Number(m); }
+function fmtClock(mins: number): string {
+  const v = ((mins % 1440) + 1440) % 1440;
+  return `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`;
+}
+/** Last labelled time wins, so a newer delay update appended to evidence
+ *  reparses to the latest revised time instead of the first message. */
+function labelledTime(text: string, labels: string): string {
+  const re = new RegExp(`\\b(?:${labels})\\b[^0-9]{0,24}([01]?\\d|2[0-3]):([0-5]\\d)\\b`, "gi");
+  let found = "";
+  for (const m of text.matchAll(re)) found = fmtClock(clockMinutes(m[1]!, m[2]!));
+  return found;
+}
+export function deriveDelayHours(text: string, scheduled: string, revised: string): number | null {
+  const lower = text.toLowerCase();
+  let explicit: number | null = null;
+  const hm = [...lower.matchAll(/\bdelay(?:ed)?\b[^.]{0,24}?(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)\b(?:\s*(?:and\s*)?(\d{1,2})\s*(?:m|min|mins|minutes))?/g)];
+  const mh = [...lower.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:-| )?(?:h|hr|hrs|hour|hours)(?:\s+(\d{1,2})\s*(?:m|min|mins|minutes))?\s+delay/g)];
+  const mm = [...lower.matchAll(/\bdelay(?:ed)?\b[^.]{0,24}?(\d+)\s*(?:m|min|mins|minutes)\b/g)];
+  const last = hm.at(-1) ?? mh.at(-1);
+  if (last) explicit = Number(last[1]) + (last[2] ? Number(last[2]) / 60 : 0);
+  else if (mm.at(-1)) explicit = Number(mm.at(-1)![1]) / 60;
+  if (explicit != null && explicit > 0 && explicit <= 96) return Math.round(explicit * 100) / 100;
+  if (scheduled && revised) {
+    const [sh, sm] = scheduled.split(":").map(Number);
+    const [rh, rm] = revised.split(":").map(Number);
+    let diff = clockMinutes(String(rh), String(rm)) - clockMinutes(String(sh), String(sm));
+    if (diff < 0) diff += 1440; // revised after midnight
+    if (diff > 0 && diff <= 24 * 60) return Math.round((diff / 60) * 100) / 100;
+  }
+  return null;
+}
+
 export function parsePanicText(raw: string, todayIso: string): PanicParsed {
   const text = raw.slice(0, 4000);
   const lower = text.toLowerCase();
@@ -146,8 +186,24 @@ export function parsePanicText(raw: string, todayIso: string): PanicParsed {
 
   const { origin, destination } = parseRoute(text);
   const flightDate = parseDate(text, todayIso);
-  const timeMatch = /\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(text);
-  const departureTime = timeMatch ? `${timeMatch[1]!.padStart(2, "0")}:${timeMatch[2]}` : "";
+  // Scheduled vs revised are different facts. A delay SMS often lists the
+  // revised time first/last; taking the first clock overwrote the scheduled
+  // departure and lost the delay length. Labelled times win; an unlabelled
+  // "06:15 to 10:15" pair in a delay message is scheduled -> revised.
+  let departureTime = labelledTime(text, "scheduled(?: departure)?|original(?: departure)?|departure was|was scheduled");
+  let revisedDepartureTime = labelledTime(text, "revised(?: departure| time)?|new departure|estimated departure|now departing|departure revised to|rescheduled to");
+  if (!departureTime || !revisedDepartureTime) {
+    const pair = [...text.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\s*(?:→|->|to)\s*([01]?\d|2[0-3]):([0-5]\d)\b/g)].at(-1);
+    if (pair && /delay|revised|reschedul/i.test(text)) {
+      departureTime ||= fmtClock(clockMinutes(pair[1]!, pair[2]!));
+      revisedDepartureTime = fmtClock(clockMinutes(pair[3]!, pair[4]!));
+    }
+  }
+  if (!departureTime && !revisedDepartureTime) {
+    const timeMatch = /\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(text);
+    departureTime = timeMatch ? fmtClock(clockMinutes(timeMatch[1]!, timeMatch[2]!)) : "";
+  }
+  const delayHours = deriveDelayHours(text, departureTime, revisedDepartureTime);
 
   const disruptionType: PanicDisruption | null =
     /denied boarding|refused boarding|overbook/.test(lower) ? "denied_boarding"
@@ -171,11 +227,12 @@ export function parsePanicText(raw: string, todayIso: string): PanicParsed {
   if (!origin || !destination) missing.push("Route (from → to)");
   if (!flightDate) missing.push("Flight date");
   if (!disruptionType) missing.push("What happened (cancelled / delayed)");
+  if (disruptionType === "delayed" && delayHours == null) missing.push("Delay length (hours)");
   if (reasonCategory === "unknown") missing.push("Reason the airline gave");
 
   const fareMatch = /basic fare\s*(?:\+|plus|and)?\s*fuel(?:\s*charge|\s*surcharge)?[^0-9₹]{0,20}(?:₹|rs\.?|inr)?\s*([\d,]+)/i.exec(text);
   const fareInr = fareMatch ? Number(fareMatch[1]!.replace(/,/g,"")) || null : null;
-  return { airline, flightNumber, origin, destination, flightDate, departureTime, disruptionType, reasonCategory, reasonText, missing, fareInr, isDemo: flightNumber === "XX-0000" };
+  return { airline, flightNumber, origin, destination, flightDate, departureTime, revisedDepartureTime, delayHours, disruptionType, reasonCategory, reasonText, missing, fareInr, isDemo: flightNumber === "XX-0000" };
 }
 
 /** Flight-number-only entry: "6e2341" / "6E 2341" -> parsed facts. */
@@ -186,7 +243,7 @@ export function parseFlightNumberInput(input: string, dateIso: string): PanicPar
   return {
     airline: AIRLINE_BY_CODE[code] ?? "",
     flightNumber: `${code}-${m[2]}`,
-    origin: "", destination: "", flightDate: dateIso, departureTime: "",
+    origin: "", destination: "", flightDate: dateIso, departureTime: "", revisedDepartureTime: "", delayHours: null,
     disruptionType: null, reasonCategory: "unknown", reasonText: "",
     missing: ["Route (from → to)", "What happened (cancelled / delayed)", "Reason the airline gave"], fareInr: null, isDemo: code === "XX",
   };
@@ -219,7 +276,7 @@ export function parseBoardingPass(raw: string, todayIso: string): PanicParsed | 
   return {
     airline: AIRLINE_BY_CODE[carrier] ?? "",
     flightNumber: `${carrier}-${flightDigits}`,
-    origin, destination, flightDate, departureTime: "",
+    origin, destination, flightDate, departureTime: "", revisedDepartureTime: "", delayHours: null,
     disruptionType: null, reasonCategory: "unknown", reasonText: "",
     missing: ["What happened (cancelled / delayed)", "Reason the airline gave"], fareInr: null, isDemo: false,
   };
