@@ -280,3 +280,57 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   .panel, serif display (Newsreader) + mono eyebrow/data pairing, dark CTA
   (.cta-dark espresso + amber edge on btnPrimary). Zero blue still enforced
   by tests/warm-theme.test.ts (vibrant case added).
+
+- Creative beacon UI (15 Dec 2026, pull-cord portfolio inspiration, adapted
+  to passenger rights only — no portfolio copy): beacon cord in hero is a
+  labelled keyboard/touch button toggling fog<->clear (fog layer + amber
+  cone), with a conventional role=switch "Beacon light: Fog/Clear" beside
+  it — novelty never the only control, critical text always readable.
+  Rotating signal board ("FogRescue helps you ...") with static accessible
+  label, interval off under prefers-reduced-motion. Bento tool tiles
+  replaced by 4 arched mission doors (delayed/weather/rights/guide, icon +
+  text + knob, warm terra/amber/olive/sepia). Rescue-journey timeline
+  (T+0 message -> verdict -> letter -> deadlines -> AirSewa) with glowing
+  lifeline. Zero blue still enforced; all motion reduced-motion gated.
+
+- Hold-to-delete (15 Dec 2026): all destructive actions (delete case,
+  delete account after password+DELETE, delete evidence record, revoke /
+  remove family watch) use client/src/HoldToDelete.tsx — press-and-hold
+  1.0–1.6s with warm amber->terracotta progress fill + bottom bar;
+  release/slide-off/blur/Escape cancels, nothing happens. Holding is
+  never the only way: keyboard hold Space, Enter twice (arm -> confirm,
+  6s timeout), or visible "Can't hold? Two-step instead" button.
+  No one-click destructive buttons remain.
+
+- Flight-rights hero (15 Dec 2026, PREVIEW pending Akshat approval
+  before merge; peach mist version rejected — colour disliked, background
+  must relate to flight rights): deep forest emerald #123528 + ivory
+  #F7F3E8 + brass #C9A227 + sage, zero blue. fog-runway-hero.svg: plane
+  taking off, runway in perspective, DEPARTURES terminal, control tower,
+  DGCA PASSENGER RIGHTS board (refund/rebook/meals/hotel/AirSewa), fog
+  bands. .mist-hero class name kept, overrides in theme.css.
+- Split editorial hero (15 Dec 2026, PREVIEW pending Akshat approval before
+  merge; realistic full-bleed version rejected as not good): ivory text
+  panel left (rights headline dominant, emerald "Check my rights" CTA),
+  framed realistic photo right with brass border + emerald offset shadow +
+  DGCA caption, beacon cord on the frame. Text never sits on the photo.
+- Clean wine/brass dark-light UI (15 Dec 2026, Akshat approved preview v3
+  after rejecting emerald split + background lines): porcelain #f7f1e6 /
+  wine #6d1f2c / champagne brass light, espresso-plum #171013 / gold dark,
+  clean smooth gradient background, decorative lines removed (runway
+  strip, dashed airways/perforations/connectors, grain, eyebrow rules).
+  Theme toggle in header/rail/family (labelled, aria-pressed, saved in
+  localStorage fogrescue-theme, system first visit, applied before paint
+  in index.html). Creative beacon cord + switch, arched mission doors,
+  signal board, journey (nodes only) and hold-to-delete kept. Realistic
+  hero JPG embedded base64 in client/src/heroImage.ts (snapshot UTF-8).
+- Honest Skycop/Flightright-inspired guides (16 Dec 2026): problem-first
+  entry on home (cancelled/delayed/denied/baggage/fog-risk, pre-selects
+  checker scenario), jurisdiction router by departure airport (DGCA for
+  India; EU261/UK261 routed away with no EU/UK amounts calculated, EU
+  amounts never shown for India), outcome split in verdict (cash/refund/
+  rebook/care/expenses separate), airline + airport rights pages with
+  search (same DGCA rules, no invented success rates), baggage guide
+  (PIR first, no invented amounts/deadlines), case tracker strip +
+  next-deadline on case cards. No fees, no claim assignment, no fake
+  trust numbers.

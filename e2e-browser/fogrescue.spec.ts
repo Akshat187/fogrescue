@@ -391,15 +391,15 @@ test("3d map: toggle, markers keyboard, labels present", async ({ page }) => {
 
 test("live bugs: hero bg at top, nav hover pill, computed cursors", async ({ page }) => {
   await page.goto("/");
-  const hero = page.locator("img.hero-bg");
+  const hero = page.locator("img.hero-photo");
   await expect(hero).toBeVisible();
   const heroInfo = await hero.evaluate((e) => {
     const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
     const sr = e.parentElement!.getBoundingClientRect(); return { top: r.top - sr.top, height: r.height, objectPosition: cs.objectPosition, opacity: cs.opacity };
   });
-  expect(heroInfo.top).toBeLessThanOrEqual(1);
-  expect(heroInfo.height).toBeGreaterThan(300);
-  expect(heroInfo.objectPosition).toContain("16%");
+  expect(heroInfo.top).toBeLessThanOrEqual(7); // 6px photo frame border (wine/brass v3)
+  expect(heroInfo.height).toBeGreaterThan((page.viewportSize()?.width ?? 1280) < 640 ? 110 : 300); // compact mobile hero keeps paste reachable
+  expect(heroInfo.objectPosition).toContain("62%");
   expect(heroInfo.opacity).toBe("1");
   // Nav hover pill: inactive nav button gains a background on hover.
   const nav = page.locator("nav button.nav-pill:not([aria-current='page']):visible").first();
@@ -449,7 +449,8 @@ test("professional: showcase tilt fine-pointer only, trust timestamp, focus ring
   await expect(page.locator("main")).toContainText(/DGCA rules checked/);
   await expect(page.locator('time[datetime="2026-12-13"]')).toContainText("13 Dec 2026");
   const cards = page.locator(".tilt-showcase");
-  expect(await cards.count()).toBeGreaterThanOrEqual(9);
+  expect(await cards.count()).toBeGreaterThanOrEqual(6); // doors supersede 3 tilt tool buttons
+  await expect(page.locator(".mission-door")).toHaveCount(4);
   const first = cards.first();
   await first.scrollIntoViewIfNeeded();
   const box = await first.boundingBox();
@@ -507,7 +508,7 @@ test("consensus fixes: hidden admin, guest clarity, family recovery, login", asy
   expect(pasteTop).toBeLessThan(900);
 });
 
-test("warm ivory terracotta: sms hero, next strip, tabular, 48px actions", async ({ page }) => {
+test("clean wine/brass: sms hero, next strip, tabular, 48px actions", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".sms-hero")).toBeVisible();
   await expect(page.getByLabel("What happens next")).toContainText(/confirm the details we spotted/);
@@ -515,20 +516,150 @@ test("warm ivory terracotta: sms hero, next strip, tabular, 48px actions", async
     const hero = document.querySelector(".sms-hero")!;
     const body = getComputedStyle(document.body);
     return {
-      bg: body.backgroundColor,
-      heroBorderTop: getComputedStyle(hero).borderTopColor,
+      bg: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
+      heroBorderTopWidth: getComputedStyle(hero).borderTopWidth,
       tabular: body.fontVariantNumeric,
     };
   });
-  // Ivory page (250,246,238), terracotta hero edge (194,65,12).
-  expect(styles.bg).toBe("rgb(250, 246, 238)");
-  expect(styles.heroBorderTop).toBe("rgb(194, 65, 12)");
+  // Porcelain page token, no decorative top line on the paste card (v3).
+  expect(styles.bg).toBe("#f7f1e6");
+  expect(styles.heroBorderTopWidth).toBe("0px");
   expect(styles.tabular).toContain("tabular-nums");
   for (const name of [/Check my rights/, /Try a DEMO sample message/, /Enter details manually/]) {
     const box = await page.getByRole("button", { name }).first().boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
   }
   const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
+  const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+});
+
+test("creative beacon: cord + switch toggle fog/clear, doors, journey, axe", async ({ page }) => {
+  await page.goto("/");
+  const hero = page.locator(".beacon-hero");
+  await expect(hero).toHaveAttribute("data-beacon", "fog");
+  const cord = page.getByRole("button", { name: /Pull the beacon cord to switch the beacon light on/ });
+  await cord.focus();
+  await page.keyboard.press("Enter");
+  await expect(hero).toHaveAttribute("data-beacon", "clear");
+  await expect(page.getByRole("switch", { name: /Beacon light: Clear/ })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("switch", { name: /Beacon light: Clear/ }).click();
+  await expect(hero).toHaveAttribute("data-beacon", "fog");
+  await expect(page.locator(".signal-board")).toContainText(/FogRescue helps you/);
+  await expect(page.locator(".mission-door")).toHaveCount(4);
+  await expect(page.getByRole("heading", { name: /From fog message to final answer/ })).toBeVisible();
+  await expect(page.locator(".journey-stop")).toHaveCount(5);
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
+  const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  await page.getByRole("button", { name: /Winter fog alerts/ }).click();
+  await expect(page).toHaveURL(/\/weather/);
+});
+
+test("hold-to-delete: release cancels, keyboard Enter twice, full hold confirms", async ({ page }) => {
+  const updates: any[] = [];
+  await page.route("**/actions", async (route) => {
+    const body = JSON.parse(route.request().postData() ?? "{}");
+    if (body.action === "getAccount") {
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ result: { user: { email: "traveller@example.in", name: "Test" }, ownerMode: false } }) });
+    }
+    if (body.action === "listFamilyWatches") {
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ result: { watches: [
+        { id: 7, flightNumber: "6E-0000", origin: "DEL", destination: "BOM", flightDate: "2026-12-20", status: "unknown", revoked: false },
+      ] } }) });
+    }
+    if (body.action === "updateFamilyWatch") {
+      updates.push(body.args);
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ result: { ok: true } }) });
+    }
+    return route.continue();
+  });
+  await page.goto("/delayed");
+  const revoke = page.getByRole("button", { name: /^Hold to revoke link/ });
+  await expect(revoke).toBeVisible();
+  await expect(page.getByRole("button", { name: /Two-step instead: Hold to revoke link/ })).toBeVisible();
+  // Quick click does nothing.
+  await revoke.click();
+  await page.waitForTimeout(150);
+  expect(updates).toEqual([]);
+  // Hold part-way: warm progress + % label, then release cancels.
+  const box = await revoke.boundingBox();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await expect(revoke).toContainText(/Keep holding… \d+%/);
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  expect(updates).toEqual([]);
+  await expect(revoke).toContainText(/Hold to revoke link/);
+  // Keyboard alternative: Enter arms, Enter again confirms (remove).
+  const remove = page.getByRole("button", { name: /^Hold to remove/ });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(remove).toContainText(/Press again to confirm/);
+  expect(updates).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => updates.length).toBe(1);
+  expect(updates[0]).toMatchObject({ id: 7, remove: true });
+  // Full hold confirms (revoke, 1000ms).
+  const box2 = await revoke.boundingBox();
+  await page.mouse.move(box2!.x + box2!.width / 2, box2!.y + box2!.height / 2);
+  await page.mouse.down();
+  await expect.poll(() => updates.length, { timeout: 5000 }).toBe(2);
+  await page.mouse.up();
+  expect(updates[1]).toMatchObject({ id: 7, revoke: true });
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
+  const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+  expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+});
+
+test("clean wine/brass: dark/light toggle persists, no background lines, axe both modes", async ({ page }) => {
+  await page.goto("/");
+  const toggle = page.getByRole("button", { name: /mode — switch to (dark|light) mode/ }).first();
+  await expect(toggle).toBeVisible();
+  const before = await page.evaluate(() => document.documentElement.dataset.theme);
+  await toggle.click();
+  const after = await page.evaluate(() => document.documentElement.dataset.theme);
+  expect(after).not.toBe(before);
+  await expect(toggle).toHaveAttribute("aria-pressed", after === "dark" ? "true" : "false");
+  // Choice survives reload (localStorage), applied before paint.
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(after);
+  // Decorative background lines removed (Akshat request).
+  await expect(page.locator(".runway-strip")).toBeHidden();
+  const journeyLine = await page.evaluate(() => {
+    const el = document.querySelector(".journey-timeline");
+    return el ? getComputedStyle(el, "::before").display : "missing";
+  });
+  expect(journeyLine).toBe("none");
+  // Axe clean in the toggled mode on home + login.
+  for (const path of ["/", "/login"]) {
+    await page.goto(path);
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
+    expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
+  }
+});
+
+test("honest guides: problem entry, jurisdiction router, baggage, airline/airport pages", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Flight cancelled", exact: true }).click();
+  await expect(page).toHaveURL(/\/check/);
+  await expect(page.getByRole("button", { name: /Show my rights/ })).toBeVisible();
+  await page.getByLabel("From airport or city").fill("Frankfurt (FRA)");
+  await expect(page.getByLabel("Which law applies")).toContainText(/EU261 may apply, not DGCA/);
+  await expect(page.getByLabel("Which law applies")).toContainText(/does not calculate EU amounts/);
+  await page.getByLabel("From airport or city").fill("Delhi (DEL)");
+  await expect(page.getByLabel("Which law applies")).toContainText(/DGCA rules apply/);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Baggage lost/ }).click();
+  await expect(page.getByLabel("Baggage guide")).toContainText(/Property Irregularity Report/);
+  await expect(page.getByLabel("Airline and airport rights pages")).toContainText(/no invented success rates/);
+  await page.getByLabel("Search airline or airport").fill("IndiGo");
+  await page.getByRole("button", { name: "IndiGo rights" }).click();
+  await expect(page).toHaveURL(/\/check/);
+  await expect(page.getByLabel("Airline", { exact: true })).toHaveValue("IndiGo");
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
   expect(serious.map((v) => `${v.id} (${v.impact}) x${v.nodes.length} — ${v.help}`)).toEqual([]);
 });
