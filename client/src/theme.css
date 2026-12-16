@@ -1005,3 +1005,8 @@ input::placeholder,textarea::placeholder{font-size:.92em;letter-spacing:0}
 .hero-caption{bottom:.75rem}
 .real3d-pin{min-width:44px;padding:4px 2px}
 .real3d-chip{font-size:.58rem;padding:.06rem .3rem}
+
+/* Recheck round: mobile hero must not push panic input past 900px;
+   assistant button must not cover bottom nav/content on small screens. */
+@media(max-width:640px){.hero-frame{padding-bottom:2.2rem}.hero-photo{height:84px}.hero-caption{bottom:.4rem;font-size:.72rem}}
+.help-assistant{max-width:calc(100vw - 2rem)}

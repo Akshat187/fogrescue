@@ -578,8 +578,13 @@ const EMPTY_FACTS: Facts = {
   preferredOption: "undecided",
 };
 
-const SAMPLE_SMS =
-  "Dear Passenger, we regret to inform you that your IndiGo flight XX-0000 (fictional demo number) from Delhi (DEL) to Hyderabad (HYD) on 18 Dec 2026, departing 06:15, has been cancelled due to low visibility / fog at Delhi. PNR: X7K2PQ. You may opt for an alternate flight or a full refund through Manage Booking. We apologise for the inconvenience.";
+// DEMO date is dynamic (today + 2 days IST) so it never goes stale.
+function sampleSms(): string {
+  const d = new Date(`${istToday()}T12:00:00+05:30`);
+  d.setDate(d.getDate() + 2);
+  const when = d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+  return `Dear Passenger, we regret to inform you that your IndiGo flight XX-0000 (fictional demo number) from Delhi (DEL) to Hyderabad (HYD) on ${when}, departing 06:15, has been cancelled due to low visibility / fog at Delhi. PNR: X7K2PQ. You may opt for an alternate flight or a full refund through Manage Booking. We apologise for the inconvenience.`;
+}
 
 const AIRLINES = ["IndiGo", "Air India", "Air India Express", "SpiceJet", "Akasa Air", "Vistara", "Alliance Air", "Other"];
 
@@ -1580,7 +1585,7 @@ function Home({
 
           <div className="rise mt-5 max-w-4xl sms-hero boarding-pass tarmac-pass rounded-[28px] p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
             <PanicFlow
-              sampleSms={SAMPLE_SMS}
+              sampleSms={sampleSms()}
               onConfirm={(p, ev, src) => handlePanic(p, ev, true, src)}
               onFix={(p, ev, src) => handlePanic(p, ev, false, src)}
               onManual={onCheck}
