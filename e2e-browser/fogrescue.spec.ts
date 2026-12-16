@@ -633,6 +633,8 @@ test("hold-to-delete: release cancels, keyboard Enter twice, full hold confirms"
   await expect.poll(() => updates.length).toBe(1);
   expect(updates[0]).toMatchObject({ id: 7, remove: true });
   // Full hold confirms (revoke, 1000ms).
+  await revoke.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
   const box2 = await revoke.boundingBox();
   await page.mouse.move(box2!.x + box2!.width / 2, box2!.y + box2!.height / 2);
   await page.mouse.down();

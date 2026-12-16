@@ -960,5 +960,5 @@ mark{background:rgb(229 194 107/.5)}
 @media(min-width:1024px){.hero-photo{height:320px;aspect-ratio:auto}}
 @media(max-width:640px){.hero-photo{height:84px}}
 @media(min-width:1024px){.editorial-hero .editorial-title{font-size:3.15rem}.editorial-hero .editorial-sub{margin-top:.9rem}.editorial-hero .editorial-ctas{margin-top:1.1rem}.editorial-hero .editorial-proof{margin-top:.8rem}}
-@media(max-width:640px){.hero-photo{height:112px}}
-@media(max-width:640px){.editorial-hero .editorial-eyebrow{display:none}.editorial-hero .editorial-title{margin-top:0}}
+@media(max-width:640px){.hero-photo{height:64px}}
+@media(max-width:640px){.editorial-hero .editorial-eyebrow{display:none}.editorial-hero .editorial-title{margin-top:0;font-size:1.7rem}}
