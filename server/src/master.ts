@@ -83,11 +83,19 @@ export function copilotSteps(
       });
       continue;
     }
-    if (c.status === "follow_up" || c.status === "reply_received") {
+    if (c.status === "reply_received") {
+      steps.push({
+        caseId: c.id, title: c.title, urgency: "soon", dueAt: null,
+        action: "Check the airline reply for gaps",
+        why: "Paste the reply into the case reply checker first; it drafts a follow-up only for entitled items the airline has not clearly committed to.",
+      });
+      continue;
+    }
+    if (c.status === "follow_up") {
       steps.push({
         caseId: c.id, title: c.title, urgency: "soon", dueAt: null,
         action: "Send the follow-up asking only for the gaps",
-        why: "The airline reply left entitled items uncommitted. The follow-up draft cites the exact clauses.",
+        why: "The checked airline reply left entitled items uncommitted. The follow-up draft cites the exact clauses.",
       });
       continue;
     }
@@ -100,6 +108,14 @@ export function copilotSteps(
       continue;
     }
     const next = mine.sort((a, b) => a.dueAt.localeCompare(b.dueAt))[0];
+    if (!next && (c.status === "sent" || c.status === "waiting")) {
+      steps.push({
+        caseId: c.id, title: c.title, urgency: "later", dueAt: null,
+        action: "Wait for the airline reply",
+        why: "Your claim is sent. Paste any reply into the case reply checker; if 7 days pass with no reply, send a follow-up.",
+      });
+      continue;
+    }
     if (next) {
       const days = Math.max(0, Math.ceil((Date.parse(next.dueAt) - now.getTime()) / 86_400_000));
       steps.push({

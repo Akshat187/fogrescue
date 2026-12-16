@@ -1081,10 +1081,15 @@ export const Actions = {
       await db
         .update(schema.cases)
         .set({
-          // Follow-up implies a claim was sent; without a sent date the
-          // honest stage is reply_received and no deadline is fabricated.
-          status: result.assessment === "resolved" ? "resolved"
-            : row.sentAt || ["sent","waiting","follow_up","airsewa_ready"].includes(row.status) ? "follow_up" : "reply_received",
+          // Reply checking must never move a case backwards: an
+          // AirSewa-ready/resolved/closed case stays there (the passenger
+          // can change stage explicitly), and follow-up implies a claim
+          // was sent — without a sent date the honest stage is
+          // reply_received and no deadline is fabricated.
+          status: ["resolved", "closed"].includes(row.status) ? row.status
+            : result.assessment === "resolved" ? "resolved"
+            : row.status === "airsewa_ready" ? row.status
+            : row.sentAt || ["sent","waiting","follow_up"].includes(row.status) ? "follow_up" : "reply_received",
           updatedAt: new Date(),
         })
         .where(eq(schema.cases.id, args.id));
