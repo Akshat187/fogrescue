@@ -52,7 +52,7 @@ const SECURITY_HEADERS = {
   "x-frame-options": "DENY",
   "referrer-policy": "strict-origin-when-cross-origin",
   "permissions-policy": "camera=(), microphone=(), geolocation=()",
-  "content-security-policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+  "content-security-policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://sentineltrace-api-production.up.railway.app 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://sentineltrace-api-production.up.railway.app; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 };
 function sendJson(response: ServerResponse, status: number, payload: unknown, extra: Record<string,string> = {}): void {
   response.writeHead(status, {
@@ -77,6 +77,27 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
 }
 
 const KNOWN_ROUTES = new Set(["/", "/dashboard", "/delayed", "/family", "/check", "/cases", "/weather", "/rights", "/privacy", "/terms", "/disclaimer", "/login", "/register", "/forgot", "/reset", "/account"]);
+
+// SentinelTrace (owner's own traffic-detection site): env-driven so no
+// site id / verification token is hard-coded. Set SENTINELTRACE_SITE_ID
+// and SENTINELTRACE_VERIFICATION_TOKEN in Railway to enable.
+const SENTINEL_ORIGIN = "https://sentineltrace-api-production.up.railway.app";
+function sentinelSiteId(): string | null {
+  const v = (process.env.SENTINELTRACE_SITE_ID ?? "").trim();
+  return /^[A-Za-z0-9_-]{3,80}$/.test(v) ? v : null;
+}
+function sentinelToken(): string | null {
+  const v = (process.env.SENTINELTRACE_VERIFICATION_TOKEN ?? "").trim();
+  return /^[A-Za-z0-9_-]{8,200}$/.test(v) ? v : null;
+}
+function injectSentinel(html: string): string {
+  const token = sentinelToken();
+  const siteId = sentinelSiteId();
+  let out = html;
+  if (token) out = out.replace("</head>", `<meta name="sentineltrace-site-verification" content="${token}" /></head>`);
+  if (siteId) out = out.replace("</body>", `<script src="${SENTINEL_ORIGIN}/sentinel.js" data-site-id="${siteId}" data-task="general" data-require-consent="true" async></script></body>`);
+  return out;
+}
 function serveStatic(response: ServerResponse, pathname: string): void {
   const dist = clientDistDir();
   const requested = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
@@ -102,7 +123,8 @@ function serveStatic(response: ServerResponse, pathname: string): void {
     "cache-control": file.endsWith("index.html") ? "no-cache" : "public, max-age=31536000, immutable",
     ...SECURITY_HEADERS,
   });
-  response.end(readFileSync(file));
+  const body = readFileSync(file);
+  response.end(file.endsWith("index.html") ? injectSentinel(body.toString("utf8")) : body);
 }
 
 export function createFogRescueServer(
@@ -136,6 +158,13 @@ export function createFogRescueServer(
           ...SECURITY_HEADERS,
         });
         response.end(request.method === "HEAD" ? undefined : OG_IMAGE_PNG);
+        return;
+      }
+      if (url.pathname === "/.well-known/sentineltrace-verification.txt") {
+        const token = sentinelToken();
+        if (!token) { sendJson(response, 404, { error: "Not found." }); return; }
+        response.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS });
+        response.end(`sentineltrace-site-verification=${token}\n`);
         return;
       }
       if (url.pathname === "/healthz") {
