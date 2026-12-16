@@ -233,11 +233,11 @@ function pnrKey(): Buffer {
   const status = pnrKeyStatus();
   if (status === "disabled")
     throw new Error(
-      "PNR encryption is not configured on this deployment (FOGRESCUE_PNR_KEY is unset), so FogRescue will not store your PNR. Clear the PNR field to save the case without it, or ask the site operator to configure the key.",
+      "PNR encryption is not switched on for this site, so FogRescue will not store your PNR. Clear the PNR field to save the case without it.",
     );
   if (status === "invalid")
     throw new Error(
-      "PNR encryption is misconfigured on this deployment (FOGRESCUE_PNR_KEY must be base64 for exactly 32 bytes), so FogRescue will not store your PNR. Clear the PNR field to save the case without it, or ask the site operator to fix the key.",
+      "PNR encryption is not set up correctly for this site, so FogRescue will not store your PNR. Clear the PNR field to save the case without it.",
     );
   return Buffer.from(process.env.FOGRESCUE_PNR_KEY!.trim(), "base64");
 }
@@ -278,7 +278,7 @@ function readPnr(row: { pnr: string | null; pnrEnc: string | null }, strict = fa
     } catch (error) {
       if (strict)
         throw new Error(
-          "This case's stored PNR could not be decrypted with the configured FOGRESCUE_PNR_KEY. The rest of the case is intact; the site operator needs to restore the original key to read the PNR.",
+          "This case's stored PNR could not be read. The rest of the case is intact.",
           { cause: error },
         );
       return "••••••";
@@ -541,7 +541,9 @@ export function sanitizeExtracted<T extends Record<string, any>>(raw: T): T {
   const fn = cleanAiText(raw.flightNumber, 20)?.toUpperCase().replace(/\s+/g, "") ?? null;
   out.flightNumber = fn && /^[A-Z0-9]{2}-?\d{1,4}[A-Z]?$/.test(fn) ? fn : null;
   const fd = cleanAiText(raw.flightDate, 30);
-  out.flightDate = fd && (/^\d{4}-\d{2}-\d{2}$/.test(fd) ? (Number.isNaN(Date.parse(fd)) ? null : fd) : fd);
+  const fdMatch = fd ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(fd) : null;
+  const fdValid = fdMatch ? (() => { const y = Number(fdMatch[1]), mo = Number(fdMatch[2]), d = Number(fdMatch[3]); const dt = new Date(Date.UTC(y, mo - 1, d)); return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d; })() : false;
+  out.flightDate = fd && fdMatch ? (fdValid ? fd : null) : fd;
   const dt = cleanAiText(raw.departureTime, 10);
   out.departureTime = dt && /^([01]\d|2[0-3]):[0-5]\d$/.test(dt) ? dt : null;
   const pnr = cleanAiText(raw.pnr, 20)?.toUpperCase().replace(/[^A-Z0-9]/g, "") ?? null;
@@ -1271,7 +1273,7 @@ export const Actions = {
 
   purgeOldCases: defineAction({
     description:
-      "Retention sweeper (owner-only; runs daily in-server, or via `npm run purge`, or with the admin token): permanently deletes resolved/closed cases untouched for over the retention period (180 days default, 90 with FOGRESCUE_RETENTION_DAYS=90), plus expired human checks, issue reports older than 180 days, and AI-usage log rows older than 90 days. Returns how much was removed.",
+      "Retention sweeper (owner-only; runs daily in-server, or via `npm run purge`, or with the admin token): permanently deletes resolved/closed cases untouched for over the retention period (180 days default, or 90 if the operator sets it), plus expired human checks, issue reports older than 180 days, and AI-usage log rows older than 90 days. Returns how much was removed.",
     request: z.object({}),
     response: z.object({ deletedCases: z.number(), deletedEvents: z.number(), ok: z.literal(true) }),
     async handler(ctx): Promise<{ deletedCases: number; deletedEvents: number; ok: true }> {
@@ -1448,7 +1450,7 @@ export const Actions = {
   }),
 
   flightStatus: defineAction({
-    description: "Live flight status via configured provider (FlightAware AeroAPI). Fails closed with configured=false and no invented status when FOGRESCUE_FLIGHT_PROVIDER/API_KEY are unset.",
+    description: "Live flight status via configured provider (FlightAware AeroAPI). Fails closed with configured=false and no invented status when no flight-data provider is configured.",
     request: z.object({ flightNumber: z.string().trim().min(3).max(12), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
     response: z.object({
       configured: z.boolean(), provider: z.string().nullable(), status: z.string(),
@@ -1476,7 +1478,10 @@ export const Actions = {
     async handler(ctx, args) {
       await logEvent(ctx, "winter_disruption");
       const facts: Facts = args;
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(args.flightDate) ? args.flightDate : istDateKey(new Date());
+      const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(args.flightDate);
+      const validDate = dm ? (() => { const y = Number(dm[1]), mo = Number(dm[2]), d = Number(dm[3]); const dt = new Date(Date.UTC(y, mo - 1, d)); return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d; })() : false;
+      if (!validDate) throw new Error("That flight date is not a real calendar date. Use DD/MM/YYYY, day first.");
+      const date = args.flightDate;
       const flight = args.flightNumber.trim().length >= 3
         ? await getFlightStatus(args.flightNumber.trim(), date)
         : { configured: false, status: "unknown", message: "Enter your flight number to check live status. Nothing is guessed.", estimatedArrival: null, estimatedDeparture: null, delayMinutes: null, fetchedAt: new Date().toISOString() };
@@ -1790,7 +1795,7 @@ export const Actions = {
     request: z.object({ accessTokens: z.array(z.string().max(200)).max(200).default([]) }),
     response: z.object({
       signedIn: z.boolean(),
-      totalCases: z.number(), openCases: z.number(), documentsTotal: z.number(), unreadNotifications: z.number(),
+      totalCases: z.number(), accountCases: z.number(), guestCases: z.number(), openCases: z.number(), documentsTotal: z.number(), unreadNotifications: z.number(),
       casesByStatus: z.array(z.object({ status: z.string(), count: z.number() })),
       urgent: z.array(z.object({ caseId: z.number(), title: z.string(), kind: z.string(), dueAt: z.string(), overdue: z.boolean(), message: z.string() })),
       copilot: z.array(z.object({ caseId: z.number(), title: z.string(), urgency: z.enum(["now", "soon", "later"]), action: z.string(), why: z.string(), dueAt: z.string().nullable() })),
@@ -1829,6 +1834,8 @@ export const Actions = {
       return {
         signedIn: Boolean(vid),
         totalCases: rows.length,
+        accountCases: vid ? rows.filter((r) => r.ownerId === vid).length : 0,
+        guestCases: rows.filter((r) => !r.ownerId).length,
         openCases: rows.filter((r) => r.status !== "resolved" && r.status !== "closed").length,
         documentsTotal, unreadNotifications,
         casesByStatus: [...byStatus.entries()].map(([status, count]) => ({ status, count })),

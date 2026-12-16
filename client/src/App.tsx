@@ -9,7 +9,6 @@ LogOut,
 BadgeCheck,
 BookOpenText,
 CalendarClock,
-Camera,
 Check,
 ChevronDown,
 CircleHelp,
@@ -33,14 +32,12 @@ SearchCheck,
 Send,
 Share2,
 ShieldCheck,
-Sparkles,
 Trash2,
 UserRound,
 UtensilsCrossed,
 X,
 } from "lucide-react";
 import { api, setAdminToken, type ApiResponse } from "./api";
-import { ocrScreenshot, validateScreenshotFile } from "./ocr";
 import { heroImg } from "./heroImage";
 import { mapImg } from "./mapImage";
 import { DelayedPage, FamilyPage } from "./Delayed";
@@ -49,6 +46,8 @@ import { filterWeatherEntries, searchWeatherEntries, visibilityBarPct, fogPillar
 import { DashboardPage, DocumentsPanel, TurnstileWidget } from "./Dashboard";
 import { downloadPdf, sharePdf } from "./pdf";
 import { HoldToDelete } from "./HoldToDelete";
+import { PanicFlow } from "./PanicFlow";
+import type { PanicParsed } from "./panic";
 
 function SafeAreaTopScrim({ backgroundColor }: { backgroundColor: string }) {
   return (
@@ -132,7 +131,7 @@ type Verdict = ApiResponse<typeof api, "checkRights">["verdict"];
 type CaseDetail = ApiResponse<typeof api, "getCase">;
 type Readiness = ApiResponse<typeof api, "checkRights">["readiness"];
 type CaseSummary = ApiResponse<typeof api, "listCases">["cases"][number];
-type View = "home" | "dashboard" | "delayed" | "family" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "weather" | "login" | "register" | "forgot" | "reset" | "account";
+type View = "notfound" | "home" | "dashboard" | "delayed" | "family" | "check" | "cases" | "case" | "rights" | "privacy" | "terms" | "disclaimer" | "weather" | "login" | "register" | "forgot" | "reset" | "account";
 type AuthUser={id:number;email:string;name:string};
 async function authCall(path:string,body?:unknown){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error??"Request failed.");return j;}
 function BackBar({label,onBack}:{label:string;onBack:()=>void}){return <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-[#1c1917] shadow-sm hover:border-[var(--accent)]"><ArrowLeft className="h-4 w-4" aria-hidden/> Back · {label}</button></div>;}
@@ -295,6 +294,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
   const refetchInterval=()=>weatherRefetchInterval({visibilityState:document.visibilityState,online:navigator.onLine});
   const q=useQuery({queryKey:["weather",code],queryFn:()=>api.airportWeather({airport:code,forceRefresh:forceRef.current}),retry:1,staleTime:WEATHER_REFRESH_MS,refetchInterval,refetchIntervalInBackground:false,refetchOnWindowFocus:true,refetchOnReconnect:true});
   const batch=useQuery({queryKey:["weather-batch"],queryFn:()=>api.airportWeatherBatch({forceRefresh:forceRef.current}),retry:1,staleTime:WEATHER_REFRESH_MS,refetchInterval,refetchIntervalInBackground:false,refetchOnWindowFocus:true,refetchOnReconnect:true});
+  const [flightDateInvalid,setFlightDateInvalid]=useState(false);
   const fs=useMutation({mutationFn:()=>api.flightStatus({flightNumber:flight.trim(),date})});
   const refreshing=batch.isFetching||q.isFetching;
   const manualRefresh=async()=>{
@@ -332,7 +332,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
     <section className="panel mt-6 p-5 sm:p-6" aria-label="India airport weather-risk map and list">
       <h2 className="font-display text-2xl font-semibold">Airport weather risk across India</h2>
       <p className="mt-1 text-sm font-semibold">{batch.data?.label??"Weather risk only — this is not delay or cancellation data."}</p>
-      <p className="mt-1 text-sm" role="status">Feed status: {batch.isLoading ? "loading…" : batch.error && !batch.data ? "unavailable — nothing guessed" : batchStale ? "degraded — some airports showing last-known-good retained data" : "live"} · Showing {shown.length} of {entries.length} airports{batch.data ? ` (${entries.filter(e=>e.status==="ok").length} reporting, ${batch.data.failures} unavailable)` : ""}{lastSuccessAt ? ` · Last updated ${formatIstTime(lastSuccessAt)} IST` : ""}</p>
+      <p className="mt-1 text-sm" role="status">Feed status: {batch.isLoading ? "loading…" : batch.error && !batch.data ? "unavailable — nothing guessed" : batchStale ? "degraded — some airports showing last-known-good retained data" : "live"} · Showing {shown.length} of {entries.length} airports{batch.data ? ` (${entries.filter(e=>e.status==="ok").length} reporting, ${batch.data.failures} unavailable)` : ""}{lastSuccessAt ? ` · Last updated ${formatIstTime(lastSuccessAt)}` : ""}</p>
       <p className="mt-1 text-sm font-semibold">{batch.data?.indicatorLabel??FOG_RISK_INDICATOR_LABEL}</p>
       {batch.isLoading?<div className="mt-4 grid gap-3" role="status" aria-label="Loading all airports"><p className="font-semibold">Loading all airports…</p><div className="skeleton h-24" aria-hidden /><div className="skeleton h-14" aria-hidden /><div className="skeleton h-14" aria-hidden /></div>:!batch.data?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Airport weather list unavailable right now. Nothing is guessed — pick an airport below to try a single check, or press Refresh now.</p>:<>
       <p className="mt-1 text-sm text-[var(--dim)]">Sorted worst indicator first · Batch assembled {formatIstTime(batch.data.generatedAt)} (assembly time, not data time){lastSuccessAt?<> · Last successful provider fetch {formatIstTime(lastSuccessAt)}</>:null}{batchStale?" · STALE — some airports are showing retained data (see notes)":""} · {batch.data.summary.severe} severe, {batch.data.summary.high} high, {batch.data.summary.moderate} moderate, {batch.data.summary.low} low{batch.data.failures>0?`, ${batch.data.failures} unavailable (shown honestly, not guessed)`:""}</p>
@@ -346,12 +346,12 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
           <div className="map-wrap">
           {map3d ? <div className="real3d-map" role="group" aria-label="Realistic 3D relief map of India with airport pins coloured by FogRescue fog-risk indicator. Schematic relief, not an official boundary and not to scale; use the list for exact values. Each pin is a button.">
             <img src={mapImg} alt="" aria-hidden="true" className="real3d-img" />
-            {[...entries].sort((a,b)=>Number(a.airport.iata===hoverCode||a.airport.iata===code)-Number(b.airport.iata===hoverCode||b.airport.iata===code)).map(e=>{const pos=real3dPinPosition(e.airport.iata,e.airport.lat,e.airport.lon);return <button key={e.airport.iata} type="button" data-iata={e.airport.iata} aria-pressed={code===e.airport.iata} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} title={`${e.airport.city} (${e.airport.iata}) — ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}`} onClick={()=>setCode(e.airport.iata)} onMouseEnter={()=>setHoverCode(e.airport.iata)} onMouseLeave={()=>setHoverCode(null)} onFocus={()=>setHoverCode(e.airport.iata)} onBlur={()=>setHoverCode(null)} className={`real3d-pin${code===e.airport.iata?" real3d-pin-selected":""}`} style={{left:`${pos.x}%`,top:`${pos.y}%`}}>
+            {[...shown].sort((a,b)=>Number(a.airport.iata===hoverCode||a.airport.iata===code)-Number(b.airport.iata===hoverCode||b.airport.iata===code)).map(e=>{const pos=real3dPinPosition(e.airport.iata,e.airport.lat,e.airport.lon);return <button key={e.airport.iata} type="button" data-iata={e.airport.iata} aria-pressed={code===e.airport.iata} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} title={`${e.airport.city} (${e.airport.iata}) — ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}`} onClick={()=>setCode(e.airport.iata)} onMouseEnter={()=>setHoverCode(e.airport.iata)} onMouseLeave={()=>setHoverCode(null)} onFocus={()=>setHoverCode(e.airport.iata)} onBlur={()=>setHoverCode(null)} className={`real3d-pin${code===e.airport.iata?" real3d-pin-selected":""}`} style={{left:`${pos.x}%`,top:`${pos.y}%`}}>
               <span className="real3d-chip" style={{background:RISK_COLORS[e.fogRisk]}}>{e.airport.iata}</span>
               <span className="real3d-stem" style={{height:fogPinStemPx(e.fogRisk),background:RISK_COLORS[e.fogRisk]}} aria-hidden="true" />
               <span className="real3d-dot" style={{background:RISK_COLORS[e.fogRisk]}} aria-hidden="true" />
             </button>;})}
-            {(()=>{const he=entries.find(e=>e.airport.iata===hoverCode);if(!he)return null;const pos=real3dPinPosition(he.airport.iata,he.airport.lat,he.airport.lon);return <div className="map-tooltip" role="tooltip" style={{left:`${Math.min(84,Math.max(16,pos.x))}%`,top:`${Math.max(16,pos.y)}%`}}><strong>{he.airport.city} ({he.airport.iata})</strong><span>{he.status==="unavailable"?"Unavailable — nothing guessed":he.fogRiskLabel}</span><span>{he.visibilityM==null?"Visibility not reported":he.visibilityM>=10000?"Visibility 10 km+":`Visibility ${he.visibilityM} m`}{he.source?` · ${he.source}`:""}</span><span>Click to select this airport</span></div>;})()}
+            {(()=>{const he=shown.find(e=>e.airport.iata===hoverCode);if(!he)return null;const pos=real3dPinPosition(he.airport.iata,he.airport.lat,he.airport.lon);return <div className="map-tooltip" role="tooltip" style={{left:`${Math.min(84,Math.max(16,pos.x))}%`,top:`${Math.max(16,pos.y)}%`}}><strong>{he.airport.city} ({he.airport.iata})</strong><span>{he.status==="unavailable"?"Unavailable — nothing guessed":he.fogRiskLabel}</span><span>{he.visibilityM==null?"Visibility not reported":he.visibilityM>=10000?"Visibility 10 km+":`Visibility ${he.visibilityM} m`}{he.source?` · ${he.source}`:""}</span><span>Click to select this airport</span></div>;})()}
           </div> : <>
           <svg viewBox="0 0 295 330" className={`map-frame w-full max-w-[340px] rounded-3xl ${map3d ? "map-3d" : ""}`} role="group" aria-label="Schematic 3D map of India with airport pillars coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each marker is a button.">
             <defs>
@@ -369,7 +369,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
             </> : null}
             <path d={indiaOutlinePath()} fill="url(#india-land)" stroke="#695047" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"/>
             {map3d ? <path d={indiaOutlinePath()} fill="url(#iso-grid)" opacity="0.34" aria-hidden="true"/> : null}
-            {[...entries].sort((a,b)=>{const ah=Number(a.airport.iata===hoverCode||a.airport.iata===code),bh=Number(b.airport.iata===hoverCode||b.airport.iata===code);if(ah!==bh)return ah-bh;const at=projectIndia(a.airport.lat,a.airport.lon).y-(map3d?fogPillarHeight(a.fogRisk):0),bt=projectIndia(b.airport.lat,b.airport.lon).y-(map3d?fogPillarHeight(b.fogRisk):0);return bt-at;}).map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);const h=map3d?fogPillarHeight(e.fogRisk):0;const topY=pt.y-h;const off=mapLabelOffset(e.airport.iata);const lx=pt.x+off.dx;const ly=topY+off.dy;return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onMouseEnter={()=>setHoverCode(e.airport.iata)} onMouseLeave={()=>setHoverCode(null)} onFocus={()=>setHoverCode(e.airport.iata)} onBlur={()=>setHoverCode(null)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer" data-iata={e.airport.iata}>
+            {[...shown].sort((a,b)=>{const ah=Number(a.airport.iata===hoverCode||a.airport.iata===code),bh=Number(b.airport.iata===hoverCode||b.airport.iata===code);if(ah!==bh)return ah-bh;const at=projectIndia(a.airport.lat,a.airport.lon).y-(map3d?fogPillarHeight(a.fogRisk):0),bt=projectIndia(b.airport.lat,b.airport.lon).y-(map3d?fogPillarHeight(b.fogRisk):0);return bt-at;}).map(e=>{const pt=projectIndia(e.airport.lat,e.airport.lon);const h=map3d?fogPillarHeight(e.fogRisk):0;const topY=pt.y-h;const off=mapLabelOffset(e.airport.iata);const lx=pt.x+off.dx;const ly=topY+off.dy;return <g key={e.airport.iata} role="button" tabIndex={0} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} aria-pressed={code===e.airport.iata} onClick={()=>setCode(e.airport.iata)} onMouseEnter={()=>setHoverCode(e.airport.iata)} onMouseLeave={()=>setHoverCode(null)} onFocus={()=>setHoverCode(e.airport.iata)} onBlur={()=>setHoverCode(null)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setCode(e.airport.iata);}}} className="weather-map-dot cursor-pointer" data-iata={e.airport.iata}>
               <circle className="map-hit" cx={pt.x} cy={topY} r="6" aria-hidden="true"/><ellipse cx={pt.x} cy={pt.y+2} rx={code===e.airport.iata?10:7.5} ry="3" fill="#1c1917" opacity="0.25" aria-hidden="true"/>
               {h>0?<line x1={pt.x} y1={pt.y} x2={pt.x} y2={topY} stroke={RISK_COLORS[e.fogRisk]} strokeWidth={code===e.airport.iata?4:3} strokeLinecap="round" aria-hidden="true"/>:null}
               <circle className="map-marker" data-unavailable={e.status==="unavailable" || undefined} cx={pt.x} cy={topY} r={code===e.airport.iata||hoverCode===e.airport.iata?9:6.5} fill={RISK_COLORS[e.fogRisk]} stroke={code===e.airport.iata?"#1c1917":"#ffffff"} strokeWidth={code===e.airport.iata?2.4:1.6}><title>{e.airport.city} ({e.airport.iata}) — {e.fogRiskLabel}{e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}</title></circle>
@@ -377,7 +377,7 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
               <text x={lx} y={ly} textAnchor={off.anchor} fontSize="8.5" fontWeight="800" fill="#1c1917" stroke="#ffffff" strokeWidth="2.5" paintOrder="stroke">{e.airport.iata}</text>
             </g>;})}
           </svg>
-          {(()=>{const he=entries.find(e=>e.airport.iata===hoverCode);if(!he)return null;const pt=projectIndia(he.airport.lat,he.airport.lon);const topY=pt.y-(map3d?fogPillarHeight(he.fogRisk):0);const left=Math.min(88,Math.max(12,(pt.x/295)*100));const top=Math.max(18,(topY/330)*100);return <div className="map-tooltip" role="tooltip" style={{left:`${left}%`,top:`${top}%`}}><strong>{he.airport.city} ({he.airport.iata})</strong><span>{he.status==="unavailable"?"Unavailable — nothing guessed":he.fogRiskLabel}</span><span>{he.visibilityM==null?"Visibility not reported":he.visibilityM>=10000?"Visibility 10 km+":`Visibility ${he.visibilityM} m`}{he.source?` · ${he.source}`:""}</span><span>Click to select this airport</span></div>;})()}
+          {(()=>{const he=shown.find(e=>e.airport.iata===hoverCode);if(!he)return null;const pt=projectIndia(he.airport.lat,he.airport.lon);const topY=pt.y-(map3d?fogPillarHeight(he.fogRisk):0);const left=Math.min(88,Math.max(12,(pt.x/295)*100));const top=Math.max(18,(topY/330)*100);return <div className="map-tooltip" role="tooltip" style={{left:`${left}%`,top:`${top}%`}}><strong>{he.airport.city} ({he.airport.iata})</strong><span>{he.status==="unavailable"?"Unavailable — nothing guessed":he.fogRiskLabel}</span><span>{he.visibilityM==null?"Visibility not reported":he.visibilityM>=10000?"Visibility 10 km+":`Visibility ${he.visibilityM} m`}{he.source?` · ${he.source}`:""}</span><span>Click to select this airport</span></div>;})()}
           </>}
           </div>
           <figcaption className="mt-2 text-xs text-[var(--dim)]">Realistic 3D relief of India (schematic terrain for orientation, not an official boundary, not to scale; no external map tiles). Taller pin = worse fog-risk band, from reported visibility. Tap a pin, tab to it and press Enter, switch to 2D, or use the accessible list beside the map for exact values.</figcaption>
@@ -448,8 +448,8 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       <p className="mt-1 text-sm text-[var(--dim)]">Live status needs a flight-data provider key on the server. Without it FogRescue says so plainly — it never invents a status.</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <label className="grid gap-1 text-sm font-bold">Flight number<input aria-label="Flight number" className={inputCls} value={flight} onChange={e=>setFlight(e.target.value)} placeholder="Example only: XX0000"/></label>
-        <DateField label="Flight date (DD/MM/YYYY)" value={date} onChange={setDate} />
-        <button type="button" disabled={!flight.trim()||fs.isPending} onClick={()=>fs.mutate()} className={`${btnPrimary} self-end`}>{fs.isPending?"Checking…":"Check flight"}</button>
+        <DateField label="Flight date (DD/MM/YYYY)" value={date} onChange={setDate} onValidityChange={setFlightDateInvalid} />
+        <button type="button" disabled={!flight.trim()||!date||flightDateInvalid||fs.isPending} onClick={()=>fs.mutate()} className={`${btnPrimary} self-end`}>{fs.isPending?"Checking…":"Check flight"}</button>
       </div>
       {fs.error?<p role="alert" className="mt-3 font-semibold text-[var(--bad)]">Could not check that flight. Please try again.</p>:null}
       {fs.data?<div className="mt-4 rounded-2xl bg-[var(--surface-2)] p-4 text-sm" aria-live="polite">
@@ -610,23 +610,31 @@ const OUTCOME_LABELS: Record<OutcomeBucket, string> = {
   cash: "Cash compensation", refund: "Refund", rebook: "Rebooking / alternate flight",
   care: "Care — meals & hotel", expenses: "Expenses & other asks",
 };
-function OutcomeSplit({ items }: { items: { title: string; status: string }[] }) {
+const OUTCOME_LABELS_HI: Record<OutcomeBucket, string> = {
+  cash: "नकद मुआवज़ा", refund: "रिफंड", rebook: "दूसरी उड़ान / रीबुकिंग",
+  care: "देखभाल — खाना व होटल", expenses: "खर्च व अन्य माँगें",
+};
+function OutcomeSplit({ items, lang = "en" }: { items: { title: string; status: string }[]; lang?: "en" | "hi" }) {
   const buckets = (Object.keys(OUTCOME_LABELS) as OutcomeBucket[]).map((b) => {
     const mine = items.filter((i) => outcomeBucket(i.title) === b);
-    const status = mine.some((i) => i.status === "entitled") ? "Owed"
-      : mine.some((i) => i.status === "ask" || i.status === "uncertain") ? "Ask / needs proof"
-      : mine.length ? "Not owed" : b === "expenses" ? "Keep receipts" : "Not in this verdict";
+    const status = lang === "hi"
+      ? mine.some((i) => i.status === "entitled") ? "मिलना चाहिए"
+        : mine.some((i) => i.status === "ask" || i.status === "uncertain") ? "माँगें / सबूत चाहिए"
+        : mine.length ? "नहीं मिलता" : b === "expenses" ? "रसीदें रखें" : "इस निर्णय में नहीं"
+      : mine.some((i) => i.status === "entitled") ? "Owed"
+        : mine.some((i) => i.status === "ask" || i.status === "uncertain") ? "Ask / needs proof"
+        : mine.length ? "Not owed" : b === "expenses" ? "Keep receipts" : "Not in this verdict";
     return { b, status, count: mine.length };
   });
   return (
-    <div aria-label="Outcome split" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+    <div aria-label={lang === "hi" ? "परिणामों का विभाजन" : "Outcome split"} className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
       {buckets.map(({ b, status, count }) => (
         <div key={b} className="rounded-2xl bg-[var(--surface)] px-3 py-2.5 text-[var(--text)]">
-          <p className="text-xs font-extrabold tracking-wide uppercase text-[var(--dim)]">{OUTCOME_LABELS[b]}</p>
+          <p className="text-xs font-extrabold tracking-wide uppercase text-[var(--dim)]">{lang === "hi" ? OUTCOME_LABELS_HI[b] : OUTCOME_LABELS[b]}</p>
           <p className="mt-0.5 text-sm font-extrabold">{status}{count ? <span className="font-semibold text-[var(--dim)]"> · {count}</span> : null}</p>
         </div>
       ))}
-      <p className="col-span-2 text-xs text-stone-300 sm:col-span-5">Cash, refund, rebooking and care are separate rights — proven fog can remove cash while refund/rebooking/care remain. Keep meal, hotel and cab receipts; expenses are claimed with proof, never guaranteed.</p>
+      <p className="col-span-2 text-xs text-stone-300 sm:col-span-5">{lang === "hi" ? "नकद मुआवज़ा, रिफंड, दूसरी उड़ान और देखभाल अलग-अलग अधिकार हैं — साबित कोहरा नकद मुआवज़ा हटा सकता है, पर रिफंड/दूसरी उड़ान/देखभाल बने रह सकते हैं। खाना, होटल और कैब की रसीदें रखें; खर्च सबूत के साथ माँगे जाते हैं, गारंटी नहीं।" : "Cash, refund, rebooking and care are separate rights — proven fog can remove cash while refund/rebooking/care remain. Keep meal, hotel and cab receipts; expenses are claimed with proof, never guaranteed."}</p>
     </div>
   );
 }
@@ -711,15 +719,20 @@ export function spelledDate(iso: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
   return new Date(`${iso}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST_TIME_ZONE });
 }
-function DateField({ label, value, onChange, hint }: { label: string; value: string; onChange: (iso: string) => void; hint?: string }) {
+function DateField({ label, value, onChange, hint, onValidityChange }: { label: string; value: string; onChange: (iso: string) => void; hint?: string; onValidityChange?: (invalid: boolean) => void }) {
   const [text, setText] = useState(() => isoToDdMmYyyy(value));
-  useEffect(() => { setText(isoToDdMmYyyy(value)); }, [value]);
+  const [touched, setTouched] = useState(false);
+  // Only sync from the parent when the user is not mid-edit: syncing on
+  // every change erased impossible dates (31/02/2026) and let a stale
+  // or empty date reach the verdict (live audit, 16 Dec 2026).
+  useEffect(() => { if (!touched) setText(isoToDdMmYyyy(value)); }, [value, touched]);
   const invalid = text.trim() !== "" && parseDdMmYyyy(text) === "";
+  useEffect(() => { onValidityChange?.(invalid); }, [invalid, onValidityChange]);
   return (
-    <Field label={label} hint={invalid ? "Use DD/MM/YYYY, day first — for example 15/12/2026." : value ? `We read this as ${spelledDate(value)}.` : hint ?? "Indian format DD/MM/YYYY: day first, then month."}>
+    <Field label={label} hint={invalid ? `“${text.trim()}” is not a real calendar date. Use DD/MM/YYYY, day first — for example 15/12/2026. Nothing is checked until this is fixed.` : value ? `We read this as ${spelledDate(value)}.` : hint ?? "Indian format DD/MM/YYYY: day first, then month."}>
       <input aria-label={label} inputMode="numeric" autoComplete="off" placeholder="DD/MM/YYYY" className={inputCls} value={text}
         aria-invalid={invalid || undefined}
-        onChange={(e) => { setText(e.target.value); onChange(parseDdMmYyyy(e.target.value)); }} />
+        onChange={(e) => { setTouched(true); setText(e.target.value); onChange(parseDdMmYyyy(e.target.value)); }} />
     </Field>
   );
 }
@@ -832,11 +845,11 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
         <h3 className="font-display mt-2 text-2xl leading-snug font-semibold text-white sm:text-3xl">{lang === "hi" && hindi ? hindi.headline : verdict.headline}</h3>
         <p className="mt-2 text-base leading-relaxed text-stone-300">{lang === "hi" && hindi ? hindi.summary : verdict.summary}</p>
         <div aria-label="Verdict receipt" className="verdict-receipt mt-4">
-          <span><strong>{verdict.items.filter((i) => i.status === "entitled").length}</strong> owed to you</span>
-          <span><strong>{verdict.items.filter((i) => i.status === "not_entitled").length}</strong> not owed</span>
-          <span><strong>{verdict.items.filter((i) => i.status === "uncertain" || i.status === "ask").length}</strong> needs proof / human</span>
+          <span><strong>{verdict.items.filter((i) => i.status === "entitled").length}</strong> {lang === "hi" ? "आपको मिलना चाहिए" : "owed to you"}</span>
+          <span><strong>{verdict.items.filter((i) => i.status === "not_entitled").length}</strong> {lang === "hi" ? "नहीं मिलता" : "not owed"}</span>
+          <span><strong>{verdict.items.filter((i) => i.status === "uncertain" || i.status === "ask").length}</strong> {lang === "hi" ? "सबूत / मानव जाँच चाहिए" : "needs proof / human"}</span>
         </div>
-        <OutcomeSplit items={verdict.items} />
+        <OutcomeSplit items={verdict.items} lang={lang} />
         {lang === "hi" && hindi ? (
           <ul aria-label="हिंदी परिणाम" className="mt-3 list-disc space-y-1.5 rounded-xl bg-[var(--surface)] px-6 py-3 text-base leading-relaxed text-[var(--text)]">
             {hindi.lines.map((l) => <li key={l}>{l}</li>)}
@@ -866,7 +879,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
           </div>
         ) : null}
         {verdict.ruleTrace?.length ? (<>
-          <p className="mt-4 text-xs font-extrabold tracking-widest text-amber-300 uppercase">Rule trace — how this verdict was reached</p>
+          <p className="mt-4 text-xs font-extrabold tracking-widest text-amber-300 uppercase">{lang === "hi" ? "नियम-चिह्न — यह निर्णय कैसे हुआ" : "Rule trace — how this verdict was reached"}</p>
           <ol aria-label="How this verdict was reached" className="rule-trace mt-2">
             {verdict.ruleTrace.map((s) => (
               <li key={s.step} className="rule-trace-step">
@@ -908,7 +921,7 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
         <span className="text-xs font-semibold text-[var(--dim)]">{verdict.rulesVersion}</span>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4 sm:px-7">
-        <p className="text-sm font-extrabold">Entitlement ladder <span className="font-semibold text-[var(--dim)]">— strongest first</span></p>
+        <p className="text-sm font-extrabold">{lang === "hi" ? "अधिकारों की सूची" : "Entitlement ladder"} <span className="font-semibold text-[var(--dim)]">{lang === "hi" ? "— सबसे मज़बूत पहले" : "— strongest first"}</span></p>
         <button type="button" onClick={() => setGateAgent(true)} className={btnGhost}>Show gate agent</button>
       </div>
       {gateAgent ? (
@@ -932,10 +945,10 @@ function VerdictCard({ verdict, missing, readiness }: { verdict: Verdict; missin
               <p className="font-semibold text-[var(--text)]">{item.title}</p>
               <p className="mt-2 flex flex-wrap items-center gap-2">
                 <StatusBadge
-                  label={item.status === "entitled" ? "Entitled" : item.status === "not_entitled" ? "Not entitled" : item.status === "ask" ? "Ask the airline" : "Uncertain — needs proof"}
+                  label={lang === "hi" ? (item.status === "entitled" ? "हक़ है" : item.status === "not_entitled" ? "हक़ नहीं है" : item.status === "ask" ? "एयरलाइन से माँगें" : "अनिश्चित — सबूत चाहिए") : (item.status === "entitled" ? "Entitled" : item.status === "not_entitled" ? "Not entitled" : item.status === "ask" ? "Ask the airline" : "Uncertain — needs proof")}
                   tone={item.status === "entitled" ? "good" : item.status === "not_entitled" ? "bad" : "warn"}
                 />
-                <span className="clause-badge"><Scale className="h-3.5 w-3.5" aria-hidden />DGCA clause: {item.clause}</span>
+                <span className="clause-badge"><Scale className="h-3.5 w-3.5" aria-hidden />{lang === "hi" ? "DGCA धारा" : "DGCA clause"}: {item.clause}</span>
               </p>
               <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{item.detail}</p>
             </div>
@@ -994,8 +1007,12 @@ function ShareReport({ facts }: { facts: Facts }) {
   const shareWhatsAppPdf = async () => {
     try {
       const how = await sharePdf("fogrescue-rights-report.pdf", "FogRescue rights report", report);
-      setShareNote(how === "shared" ? "PDF shared - pick WhatsApp in the share sheet." : "This browser cannot share files directly, so the PDF downloaded instead - attach it in WhatsApp.");
-    } catch { setShareNote("Share cancelled. Use Download PDF instead."); }
+      setShareNote(how === "shared" ? "PDF shared - pick WhatsApp in the share sheet." : "This browser cannot share files directly, so the PDF downloaded instead - attach it in WhatsApp, or use the WhatsApp text link below.");
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") { setShareNote("Share cancelled. Use Download PDF or the WhatsApp text link instead."); return; }
+      downloadPdf("fogrescue-rights-report.pdf", "FogRescue rights report", report);
+      setShareNote("Direct PDF sharing is unavailable in this browser, so the PDF downloaded instead - attach it in WhatsApp, or use the WhatsApp text link below.");
+    }
   };
   const copy = async () => {
     try {
@@ -1019,6 +1036,9 @@ function ShareReport({ facts }: { facts: Facts }) {
         <button type="button" disabled={!report} onClick={() => void shareWhatsAppPdf()} aria-label="Share PDF on WhatsApp — rights report" className={cx("inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-bold shadow-sm transition", report ? "bg-[#0f6b34] text-white hover:brightness-105" : "cursor-wait bg-[var(--surface-2)] text-[var(--dim)]")}>
           <MessageCircle className="h-5 w-5" aria-hidden /> {q.isPending ? "Preparing PDF — please wait…" : q.error ? "PDF not ready — retry above" : "Share PDF on WhatsApp"}
         </button>
+        <a aria-label="WhatsApp text — share report text" href={report ? `https://wa.me/?text=${encodeURIComponent(report)}` : undefined} target="_blank" rel="noreferrer" aria-disabled={!report || undefined} className={cx(btnGhost, !report && "pointer-events-none opacity-50")}>
+          <MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp text
+        </a>
         <button type="button" disabled={!report} onClick={() => downloadPdf("fogrescue-rights-report.pdf", "FogRescue rights report", report)} className={btnGhost}>
           <Download className="h-4 w-4" aria-hidden /> Download PDF
         </button>
@@ -1071,10 +1091,10 @@ export function App() {
     try { localStorage.setItem("fogrescue-theme", theme); } catch { /* private mode */ }
   }, [theme]);
   const toggleTheme = () => setTheme((t) => (t === "dark" ? "light" : "dark"));
-  const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return (["dashboard","delayed","family","check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "home") as View; };
+  const pathView = (): View => { const p = location.pathname.replace(/^\//,""); return p === "" ? "home" : (["dashboard","delayed","family","check","cases","weather","rights","privacy","terms","disclaimer","login","register","forgot","reset","account"].includes(p) ? p : "notfound") as View; };
   const [view, setView] = useState<View>(() => pathView());
   const [navDepth, setNavDepth] = useState(0);
-  useEffect(() => { const titles: Record<string,string> = { home:"FogRescue — DGCA rights after fog flight disruption", delayed:"My flight is delayed — FogRescue", check:"Check my rights — FogRescue", cases:"My cases — FogRescue", case:"Case detail — FogRescue", dashboard:"Dashboard — FogRescue", weather:"Fog watch — FogRescue", rights:"DGCA rights guide — FogRescue", login:"Log in — FogRescue", register:"Create account — FogRescue", forgot:"Forgot password — FogRescue", reset:"Reset password — FogRescue", account:"My account — FogRescue", family:"Family flight watch — FogRescue", privacy:"Privacy — FogRescue", terms:"Terms — FogRescue", disclaimer:"Disclaimer — FogRescue" }; document.title = titles[view] ?? titles.home!; }, [view]);
+  useEffect(() => { const titles: Record<string,string> = { home:"FogRescue — DGCA rights after fog flight disruption", delayed:"My flight is delayed — FogRescue", check:"Check my rights — FogRescue", cases:"My cases — FogRescue", case:"Case detail — FogRescue", dashboard:"Dashboard — FogRescue", weather:"Fog watch — FogRescue", rights:"DGCA rights guide — FogRescue", login:"Log in — FogRescue", register:"Create account — FogRescue", forgot:"Forgot password — FogRescue", reset:"Reset password — FogRescue", account:"My account — FogRescue", notfound:"Page not found — FogRescue", family:"Family flight watch — FogRescue", privacy:"Privacy — FogRescue", terms:"Terms — FogRescue", disclaimer:"Disclaimer — FogRescue" }; document.title = titles[view] ?? titles.home!; }, [view]);
   useEffect(()=>{const onPop=()=>{setView(pathView());setNavDepth(d=>Math.max(0,d-1));};window.addEventListener("popstate",onPop);return ()=>window.removeEventListener("popstate",onPop);},[]);
   const [facts, setFacts] = useState<Facts>(EMPTY_FACTS);
   const [evidence, setEvidence] = useState("");
@@ -1082,12 +1102,15 @@ export function App() {
   const [extractionNotes, setExtractionNotes] = useState<string[]>([]);
   const [selectedCase, setSelectedCase] = useState<number | null>(null);
   const [scenarioPreset, setScenarioPreset] = useState(false);
+  const [panicAutoCheck, setPanicAutoCheck] = useState(false);
   const [rightsAnchor, setRightsAnchor] = useState<string | null>(null);
   const casesQuery = useQuery({
     queryKey: ["cases"],
     queryFn: () => api.listCases({ accessTokens: Object.values(loadCaseTokens()) }),
   });
   const caseCount = casesQuery.data?.cases.length ?? 0;
+  const accountCaseCount = account.data?.accountCases ?? 0;
+  const guestCaseCount = Math.max(0, caseCount - accountCaseCount);
   // Privacy (16 Dec 2026): private query data is not account-scoped by
   // key, so whenever the signed-in identity changes (logout, login as a
   // different account, session expiry) drop every private cache entry
@@ -1134,7 +1157,7 @@ export function App() {
   const go = (v: View) => {
     setNavDepth(d=>d+1);
     setView(v);
-    const path = v === "home" ? "/" : v === "case" ? "/cases" : `/${v}`;
+    const path = v === "home" || v === "notfound" ? "/" : v === "case" ? "/cases" : `/${v}`;
     if (location.pathname !== path) window.history.pushState(null, "", path);
     window.scrollTo({ top: 0 });
   };
@@ -1209,28 +1232,44 @@ export function App() {
         </nav>
       </header> : null}
       <div id="main-content" className="app-main">
-      {view !== "home" && view !== "family" ? <BackBar label={{delayed:"delayed flight help",check:"rights check",cases:"my cases",case:"case detail",dashboard:"dashboard",weather:"fog watch",rights:"DGCA rights",login:"log in",register:"create account",forgot:"forgot password",reset:"reset password",account:"my account",privacy:"privacy",terms:"terms",disclaimer:"disclaimer"}[view] ?? view} onBack={back} /> : null}
+      {view !== "home" && view !== "family" && view !== "notfound" ? <BackBar label={{delayed:"delayed flight help",check:"rights check",cases:"my cases",case:"case detail",dashboard:"dashboard",weather:"fog watch",rights:"DGCA rights",login:"log in",register:"create account",forgot:"forgot password",reset:"reset password",account:"my account",privacy:"privacy",terms:"terms",disclaimer:"disclaimer"}[view] ?? view} onBack={back} /> : null}
 
+      {view === "notfound" ? (
+        <main className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6">
+          <p className="eyebrow eyebrow-dark">404 · Lost in the fog</p>
+          <h1 className="font-display mt-3 text-4xl font-semibold">This page was not found</h1>
+          <p className="mx-auto mt-3 max-w-xl text-[var(--dim)]">The link may be old or mistyped. Your cases and rights check are unaffected.</p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button type="button" onClick={() => go("home")} className={btnPrimary}>Go to FogRescue home</button>
+            <button type="button" onClick={() => go("check")} className={btnGhost}>Check my rights</button>
+          </div>
+        </main>
+      ) : null}
       {view === "home" ? (
         <Home
-          onExtracted={(f, ev, p, notes) => {
+          onExtracted={(f, ev, p, notes, auto) => {
             setFacts(f);
             setEvidence(ev);
             if (p) setPnr(p);
             setExtractionNotes(notes);
+            setScenarioPreset(true);
+            setPanicAutoCheck(!!auto);
             go("check");
           }}
           onCheck={() => {
-            setExtractionNotes([]);
+            // Manual entry starts blank: demo/draft facts must never be
+            // submitted as the passenger's own (live audit, 16 Dec 2026).
+            setFacts(EMPTY_FACTS); setEvidence(""); setPnr(""); setExtractionNotes([]); setScenarioPreset(false); setPanicAutoCheck(false);
+            try { localStorage.removeItem("fogrescue-check-draft"); } catch { /* private mode */ }
             go("check");
           }}
-          onProblem={(t) => { setFacts((f) => ({ ...f, disruptionType: t })); setScenarioPreset(true); setExtractionNotes([]); go("check"); }}
+          onProblem={(t) => { setFacts((f) => ({ ...f, disruptionType: t })); setScenarioPreset(true); setExtractionNotes([]); setPanicAutoCheck(false); go("check"); }}
           onBaggage={() => { setRightsAnchor("baggage-guide"); go("rights"); }}
           onDelayed={() => go("delayed")}
           onWeather={() => go("weather")}
           onRights={() => go("rights")}
           onCases={() => go("cases")}
-          caseCount={caseCount}
+          caseCount={caseCount} accountCaseCount={accountCaseCount} guestCaseCount={guestCaseCount}
         />
       ) : null}
       {view === "dashboard" ? <DashboardPage accessTokens={Object.values(loadCaseTokens())} onOpenCase={openCase} onCheck={() => go("check")} onLogin={() => go("login")} /> : null}
@@ -1246,6 +1285,7 @@ export function App() {
           setPnr={setPnr}
           extractionNotes={extractionNotes}
           scenarioPreset={scenarioPreset}
+          autoCheck={panicAutoCheck}
           onSaved={openCase}
         />
       ) : null}
@@ -1281,7 +1321,7 @@ export function App() {
             shown are official airline channels only, never live seat availability.
           </p>
           <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
-            <a className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline" href="https://www.goindigo.in/content/dam/s6web/in/en/assets/static-pages/conditions-of-carriage/D3M_M4_R4_Jan2023.pdf" target="_blank" rel="noreferrer">
+            <a className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline" href="https://www.dgca.gov.in/digigov-portal/Upload?flag=iframeAttachView&attachId=we1PSlOuQhYdHcwKKrm7ew%3D%3D" target="_blank" rel="noreferrer">
               DGCA CAR Part IV (PDF)
             </a>
             <a className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline" href="https://airsewa.gov.in" target="_blank" rel="noreferrer">
@@ -1358,28 +1398,6 @@ function ReportIssue({ compact = false }: { compact?: boolean } = {}) {
   );
 }
 
-// SMS triage + PII x-ray (Gemini round): purely local pattern spotting on
-// text the user typed. It never decides rights and never sends anything;
-// it only shows what was spotted, with personal details masked.
-function smsTriage(text: string) {
-  const t = text.toLowerCase();
-  const flight = /\b[A-Z0-9]{2}-?\d{3,4}\b/.exec(text.toUpperCase())?.[0] ?? null;
-  const pnr = /\bPNR[:\s]*([A-Z0-9]{6})\b/i.exec(text)?.[1] ?? null;
-  const email = /[\w.+-]+@[\w-]+\.[\w.]+/.exec(text)?.[0] ?? null;
-  const phone = /(?:\+91[\s-]?)?[6-9]\d{9}\b/.exec(text.replace(/[\s-]/g, ""))?.[0] ?? null;
-  const mask = (v: string) => v.slice(0, 2) + "••••" + v.slice(-1);
-  return {
-    kind: /cancel/.test(t) ? "Cancellation spotted" : /delay|reschedul|revised/.test(t) ? "Delay spotted" : /denied boarding|overbook/.test(t) ? "Denied boarding spotted" : "Disruption type not spotted yet",
-    flight,
-    reason: /fog|visibility|weather/.test(t) ? "Fog / weather mentioned" : /technical/.test(t) ? "Technical mentioned" : /crew|operational/.test(t) ? "Crew / operations mentioned" : "Reason not spotted yet",
-    pii: [
-      pnr ? `PNR ${mask(pnr)} — masked before any AI reading, never in family messages` : null,
-      email ? `Email ${mask(email)} — kept out of AI reading` : null,
-      phone ? `Phone ${mask(phone)} — kept out of AI reading` : null,
-    ].filter(Boolean) as string[],
-  };
-}
-
 function Home({
   onExtracted,
   onDelayed,
@@ -1390,8 +1408,10 @@ function Home({
   onRights,
   onCases,
   caseCount,
+  accountCaseCount,
+  guestCaseCount,
 }: {
-  onExtracted: (f: Facts, evidence: string, pnr: string, notes: string[]) => void;
+  onExtracted: (f: Facts, evidence: string, pnr: string, notes: string[], auto?: boolean) => void;
   onDelayed: () => void;
   onWeather: () => void;
   onCheck: () => void;
@@ -1400,36 +1420,9 @@ function Home({
   onRights: () => void;
   onCases: () => void;
   caseCount: number;
+  accountCaseCount: number;
+  guestCaseCount: number;
 }) {
-  const [text, setText] = useState("");
-  const [error, setError] = useState("");
-  const [challenge, setChallenge] = useState<{ id: string; question: string } | null>(null);
-  const [challengeAnswer, setChallengeAnswer] = useState("");
-  const [ocrBusy, setOcrBusy] = useState(false);
-  const [ocrStatus, setOcrStatus] = useState("");
-  const onScreenshot = async (file: File | undefined) => {
-    if (!file) return;
-    const problem = validateScreenshotFile(file);
-    if (problem) { setError(problem); return; }
-    setError(""); setOcrBusy(true); setOcrStatus("Reading screenshot on your device…");
-    try {
-      const textFromImage = await ocrScreenshot(file, (pr) => setOcrStatus(`Reading screenshot on your device… ${Math.round(pr.progress * 100)}%`));
-      setText(textFromImage);
-      setOcrStatus("Text read from screenshot — please check flight number, date and PNR below, then tap Check my rights. The image was not uploaded anywhere.");
-    } catch (e) {
-      setOcrStatus("");
-      setError(e instanceof Error ? e.message : "Could not read that screenshot. Paste the message text instead.");
-    } finally { setOcrBusy(false); }
-  };
-  const askChallenge = useMutation({
-    mutationFn: () => api.createChallenge({}),
-    onSuccess: (r) => {
-      setChallenge({ id: r.challengeId, question: r.question });
-      setChallengeAnswer("");
-    },
-    onError: (e) => setError(e instanceof Error ? e.message : "Could not start the human check. Please try again."),
-  });
-  const [turnstileToken, setTurnstileToken] = useState("");
   // Creative round: beacon cord toggles fog <-> clear in the hero. The cord
   // is a real labelled button (keyboard + touch), and a conventional switch
   // beside it does the same thing — novelty is never the only control.
@@ -1442,79 +1435,28 @@ function Home({
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const extract = useMutation({
-    mutationFn: (t: string) =>
-      api.extractEvidence({
-        text: t,
-        clientId: getClientId(),
-        ...(turnstileToken ? { turnstileToken } : {}),
-        ...(challenge && challengeAnswer.trim() !== ""
-          ? { challenge: { id: challenge.id, answer: Number(challengeAnswer) } }
-          : {}),
-      }),
-    onSuccess: (r, t) => {
-      setChallenge(null);
-      setChallengeAnswer("");
-      // Confirmation step: fields the reader could not find, or flagged as
-      // uncertain, are listed for the user to double-check on the next
-      // screen. The rules engine never runs on unconfirmed extraction.
-      const labels = {
-        airline: "Airline",
-        flightNumber: "Flight number",
-        origin: "From",
-        destination: "To",
-        flightDate: "Flight date",
-        departureTime: "Departure time",
-        pnr: "PNR",
-        disruptionType: "What happened (cancelled / delayed)",
-        reasonCategory: "Reason the airline gave",
-        noticeTiming: "When the airline informed you",
-      } as const;
-      type LabelKey = keyof typeof labels;
-      const notes = new Set<string>();
-      (Object.keys(labels) as LabelKey[]).forEach((k) => {
-        const v = r[k];
-        if (v == null || v === "unknown") notes.add(labels[k]);
-      });
-      r.uncertainFields.forEach((f) => {
-        if (f in labels) notes.add(labels[f as LabelKey]);
-      });
-      onExtracted(
-        {
-          ...EMPTY_FACTS,
-          airline: r.airline ?? "",
-          flightNumber: r.flightNumber ?? "",
-          origin: r.origin ?? "",
-          destination: r.destination ?? "",
-          flightDate: r.flightDate ?? "",
-          departureTime: r.departureTime ?? "",
-          disruptionType: r.disruptionType === "unknown" ? "cancelled" : r.disruptionType,
-          reasonCategory: r.reasonCategory,
-          reasonText: r.reasonText ?? "",
-          noticeTiming: r.noticeTiming,
-        },
-        t,
-        r.pnr ?? "",
-        [...notes],
-      );
-    },
-    onError: (e) => {
-      if (isChallengeError(e)) {
-        setError("The AI reader is under heavy load. Answer the quick human check below, then retry.");
-        askChallenge.mutate();
-        return;
-      }
-      setError(e instanceof Error ? e.message : "Could not read that message. You can still enter details manually.");
-    },
-  });
-
-  const submit = () => {
-    if (text.trim().length < 10) {
-      setError("Paste the airline's cancellation or delay message first — or tap “Try a DEMO sample message”.");
-      return;
-    }
-    setError("");
-    extract.mutate(text.trim());
+  // Panic flow: parsed on-device (PanicFlow/panic.ts), confirmed with one
+  // tap, then the deterministic DGCA verdict runs. No PNR is collected.
+  const handlePanic = (p: PanicParsed, ev: string, auto: boolean) => {
+    onExtracted(
+      {
+        ...EMPTY_FACTS,
+        airline: p.airline,
+        flightNumber: p.flightNumber,
+        origin: p.origin,
+        destination: p.destination,
+        flightDate: p.flightDate,
+        departureTime: p.departureTime,
+        disruptionType: p.disruptionType ?? "cancelled",
+        reasonCategory: p.reasonCategory,
+        reasonText: p.reasonText,
+        noticeTiming: "unknown",
+      },
+      ev,
+      "",
+      p.missing,
+      auto,
+    );
   };
 
   return (
@@ -1532,11 +1474,11 @@ function Home({
                 <span className="editorial-rights">Your rights didn't.</span>
               </h1>
               <p className="editorial-sub">
-                Paste the airline's message. FogRescue checks the official DGCA rules clause by clause,
+                Tell us the flight — one small step. FogRescue checks the official DGCA rules clause by clause,
                 drafts your claim, and tracks it until the airline answers — or you escalate to AirSewa.
               </p>
               <div className="editorial-ctas">
-                <a href="#sms-input" className="emerald-cta">Check my rights <ArrowRight className="h-5 w-5" aria-hidden /></a>
+                <a href="#panic-flight-number" className="emerald-cta">Check my rights <ArrowRight className="h-5 w-5" aria-hidden /></a>
                 <button type="button" onClick={onRights} className="editorial-secondary">Read the DGCA guide</button>
               </div>
               <p className="editorial-proof"><ShieldCheck className="h-4 w-4" aria-hidden /> Rules cited clause by clause · No invented seats, prices or status</p>
@@ -1556,75 +1498,19 @@ function Home({
             </figure>
           </div>
 
-          <div className="rise mt-8 max-w-4xl sms-hero boarding-pass tarmac-pass rounded-[28px] p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
-            <p className="mb-2 text-xs font-extrabold tracking-widest text-amber-700 uppercase">Step 1 · Paste first — everything else follows</p>
-            <label htmlFor="sms-input" className="flex items-center gap-2 text-base font-bold text-stone-900">
-              <Sparkles className="h-5 w-5 text-amber-600" aria-hidden /> Paste your cancellation / delay SMS or email
-            </label>
-            <textarea
-              {...FIELDS.extractEvidence.text} id="sms-input"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              rows={4}
-              placeholder="Example only (fictional): Dear Passenger, your flight XX-0000 Delhi to Hyderabad has been cancelled due to low visibility…"
-              className="mt-3 w-full rounded-2xl border border-stone-300 bg-white px-4 py-3 text-base text-stone-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/40"
+          <div className="rise mt-5 max-w-4xl sms-hero boarding-pass tarmac-pass rounded-[28px] p-4 shadow-2xl backdrop-blur sm:p-6" style={{ animationDelay: "80ms" }}>
+            <PanicFlow
+              sampleSms={SAMPLE_SMS}
+              onConfirm={(p, ev) => handlePanic(p, ev, true)}
+              onFix={(p, ev) => handlePanic(p, ev, false)}
+              onManual={onCheck}
             />
-            {text === SAMPLE_SMS ? <p className="mt-2"><span className="demo-badge">DEMO example — not your flight</span> <span className="text-xs font-semibold text-stone-600">This sample is made up so you can see how FogRescue works. Replace it with your own airline message for a real check.</span></p> : null}
-            {text.trim().length >= 10 ? (() => { const tri = smsTriage(text); return (
-              <div className="sms-triage mt-3" role="status">
-                <p className="text-sm font-extrabold text-stone-900">SMS triage <span className="font-semibold text-stone-600">(spotted on your device — you confirm next, this decides nothing)</span></p>
-                <p className="mt-2 flex flex-wrap gap-2">
-                  <span className="triage-chip">{tri.kind}</span>
-                  <span className="triage-chip flight-data">{tri.flight ?? "Flight number not spotted"}</span>
-                  <span className="triage-chip">{tri.reason}</span>
-                </p>
-                <p className="mt-3 text-sm font-extrabold text-stone-900">PII x-ray</p>
-                {tri.pii.length ? <ul className="mt-1 list-disc pl-5 text-sm text-stone-700">{tri.pii.map((x) => <li key={x}>{x}</li>)}</ul>
-                : <p className="mt-1 text-sm text-stone-700">No PNR, email or phone spotted in this text.</p>}
-              </div> ); })() : null}
-            {error ? (
-              <p role="alert" className="mt-2 text-sm font-semibold text-red-700">
-                {error}
-              </p>
-            ) : null}
-            <TurnstileWidget onToken={setTurnstileToken} />
-            {challenge ? (
-              <HumanCheck challenge={challenge} answer={challengeAnswer} setAnswer={setChallengeAnswer} onRetry={submit} busy={extract.isPending} />
-            ) : null}
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button type="button" onClick={submit} disabled={extract.isPending} className={btnPrimary}>
-                {extract.isPending ? "Reading your message…" : "Check my rights"} <ArrowRight className="h-5 w-5" aria-hidden />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setText(SAMPLE_SMS);
-                  setError("");
-                }}
-                className="inline-flex min-h-[48px] items-center rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-800 hover:border-orange-700"
-              >
-                Try a DEMO sample message
-              </button>
-              <label className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-800 hover:border-orange-700">
-                <Camera className="h-4 w-4" aria-hidden /> {ocrBusy ? "Reading…" : "Upload screenshot"}
-                <input aria-label="Upload airline message screenshot" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={ocrBusy} onChange={(e) => { void onScreenshot(e.target.files?.[0]); e.target.value = ""; }} />
-              </label>
-              <button type="button" onClick={onCheck} className="inline-flex min-h-[48px] items-center px-2 py-3 text-sm font-semibold text-stone-600 underline-offset-2 hover:underline">
-                Enter details manually
-              </button>
-            </div>
-            {ocrStatus ? <p role="status" className="mt-2 text-sm font-semibold text-stone-700">{ocrStatus}</p> : null}
             <p className="sms-next" aria-label="What happens next">
               <span className="sms-next-step"><strong>Next:</strong> confirm the details we spotted</span>
               <ArrowRight className="h-4 w-4" aria-hidden />
               <span className="sms-next-step">clause-by-clause DGCA verdict</span>
               <ArrowRight className="h-4 w-4" aria-hidden />
               <span className="sms-next-step">claim letter you send yourself</span>
-            </p>
-            <div className="tarmac-stub" aria-hidden><span>FOGRESCUE · TARMAC PASS</span><span className="flight-data">GATE: YOUR RIGHTS</span><span>BOARDING: WHEN READY</span></div>
-            <p className="mt-3 text-xs leading-relaxed text-stone-500">
-              Screenshot text is read on your device only — the image is never uploaded. Your message is read only to fill the form — you confirm every detail before any verdict. Nothing is sent to any airline
-              from here.
             </p>
           </div>
 
@@ -1754,7 +1640,7 @@ function Home({
             </button>
             {caseCount > 0 ? (
               <button type="button" onClick={onCases} className={btnGhost}>
-                <FolderOpen className="h-4 w-4" aria-hidden /> Open my {caseCount} case{caseCount === 1 ? "" : "s"}
+                <FolderOpen className="h-4 w-4" aria-hidden /> Open my {caseCount} case{caseCount === 1 ? "" : "s"}{guestCaseCount > 0 ? ` (${accountCaseCount} in account, ${guestCaseCount} guest in this browser)` : ""}
               </button>
             ) : null}
           </div>
@@ -1911,6 +1797,7 @@ function CheckRights({
   setPnr,
   extractionNotes,
   scenarioPreset,
+  autoCheck,
   onSaved,
 }: {
   facts: Facts;
@@ -1921,6 +1808,7 @@ function CheckRights({
   setPnr: (s: string) => void;
   extractionNotes: string[];
   scenarioPreset?: boolean;
+  autoCheck?: boolean;
   onSaved: (id: number) => void;
 }) {
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
@@ -1932,6 +1820,7 @@ function CheckRights({
   const [error, setError] = useState("");
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [scenarioChosen, setScenarioChosen] = useState(extractionNotes.length > 0 || !!scenarioPreset);
+  const [flightDateInvalid, setFlightDateInvalid] = useState(false);
   const [showOptional, setShowOptional] = useState(extractionNotes.length > 0);
   // Draft autosave (facts + evidence only, never PNR/name/email) so a
   // stressed passenger on a weak airport network loses nothing.
@@ -1964,6 +1853,16 @@ function CheckRights({
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Could not run the check. Please try again."),
   });
+  // Panic flow: the passenger already confirmed with one tap on Home, so
+  // run the deterministic verdict immediately — no second form hunt.
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (autoCheck && scenarioChosen && !autoRan.current) {
+      autoRan.current = true;
+      check.mutate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoCheck, scenarioChosen]);
   const save = useMutation({
     mutationFn: () =>
       api.createCase({ ...facts, evidenceText: evidence, pnr, passengerName: name, contactEmail: email }),
@@ -2059,7 +1958,7 @@ function CheckRights({
             <Field label="To">
               <input {...FIELDS.checkRights.destination} aria-label="To airport or city" className={inputCls} value={facts.destination} onChange={(e) => set("destination", e.target.value)} placeholder="Hyderabad (HYD)" />
             </Field>
-            <DateField label="Flight date (DD/MM/YYYY)" value={facts.flightDate} onChange={(iso) => set("flightDate", iso)} />
+            <DateField label="Flight date (DD/MM/YYYY)" value={facts.flightDate} onChange={(iso) => set("flightDate", iso)} onValidityChange={setFlightDateInvalid} />
             <Field label="Scheduled departure time">
               <input aria-label="Scheduled departure time" type="time" className={inputCls} value={/^\d{2}:\d{2}$/.test(facts.departureTime) ? facts.departureTime : ""} onChange={(e) => set("departureTime", e.target.value)} />
             </Field>
@@ -2183,8 +2082,8 @@ function CheckRights({
               {error}
             </p>
           ) : null}
-          <button type="submit" disabled={check.isPending || !scenarioChosen} className={cx(btnPrimary, "w-full sm:w-auto")}>
-            <SearchCheck className="h-5 w-5" aria-hidden /> {check.isPending ? "Checking DGCA rules…" : scenarioChosen ? "Show my rights" : "First choose what happened above"}
+          <button type="submit" disabled={check.isPending || !scenarioChosen || flightDateInvalid} className={cx(btnPrimary, "w-full sm:w-auto")}>
+            <SearchCheck className="h-5 w-5" aria-hidden /> {check.isPending ? "Checking DGCA rules…" : flightDateInvalid ? "Fix the flight date first" : scenarioChosen ? "Show my rights" : "First choose what happened above"}
           </button>
         </form>
 
@@ -2224,7 +2123,7 @@ function CheckRights({
                     <input {...FIELDS.createCase.pnr} aria-label="PNR" className={inputCls} value={pnr} onChange={(e) => setPnr(e.target.value.toUpperCase())} placeholder="e.g. X7K2PQ" />
                   </Field>
                 </div>
-                <button type="button" disabled={save.isPending} onClick={() => save.mutate()} className={cx(btnPrimary, "mt-5")}>
+                <button type="button" disabled={save.isPending || flightDateInvalid} onClick={() => save.mutate()} className={cx(btnPrimary, "mt-5")}>
                   <FolderOpen className="h-5 w-5" aria-hidden /> {save.isPending ? "Saving…" : "Save case & draft my claim"}
                 </button>
                 <ol className="mt-6 space-y-2.5">
@@ -2306,7 +2205,7 @@ function CasesList({ onOpen, onCheck, onLogin }: { onOpen: (id: number) => void;
           {account.isPending ? "Checking your account…" : account.data?.ownerMode
             ? `Owner mode — ${account.data.accountCases} owner case${account.data.accountCases === 1 ? "" : "s"}`
             : account.data?.user
-              ? `Signed in as ${account.data.user.email} — ${account.data.accountCases} account case${account.data.accountCases === 1 ? "" : "s"}`
+              ? `Signed in as ${account.data.user.email} — ${account.data.accountCases} account case${account.data.accountCases === 1 ? "" : "s"}${cases.length > account.data.accountCases ? ` + ${cases.length - account.data.accountCases} older guest case${cases.length - account.data.accountCases === 1 ? "" : "s"} in this browser only (not in your account)` : ""}`
               : "Guest in this browser — checking rights is free; log in to save new cases"}
         </p>
         <p className="mt-2 text-[var(--dim)]">
@@ -3106,7 +3005,7 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
         ],
         [
           "PNR and personal details",
-          "When the operator has configured a PNR encryption key (the normal production setup), your PNR field is stored encrypted (AES-256-GCM) with the key kept outside the database; if no key is configured, FogRescue refuses to store a PNR at all rather than keep it in plain text. Your PNR is shown masked (for example X7••••) in case lists and on the case page; the full PNR appears inside documents you generate for yourself — your claim letter draft and AirSewa pack — and in evidence text you paste, both stored as written, so treat a saved case as sensitive. Your PNR, name, and contact details are never sent to the AI reader: the reply-check feature describes your case to the model using flight facts only.",
+          "When the operator has configured a PNR encryption key (the normal production setup), your PNR field is stored encrypted (AES-256-GCM) with the key kept outside the database; if no key is configured, FogRescue refuses to store a PNR at all rather than keep it in plain text. Your PNR is shown masked (for example X7••••) in case lists and on the case page; the full PNR appears inside documents you generate for yourself — your claim letter draft and AirSewa pack — and in evidence text you paste manually on the check form, stored as written, so treat a saved case as sensitive. Panic-flow evidence has PNR, email and phone removed on your device first. Your PNR, name, and contact details are never sent to the AI reader: the reply-check feature describes your case to the model using flight facts only.",
         ],
         [
           "How long cases are kept",
@@ -3118,7 +3017,7 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
         ],
         [
           "AI processing",
-          "Two features use an AI model: reading a pasted airline message into form fields, and checking a pasted airline reply against your rights. The text you paste for those features is sent to the model for that one task. Paste only what you are comfortable having processed, and remove anything unrelated before pasting.",
+          "The panic flow reads your flight number, pasted message, screenshot or boarding pass on your device only — name and PNR are removed before anything is kept, and no PNR is ever asked for. One feature uses an AI model: checking a pasted airline reply against your rights. That reply text is sent to the model for that one task; paste only what you are comfortable having processed.",
         ],
         [
           "Deletion and control",
@@ -3174,8 +3073,8 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
   };
   const c = content[section];
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
-      <h1 className="font-display text-3xl font-semibold sm:text-4xl">{c.title}</h1>
+    <main className="mx-auto max-w-6xl px-4 py-8 pb-safe sm:px-6 sm:py-12">
+      <div className="max-w-4xl"><h1 className="font-display text-3xl font-semibold sm:text-4xl">{c.title}</h1>
       <p className="mt-3 text-base leading-relaxed text-[var(--dim)]">{c.intro}</p>
       <div className="mt-8 space-y-4">
         {c.blocks.map(([h, b]) => (
@@ -3184,7 +3083,7 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
             <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">{b}</p>
           </section>
         ))}
-      </div>
+      </div></div>
     </main>
   );
 }
@@ -3193,7 +3092,7 @@ function RightsLibrary({ anchor, onCheck, onWeather, onCheckAirline, onCheckAirp
   anchor?: string | null; onCheck: () => void; onWeather: () => void;
   onCheckAirline: (a: string) => void; onCheckAirport: (code: string, city: string) => void;
 }) {
-  const [scenarioFilter, setScenarioFilter] = useState<string>("all");
+  const [scenarioFilter, setScenarioFilter] = useState<string>(anchor === "baggage-guide" ? "baggage" : "all");
   const [guideSearch, setGuideSearch] = useState("");
   useEffect(() => {
     if (anchor) document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -3266,7 +3165,7 @@ function RightsLibrary({ anchor, onCheck, onWeather, onCheckAirline, onCheckAirp
       </div>
 
       <nav aria-label="Rights contents" className="sticky top-2 z-10 mt-6 flex flex-wrap gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">
-        {[["all","All scenarios"],...sections.map((s)=>[s.title,s.title] as [string,string])].map(([v,label]) => (
+        {[["all","All scenarios"],...sections.map((s)=>[s.title,s.title] as [string,string]),["baggage","Baggage"] as [string,string]].map(([v,label]) => (
           <button key={v} type="button" aria-pressed={scenarioFilter===v} onClick={() => setScenarioFilter(v!)} className="filter-chip">{label}</button>
         ))}
       </nav>
@@ -3361,7 +3260,7 @@ function RightsLibrary({ anchor, onCheck, onWeather, onCheckAirline, onCheckAirp
           Check my own flight <ArrowRight className="h-5 w-5" aria-hidden />
         </button>
         <a
-          href="https://www.goindigo.in/content/dam/s6web/in/en/assets/static-pages/conditions-of-carriage/D3M_M4_R4_Jan2023.pdf"
+          href="https://www.dgca.gov.in/digigov-portal/Upload?flag=iframeAttachView&attachId=we1PSlOuQhYdHcwKKrm7ew%3D%3D"
           target="_blank"
           rel="noreferrer"
           className={btnGhost}

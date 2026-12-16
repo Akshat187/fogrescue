@@ -289,13 +289,15 @@ export function DashboardPage({
       <p className="eyebrow eyebrow-dark">Passenger control tower</p>
       <h1 className="font-display mt-2 text-3xl font-semibold sm:text-4xl">What needs your attention today?</h1>
       <p className="mt-1 text-[var(--dim)]">Urgent deadlines first, then your copilot's next steps. Nothing is ever sent on your behalf.</p>
-      {q.isPending ? <div className="mt-6 grid gap-3" role="status" aria-label="Loading your dashboard"><p className="text-sm text-[var(--dim)]">Loading your dashboard…</p><div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-hidden><div className="skeleton h-24" /><div className="skeleton h-24" /><div className="skeleton h-24" /><div className="skeleton h-24" /></div><div className="skeleton h-32" aria-hidden /></div> : null}
+      {q.isPending ? <div className="mt-6 grid gap-3" role="status" aria-label="Loading your dashboard"><p className="text-sm text-[var(--dim)]">Loading your dashboard…</p><div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-hidden><div className="skeleton h-24" /><div className="skeleton h-24" /><div className="skeleton h-24" /><div className="skeleton h-24" /></div><div className="skeleton h-32" aria-hidden /></div> : null}
       {q.isError ? <p role="alert" className="mt-6 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">Dashboard could not be loaded. Please refresh.</p> : null}
       {q.data ? (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4" role="list" aria-label="Case summary">
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3" role="list" aria-label="Case summary">
             {[
-              ["Saved cases", q.data.totalCases],
+              ["Saved cases (account + guest)", q.data.totalCases],
+              ["In your account", q.data.accountCases],
+              ["Guest in this browser", q.data.guestCases],
               ["Open cases", q.data.openCases],
               ["Evidence files", q.data.documentsTotal],
               ["Unread notifications", q.data.unreadNotifications],
@@ -388,6 +390,7 @@ export function DashboardPage({
                     <option value="hi">हिन्दी (Hindi)</option>
                   </select>
                 </label>
+                <p className="text-sm text-[var(--dim)]">Hindi applies to your verdict and claim letter. Dashboard labels stay in English for now — we will not pretend otherwise.</p>
               </fieldset>
             ) : null}
             {msg ? <p aria-live="polite" className="mt-3 text-sm font-semibold">{msg}</p> : null}

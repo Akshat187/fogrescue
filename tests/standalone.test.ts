@@ -293,7 +293,7 @@ test("PNR storage fails closed without a valid FOGRESCUE_PNR_KEY", async () => {
           passengerName: "",
           contactEmail: "",
         }),
-      /misconfigured/,
+      /not set up correctly/,
     );
   } finally {
     process.env.FOGRESCUE_PNR_KEY = TEST_PNR_KEY;

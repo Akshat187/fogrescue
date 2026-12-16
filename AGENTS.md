@@ -350,3 +350,27 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   delete clear the query cache. Regression in tests/auth.test.ts
   (A saves, logs out, B + guest present A's token: list/open/reminders/
   dashboard/update all denied; legacy guest token still works).
+  delete clear the query cache. Regression in tests/auth.test.ts
+  (A saves, logs out, B + guest present A's token: list/open/reminders/
+  dashboard/update all denied; legacy guest token still works).
+- Live-audit fixes (16 Dec 2026): impossible dates (31/02) rejected
+  explicitly in DateField/Delayed/extraction/flightStatus — never rolled
+  over or silently replaced; DGCA CAR link points to dgca.gov.in (was an
+  IndiGo PDF); no env-var names in passenger-facing copy; unknown routes
+  = real 404 page + 404 status; WhatsApp share has wa.me text fallback
+  and only AbortError is "cancelled"; case counts split account vs
+  guest-in-browser (dashboard accountCases/guestCases); light mode is
+  light on Check/Delayed panels too; manual entry starts blank (demo/
+  draft cleared); Hindi verdict labels translated + dashboard Hindi
+  scope stated honestly; fog map pins follow list filter/search;
+  single IST suffix; baggage anchor selects Baggage filter.
+- Panic flow (16 Dec 2026, Akshat approved preview): home hero card is
+  client/src/PanicFlow.tsx + client/src/panic.ts — flight number + Today/
+  Tomorrow/Yesterday chips, paste SMS, screenshot OCR, boarding-pass scan
+  (BarcodeDetector camera + photo upload, BCBP parsed locally). All parsing
+  on-device; PNR/name/email/phone stripped before evidence is kept; no PNR
+  is ever asked for (no safe airline PNR fetch; PNR+surname can change the
+  booking). One-tap confirm ("Yes, that's mine") runs the deterministic
+  DGCA verdict immediately (CheckRights autoCheck); "No, fix it" opens the
+  full form prefilled. Server extractEvidence remains for compatibility
+  but the home flow no longer sends pasted text to it.

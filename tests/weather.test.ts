@@ -160,7 +160,7 @@ test("IMD config: absent/partial/invalid fail closed, complete enables", () => {
   assert.equal(imdConfigFromEnv({}).configured, false);
   assert.match(imdConfigFromEnv({}).note, /not configured/);
   assert.equal(imdConfigFromEnv({ FOGRESCUE_IMD_API_KEY: "k" }).configured, false);
-  assert.match(imdConfigFromEnv({ FOGRESCUE_IMD_API_KEY: "k" }).note, /incomplete/);
+  assert.match(imdConfigFromEnv({ FOGRESCUE_IMD_API_KEY: "k" }).note, /not configured/);
   assert.equal(imdConfigFromEnv({ FOGRESCUE_IMD_API_KEY: "k", FOGRESCUE_IMD_STATION_IDS: "not-json" }).configured, false);
   assert.equal(imdConfigFromEnv({ FOGRESCUE_IMD_API_KEY: "k", FOGRESCUE_IMD_STATION_IDS: "{}" }).configured, false);
   assert.equal(imdConfigFromEnv({ FOGRESCUE_IMD_API_KEY: "k", FOGRESCUE_IMD_STATION_IDS: '{"DEL":"42182"}', FOGRESCUE_IMD_BASE_URL: "http://x" }).configured, false);

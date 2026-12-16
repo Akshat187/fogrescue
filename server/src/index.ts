@@ -76,18 +76,28 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
 }
 
+const KNOWN_ROUTES = new Set(["/", "/dashboard", "/delayed", "/family", "/check", "/cases", "/weather", "/rights", "/privacy", "/terms", "/disclaimer", "/login", "/register", "/forgot", "/reset", "/account"]);
 function serveStatic(response: ServerResponse, pathname: string): void {
   const dist = clientDistDir();
   const requested = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
   const candidate = normalize(join(dist, requested));
   const insideDist = candidate === dist || candidate.startsWith(`${dist}/`);
-  const file = insideDist && existsSync(candidate) && statSync(candidate).isFile() ? candidate : join(dist, "index.html");
+  const isFile = insideDist && existsSync(candidate) && statSync(candidate).isFile();
+  const known = KNOWN_ROUTES.has(pathname);
+  // Soft-404 fix (live audit): unknown routes serve the SPA shell (which
+  // renders a real "page not found") with a 404 status; missing asset
+  // files are a plain 404, never the home page.
+  if (!isFile && !known && extname(pathname)) {
+    sendJson(response, 404, { error: "Not found." });
+    return;
+  }
+  const file = isFile ? candidate : join(dist, "index.html");
 
   if (!existsSync(file)) {
     sendJson(response, 503, { error: "Client build not found. Run npm run build first." });
     return;
   }
-  response.writeHead(200, {
+  response.writeHead(known || isFile ? 200 : 404, {
     "content-type": MIME[extname(file)] ?? "application/octet-stream",
     "cache-control": file.endsWith("index.html") ? "no-cache" : "public, max-age=31536000, immutable",
     ...SECURITY_HEADERS,

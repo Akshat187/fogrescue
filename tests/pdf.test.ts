@@ -24,9 +24,9 @@ test("wrapLines wraps long lines, keeps blanks", () => {
   assert.equal(lines[lines.length - 1], "short");
 });
 
-test("downloads are PDF, WhatsApp shares PDF file only (no wa.me text link)", () => {
+test("downloads are PDF, WhatsApp PDF share with wa.me text fallback (live audit)", () => {
   const app = read("../client/src/App.tsx");
-  assert.doesNotMatch(app, /wa\.me\/\?text=/);
+  assert.match(app, /wa\.me\/\?text=/); // explicit fallback when file sharing is unavailable
   assert.match(app, /sharePdf\("fogrescue-rights-report\.pdf"/);
   assert.match(app, /Share PDF on WhatsApp/);
   assert.match(app, /downloadPdf\(r\.filename, "AirSewa grievance pack"/);

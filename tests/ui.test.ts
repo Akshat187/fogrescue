@@ -40,14 +40,15 @@ test("delayed page: no misleading prefilled flight/date, examples labelled, 60:4
 
 test("home: DEMO-labelled sample, trust strip, clear 3 steps", () => {
   const app = read("../client/src/App.tsx");
-  assert.match(app, /Try a DEMO sample message/);
-  assert.match(app, /DEMO example — not your flight/);
+  const panic = read("../client/src/PanicFlow.tsx");
+  assert.match(panic, /Try a DEMO sample message/);
+  assert.match(panic, /DEMO example — not your flight/);
   assert.match(app, /trust-strip/);
   assert.match(app, /DGCA rules cited clause by clause/);
   assert.match(app, /No fake data/);
   assert.match(app, /PNR stored encrypted/);
   assert.match(app, /Hindi verdict \+ claim letter/);
-  assert.match(app, /Paste the airline message/);
+  assert.match(app, /Paste the airline message|Tell us the flight/);
   assert.match(app, /Confirm, then see your rights/);
   assert.match(app, /Send the claim and track it/);
 });
@@ -134,7 +135,7 @@ test("ui v3: espresso/terracotta/amber, exact headline, entitlement cards, badge
   // Exact homepage headline; paste hero + trust strip preserved.
   assert.match(app, /Your flight changed\.\s*<span className=\"editorial-rights\">Your rights didn/);
   assert.doesNotMatch(app, /Your journey doesn't stop at a delay/);
-  assert.match(app, /Paste your cancellation \/ delay SMS or email/);
+  assert.match(read("../client/src/PanicFlow.tsx"), /Paste your cancellation \/ delay SMS or email/);
   assert.match(app, /trust-strip/);
   // Palette: espresso + terracotta secondary + amber highlight; white on dark.
   assert.match(css, /--espresso-deep:#1d0b05/);
@@ -156,7 +157,7 @@ test("ui v3: espresso/terracotta/amber, exact headline, entitlement cards, badge
   assert.match(css, /\.entitlement-card\{/);
   assert.match(css, /\.entitlement-card\[data-status="entitled"\]/);
   assert.match(app, /className="entitlement-card/);
-  assert.match(app, /DGCA clause: \{item\.clause\}/);
+  assert.match(app, /DGCA clause/); assert.match(app, /DGCA धारा/);
   assert.match(app, /Source: DGCA CAR · Rules verified \$\{verdict\.verifiedOn\}/);
   assert.match(app, /"Entitled" : item\.status === "not_entitled" \? "Not entitled"/);
   assert.match(app, /Uncertain — needs proof/);
@@ -205,11 +206,10 @@ test("gemini round: tarmac pass, sms triage, pii xray, ladder, gate agent, evide
   const dash = read("../client/src/Dashboard.tsx");
   const css = read("../client/src/theme.css");
   assert.match(app, /tarmac-pass/);
-  assert.match(app, /FOGRESCUE · TARMAC PASS/);
-  assert.match(app, /function smsTriage/);
-  assert.match(app, /SMS triage/);
-  assert.match(app, /PII x-ray/);
-  assert.match(app, /masked before any AI reading/);
+  const panic = read("../client/src/PanicFlow.tsx");
+  assert.match(panic, /SMS triage/);
+  assert.match(panic, /PII x-ray/);
+  assert.match(panic, /removed before anything is kept/);
   assert.match(app, /Entitlement ladder/);
   assert.match(app, /Show gate agent/);
   assert.match(app, /No PNR on this card/);
@@ -222,7 +222,7 @@ test("gemini round: tarmac pass, sms triage, pii xray, ladder, gate agent, evide
 test("claude round: paste first, verdict receipt, said vs inferred, sticky deadline, fog list stale hatched", () => {
   const app = read("../client/src/App.tsx");
   const css = read("../client/src/theme.css");
-  assert.match(app, /Step 1 · Paste first/);
+  assert.match(read("../client/src/PanicFlow.tsx"), /Breathe\./);
   assert.match(app, /aria-label="Verdict receipt"/);
   assert.match(app, /owed to you/);
   assert.match(app, /needs proof \/ human/);

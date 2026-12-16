@@ -46,7 +46,7 @@ export async function verifyTurnstile(
   if (status === "disabled") return true; // arithmetic gate handles it
   if (status === "misconfigured")
     throw new Error(
-      "Human check is misconfigured on this deployment (Turnstile needs both FOGRESCUE_TURNSTILE_SITE_KEY and FOGRESCUE_TURNSTILE_SECRET_KEY), so the AI reader is paused. You can still enter the details manually — the rights check itself is free and unlimited.",
+      "Human check is not set up correctly on this site, so the AI reader is paused. You can still enter the details manually — the rights check itself is free and unlimited.",
     );
   if (!token || token.length < 10 || token.length > 4096) return false;
   const fetchFn: TurnstileFetch =
