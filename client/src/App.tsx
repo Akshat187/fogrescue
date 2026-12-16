@@ -42,9 +42,10 @@ X,
 import { api, setAdminToken, type ApiResponse } from "./api";
 import { ocrScreenshot, validateScreenshotFile } from "./ocr";
 import { heroImg } from "./heroImage";
+import { mapImg } from "./mapImage";
 import { DelayedPage, FamilyPage } from "./Delayed";
 import { formatIstDateTime, formatIstTime, istToday, IST_TIME_ZONE } from "./ist";
-import { filterWeatherEntries, searchWeatherEntries, visibilityBarPct, fogPillarHeight, mapLabelOffset, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, lastSuccessfulFetchAt, oldestSuccessfulFetchAt, projectIndia, formatVisibility, FRESHNESS_DEFINITION, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
+import { filterWeatherEntries, searchWeatherEntries, visibilityBarPct, fogPillarHeight, fogPinStemPx, real3dPinPosition, mapLabelOffset, FOG_RISK_INDICATOR_LABEL, indiaOutlinePath, lastSuccessfulFetchAt, oldestSuccessfulFetchAt, projectIndia, formatVisibility, FRESHNESS_DEFINITION, RISK_COLORS, RISK_LEGEND, WEATHER_REFRESH_MS, weatherRefetchInterval, type WeatherRiskFilter } from "./weather";
 import { DashboardPage, DocumentsPanel, TurnstileWidget } from "./Dashboard";
 import { downloadPdf, sharePdf } from "./pdf";
 import { HoldToDelete } from "./HoldToDelete";
@@ -339,10 +340,19 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
       <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <figure className="order-2 md:order-1">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-sm font-extrabold">{map3d ? "Isometric 3D fog map" : "Flat fog map"} <span className="font-semibold text-[var(--dim)]">— pillar height = fog-risk band</span></p>
+            <p className="text-sm font-extrabold">{map3d ? "Realistic 3D fog map" : "Flat fog map"} <span className="font-semibold text-[var(--dim)]">— pin height & colour = fog-risk band</span></p>
             <button type="button" aria-pressed={map3d} onClick={()=>setMap3d(v=>!v)} className="tap rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-sm font-bold">{map3d ? "Switch to 2D" : "Switch to 3D"}</button>
           </div>
-          <div className={`map-wrap ${map3d ? "map-3d-scene" : ""}`}>
+          <div className="map-wrap">
+          {map3d ? <div className="real3d-map" role="group" aria-label="Realistic 3D relief map of India with airport pins coloured by FogRescue fog-risk indicator. Schematic relief, not an official boundary and not to scale; use the list for exact values. Each pin is a button.">
+            <img src={mapImg} alt="" aria-hidden="true" className="real3d-img" />
+            {[...entries].sort((a,b)=>Number(a.airport.iata===hoverCode||a.airport.iata===code)-Number(b.airport.iata===hoverCode||b.airport.iata===code)).map(e=>{const pos=real3dPinPosition(e.airport.iata,e.airport.lat,e.airport.lon);return <button key={e.airport.iata} type="button" data-iata={e.airport.iata} aria-pressed={code===e.airport.iata} aria-label={`${e.airport.city} ${e.airport.iata}, ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} metres`:", visibility unavailable"}`} title={`${e.airport.city} (${e.airport.iata}) — ${e.fogRiskLabel}${e.visibilityM!=null?`, visibility ${e.visibilityM} m`:", visibility unavailable"}`} onClick={()=>setCode(e.airport.iata)} onMouseEnter={()=>setHoverCode(e.airport.iata)} onMouseLeave={()=>setHoverCode(null)} onFocus={()=>setHoverCode(e.airport.iata)} onBlur={()=>setHoverCode(null)} className={`real3d-pin${code===e.airport.iata?" real3d-pin-selected":""}`} style={{left:`${pos.x}%`,top:`${pos.y}%`}}>
+              <span className="real3d-chip" style={{background:RISK_COLORS[e.fogRisk]}}>{e.airport.iata}</span>
+              <span className="real3d-stem" style={{height:fogPinStemPx(e.fogRisk),background:RISK_COLORS[e.fogRisk]}} aria-hidden="true" />
+              <span className="real3d-dot" style={{background:RISK_COLORS[e.fogRisk]}} aria-hidden="true" />
+            </button>;})}
+            {(()=>{const he=entries.find(e=>e.airport.iata===hoverCode);if(!he)return null;const pos=real3dPinPosition(he.airport.iata,he.airport.lat,he.airport.lon);return <div className="map-tooltip" role="tooltip" style={{left:`${Math.min(84,Math.max(16,pos.x))}%`,top:`${Math.max(16,pos.y)}%`}}><strong>{he.airport.city} ({he.airport.iata})</strong><span>{he.status==="unavailable"?"Unavailable — nothing guessed":he.fogRiskLabel}</span><span>{he.visibilityM==null?"Visibility not reported":he.visibilityM>=10000?"Visibility 10 km+":`Visibility ${he.visibilityM} m`}{he.source?` · ${he.source}`:""}</span><span>Click to select this airport</span></div>;})()}
+          </div> : <>
           <svg viewBox="0 0 295 330" className={`map-frame w-full max-w-[340px] rounded-3xl ${map3d ? "map-3d" : ""}`} role="group" aria-label="Schematic 3D map of India with airport pillars coloured by FogRescue fog-risk indicator. Outline is schematic, not an official boundary and not to scale; use the list for exact values. Each marker is a button.">
             <defs>
               <linearGradient id="india-land" x1="0" y1="0" x2="1" y2="1">
@@ -368,8 +378,9 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
             </g>;})}
           </svg>
           {(()=>{const he=entries.find(e=>e.airport.iata===hoverCode);if(!he)return null;const pt=projectIndia(he.airport.lat,he.airport.lon);const topY=pt.y-(map3d?fogPillarHeight(he.fogRisk):0);const left=Math.min(88,Math.max(12,(pt.x/295)*100));const top=Math.max(18,(topY/330)*100);return <div className="map-tooltip" role="tooltip" style={{left:`${left}%`,top:`${top}%`}}><strong>{he.airport.city} ({he.airport.iata})</strong><span>{he.status==="unavailable"?"Unavailable — nothing guessed":he.fogRiskLabel}</span><span>{he.visibilityM==null?"Visibility not reported":he.visibilityM>=10000?"Visibility 10 km+":`Visibility ${he.visibilityM} m`}{he.source?` · ${he.source}`:""}</span><span>Click to select this airport</span></div>;})()}
+          </>}
           </div>
-          <figcaption className="mt-2 text-xs text-[var(--dim)]">Schematic 3D outline of India, isometric style (hand-drawn for orientation, not an official boundary, not to scale; no external map tiles). Taller pillar = worse fog-risk band. Labels are offset so close airports (Mumbai/Pune, Bengaluru) do not overlap. Tap a marker, tab to it and press Enter, switch to 2D, or use the accessible list beside the map for exact values.</figcaption>
+          <figcaption className="mt-2 text-xs text-[var(--dim)]">Realistic 3D relief of India (schematic terrain for orientation, not an official boundary, not to scale; no external map tiles). Taller pin = worse fog-risk band, from reported visibility. Tap a pin, tab to it and press Enter, switch to 2D, or use the accessible list beside the map for exact values.</figcaption>
           <ul className="mt-3 grid gap-1 text-xs" aria-label="FogRescue fog-risk indicator legend">
             {RISK_LEGEND.map(r=><li key={r.band} className="flex items-center gap-2"><span aria-hidden="true" className="inline-block h-3 w-3 shrink-0 rounded-full border border-white shadow" style={{background:RISK_COLORS[r.band]}}/><span><strong>{r.label}</strong> — {r.threshold}</span></li>)}
           </ul>
@@ -451,9 +462,11 @@ function WeatherPage({onCheck}:{onCheck:()=>void}){
   </main>;
 }
 
-// Case access tokens (Phase 1 ownership): the server issues an unguessable
-// token per case; this browser keeps them in localStorage and presents the
-// token on every case action. Without it, a case id alone opens nothing.
+// Case access tokens (legacy guest ownership): the server issues an
+// unguessable token per case; this browser keeps tokens for unowned
+// legacy guest cases in localStorage. Account-owned cases are opened by
+// account ownership only — their token is never stored here and the
+// server ignores it for any other account or guest.
 const TOKEN_KEY = "fogrescue-case-tokens";
 function loadCaseTokens(): Record<string, string> {
   try {
@@ -1075,6 +1088,33 @@ export function App() {
     queryFn: () => api.listCases({ accessTokens: Object.values(loadCaseTokens()) }),
   });
   const caseCount = casesQuery.data?.cases.length ?? 0;
+  // Privacy (16 Dec 2026): private query data is not account-scoped by
+  // key, so whenever the signed-in identity changes (logout, login as a
+  // different account, session expiry) drop every private cache entry
+  // and any in-memory case/draft state before the new identity renders.
+  const queryClient = useQueryClient();
+  const identity = account.isPending && !account.data
+    ? "pending"
+    : account.data?.user
+      ? `user:${account.data.user.id}`
+      : account.data?.ownerMode
+        ? "owner"
+        : "guest";
+  const prevIdentity = useRef<string | null>(null);
+  useEffect(() => {
+    if (identity === "pending") return;
+    if (prevIdentity.current !== null && prevIdentity.current !== identity) {
+      for (const key of ["cases", "reminders", "dashboard", "case", "documents", "notifications", "familyWatches", "stats"])
+        queryClient.removeQueries({ queryKey: [key] });
+      setSelectedCase(null);
+      setFacts(EMPTY_FACTS);
+      setEvidence("");
+      setPnr("");
+      setExtractionNotes([]);
+      try { localStorage.removeItem("fogrescue-check-draft"); } catch { /* private mode */ }
+    }
+    prevIdentity.current = identity;
+  }, [identity, queryClient]);
 
   // Magic link (round 4): a copied private link carries the case id and
   // access key in the URL fragment (never sent to the server). Import the
@@ -1209,8 +1249,8 @@ export function App() {
           onSaved={openCase}
         />
       ) : null}
-      {view === "login" || view === "register" || view === "forgot" || view === "reset" ? <AuthPage mode={view} go={go} onDone={() => { void account.refetch(); void casesQuery.refetch(); go("account"); }} /> : null}
-      {view === "account" ? <AccountPage user={account.data?.user ?? null} go={go} onLogout={async () => { await authCall("/auth/logout", {}); await account.refetch(); go("home"); }} onDeleted={async () => { await account.refetch(); await casesQuery.refetch(); go("home"); }} /> : null}
+      {view === "login" || view === "register" || view === "forgot" || view === "reset" ? <AuthPage mode={view} go={go} onDone={() => { queryClient.removeQueries({ queryKey: ["cases"] }); queryClient.removeQueries({ queryKey: ["reminders"] }); queryClient.removeQueries({ queryKey: ["dashboard"] }); queryClient.removeQueries({ queryKey: ["case"] }); void account.refetch(); go("account"); }} /> : null}
+      {view === "account" ? <AccountPage user={account.data?.user ?? null} go={go} onLogout={async () => { await authCall("/auth/logout", {}); queryClient.clear(); await account.refetch(); go("home"); }} onDeleted={async () => { queryClient.clear(); await account.refetch(); go("home"); }} /> : null}
       {view === "cases" ? <CasesList onOpen={openCase} onCheck={() => go("check")} onLogin={() => go("login")} /> : null}
       {view === "case" && selectedCase != null ? (
         <CaseView id={selectedCase} onBack={() => go("cases")} />
@@ -1928,7 +1968,11 @@ function CheckRights({
     mutationFn: () =>
       api.createCase({ ...facts, evidenceText: evidence, pnr, passengerName: name, contactEmail: email }),
     onSuccess: (r) => {
-      saveCaseToken(r.id, r.accessToken);
+      // Account-owned cases open by account ownership alone. Do not keep
+      // their bearer token in localStorage: it survived logout and let
+      // the next account on this browser see the case (16 Dec 2026).
+      if (account.data?.user) forgetCaseToken(r.id);
+      else saveCaseToken(r.id, r.accessToken);
       onSaved(r.id);
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Could not save the case. Please try again."),
@@ -3054,7 +3098,7 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
         ],
         [
           "How your cases are protected",
-          "FogRescue accounts: log in to save cases to your account. Every saved case also carries a long, unguessable private access key that stays in your browser; the server stores only a one-way hash of that key, so even a leaked copy of the database cannot open your cases. Case actions require the key — it is never part of a web address — and after 10 wrong key attempts a case locks its key access for an hour. Because the key lives in your browser, anyone using this same browser can open your cases — use the delete option on a shared device. The site owner, using the deployment admin token, can additionally open cases bound to the owner identity (their own cases); the admin token alone does not open guest cases.",
+          "FogRescue accounts: log in to save cases to your account. Account cases open only for your signed-in account — logging out hides them, and another account on the same browser cannot see them. Older guest cases (saved before accounts) use a long, unguessable private access key kept in your browser; the server stores only a one-way hash of that key, and after 10 wrong key attempts a case locks its key access for an hour. The site owner, using the deployment admin token, can additionally open cases bound to the owner identity (their own cases); the admin token alone does not open guest cases.",
         ],
         [
           "If you lose your access key",

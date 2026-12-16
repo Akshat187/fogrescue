@@ -917,7 +917,17 @@ mark{background:rgb(229 194 107/.5)}
 @media(max-width:639px){
   .editorial-hero .mx-auto{padding-top:1rem}
   .editorial-hero .editorial-title{font-size:1.9rem;margin-top:.7rem}
-  .hero-photo{height:96px}
-  .editorial-split{gap:.7rem}
-  .sms-hero{margin-top:.7rem}
+  .hero-photo{height:112px}
+  .editorial-split{gap:.5rem}
+  .sms-hero{margin-top:.5rem}
 }
+/* Realistic 3D fog map (Akshat approved preview): terrain image + live pins. */
+.real3d-map{position:relative;border-radius:24px;overflow:hidden;background:#241016;border:1px solid var(--border);box-shadow:0 28px 54px -28px rgb(29 11 5/.8)}
+.real3d-img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;object-position:50% 42%}
+.real3d-pin{position:absolute;z-index:5;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;background:none;border:0;padding:6px;cursor:pointer;min-width:49px;min-height:49px;justify-content:flex-end}
+.real3d-chip{font-size:.62rem;font-weight:800;letter-spacing:.04em;color:#fff;border:1px solid rgb(255 255 255/.75);border-radius:999px;padding:.08rem .38rem;box-shadow:0 4px 10px rgb(0 0 0/.45);line-height:1.25}
+.real3d-stem{width:2.5px;border-radius:2px;box-shadow:0 0 6px rgb(255 210 120/.65)}
+.real3d-dot{width:7px;height:7px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 8px rgb(255 210 120/.9)}
+.real3d-pin:hover .real3d-chip,.real3d-pin:focus-visible .real3d-chip{outline:2px solid #fff;outline-offset:1px}
+.real3d-pin-selected .real3d-chip{outline:2.5px solid #f3d99b;outline-offset:1px;transform:scale(1.18)}
+.real3d-pin:focus-visible{outline:none}
