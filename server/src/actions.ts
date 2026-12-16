@@ -329,6 +329,12 @@ async function loadOwnedCase(
   const vid = ownerId(ctx);
   const byAccount = !!vid && row.ownerId === vid;
   if (byAccount) return row;
+  // Privacy fix (16 Dec 2026): an account-owned case belongs to that
+  // account alone. Its per-case token stays in the creator's browser
+  // localStorage after logout, so letting the token bypass the account
+  // check exposed the case to the next account (or guest) on the same
+  // browser. Tokens now open only unowned legacy guest cases.
+  if (row.ownerId) throw new Error("That case no longer exists.");
   if (!accessToken) throw new Error("That case no longer exists.");
 
   const since = new Date(Date.now() - TOKEN_ATTEMPT_WINDOW_MS);
@@ -477,11 +483,20 @@ function rowToFacts(row: typeof schema.cases.$inferSelect): Facts {
 
 // Ownership conditions for list-style queries: a presented token owns a
 // case when its hash matches (round 3 rows) or when it equals the legacy
-// plaintext token (pre-round-3 rows not yet upgraded by an open).
-async function tokenConditions(tokens: string[]) {
+// plaintext token (pre-round-3 rows not yet upgraded by an open) AND the
+// case is not owned by a different account. Account-owned cases are
+// visible only to their account (see loadOwnedCase) — a token left in a
+// shared browser's localStorage must never list another account's case.
+async function tokenConditions(tokens: string[], vid: string | null) {
   if (tokens.length === 0) return [];
   const hashes = await Promise.all(tokens.map(hashToken));
-  return [inArray(schema.cases.accessTokenHash, hashes), inArray(schema.cases.accessToken, tokens)];
+  const notAnotherAccount = vid
+    ? or(isNull(schema.cases.ownerId), eq(schema.cases.ownerId, vid))
+    : isNull(schema.cases.ownerId);
+  return [
+    and(inArray(schema.cases.accessTokenHash, hashes), notAnotherAccount),
+    and(inArray(schema.cases.accessToken, tokens), notAnotherAccount),
+  ];
 }
 
 export function maskPnr(pnr: string | null): string {  if (!pnr) return "";
@@ -747,7 +762,7 @@ export const Actions = {
       const tokens = [...new Set(args.accessTokens.filter(Boolean))];
       const vid = ownerId(ctx);
       const conditions = [
-        ...(await tokenConditions(tokens)),
+        ...(await tokenConditions(tokens, vid)),
         ...(vid ? [eq(schema.cases.ownerId, vid)] : []),
       ];
       if (conditions.length === 0) return { cases: [] };
@@ -1128,7 +1143,7 @@ export const Actions = {
       const tokens = [...new Set(args.accessTokens.filter(Boolean))];
       const vid = ownerId(ctx);
       const conditions = [
-        ...(await tokenConditions(tokens)),
+        ...(await tokenConditions(tokens, vid)),
         ...(vid ? [eq(schema.cases.ownerId, vid)] : []),
       ];
       if (conditions.length === 0) return { reminders: [] };
@@ -1789,7 +1804,7 @@ export const Actions = {
       const prefs = await getPreferencesFor(ctx);
       const tokens = [...new Set(args.accessTokens.filter(Boolean))];
       const vid = ownerId(ctx);
-      const conditions = [...(await tokenConditions(tokens)), ...(vid ? [eq(schema.cases.ownerId, vid)] : [])];
+      const conditions = [...(await tokenConditions(tokens, vid)), ...(vid ? [eq(schema.cases.ownerId, vid)] : [])];
       const rows = conditions.length === 0 ? [] : await db.select().from(schema.cases)
         .where(or(...conditions)).orderBy(desc(schema.cases.updatedAt)).limit(100);
       const now = new Date();

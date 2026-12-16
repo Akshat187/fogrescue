@@ -25,15 +25,44 @@ test("auth: register/login cookie, ownership isolation, guest cannot save, forgo
     await assert.rejects(()=>dispatchAction(Actions,guest,"createCase",{...facts,evidenceText:"",pnr:"",passengerName:"",contactEmail:""}),/log in/);
     // A saves via HTTP cookie, B cannot list/open
     const save=await post("/actions",{action:"createCase",args:{...facts,evidenceText:"",pnr:"",passengerName:"A",contactEmail:""}},cookieA);
-    assert.equal(save.r.status,200); const caseId=save.j.result.id;
+    assert.equal(save.r.status,200); const caseId=save.j.result.id; const caseToken=save.j.result.accessToken;
+    assert.ok(caseToken);
     const regB=await post("/auth/register",{name:"B",email:"b@test.in",password:"password123"});
     const cookieB=regB.cookie.split(";")[0]!;
     const listB=await post("/actions",{action:"listCases",args:{accessTokens:[]}},cookieB);
     assert.equal(listB.j.result.cases.length,0);
     const openB=await post("/actions",{action:"getCase",args:{id:caseId,accessToken:""}},cookieB);
     assert.notEqual(openB.r.status,200);
-    const listA=await post("/actions",{action:"listCases",args:{accessTokens:[]}},cookieA);
+    // Regression (16 Dec 2026): the creator's browser keeps the per-case
+    // token in localStorage. After A logs out and B logs in on that same
+    // browser, presenting A's stored token must NOT expose A's
+    // account-owned case to B — or to a logged-out guest.
+    await post("/auth/logout",{},cookieA);
+    for (const [label,cookie] of [["other account",cookieB],["guest",""]] as const) {
+      const leakedList=await post("/actions",{action:"listCases",args:{accessTokens:[caseToken]}},cookie);
+      assert.equal(leakedList.j.result.cases.length,0,`${label} must not list A's case via A's stored token`);
+      const leakedOpen=await post("/actions",{action:"getCase",args:{id:caseId,accessToken:caseToken}},cookie);
+      assert.notEqual(leakedOpen.r.status,200,`${label} must not open A's case via A's stored token`);
+      const leakedReminders=await post("/actions",{action:"getReminders",args:{accessTokens:[caseToken]}},cookie);
+      assert.equal(leakedReminders.j.result.reminders.length,0,`${label} must not see A's reminders`);
+      const leakedDashboard=await post("/actions",{action:"getDashboard",args:{accessTokens:[caseToken]}},cookie);
+      assert.equal(leakedDashboard.j.result.totalCases,0,`${label} dashboard must not count A's case`);
+      const leakedUpdate=await post("/actions",{action:"updateCaseStatus",args:{id:caseId,accessToken:caseToken,status:"sent",note:"",date:""}},cookie);
+      assert.notEqual(leakedUpdate.r.status,200,`${label} must not mutate A's case`);
+    }
+    // A can still use the case after logging back in, with or without token.
+    const loginA=await post("/auth/login",{email:"a@test.in",password:"password123"});
+    const cookieA2=loginA.cookie.split(";")[0]!;
+    const listA=await post("/actions",{action:"listCases",args:{accessTokens:[caseToken]}},cookieA2);
     assert.equal(listA.j.result.cases.length,1);
+    const openA=await post("/actions",{action:"getCase",args:{id:caseId,accessToken:caseToken}},cookieA2);
+    assert.equal(openA.r.status,200);
+    // Legacy guest cases (no account owner) still open with their token.
+    const legacy=db.sqlite.prepare("INSERT INTO cases (title, access_token, owner_id, created_at, updated_at) VALUES (?,?,?,?,?)")
+      .run("Legacy guest case","legacy-guest-token",null,Date.now(),Date.now());
+    const legacyList=await post("/actions",{action:"listCases",args:{accessTokens:["legacy-guest-token"]}});
+    assert.equal(legacyList.j.result.cases.length,1);
+    assert.equal(legacyList.j.result.cases[0].id,Number(legacy.lastInsertRowid));
     // forgot/reset (dev token, NODE_ENV not production in tests)
     const forgot=await post("/auth/forgot",{email:"a@test.in"});
     assert.ok(forgot.j.devResetToken);
