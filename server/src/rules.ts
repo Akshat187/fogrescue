@@ -631,7 +631,10 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
 
   // Needs-information verdicts must not present firm entitlements: every
   // entitled item becomes uncertain until the flagged facts are fixed.
-  const blocking = issues.filter((i) => /Airline|Flight number|Route is missing|Flight date is missing|not a real calendar|Origin and destination are the same/.test(i));
+  // Hard contradictions block firm entitlements. Preview-only future
+  // disruption and item-specific contradictions (denied-boarding cause /
+  // downgrade) keep their existing targeted handling instead.
+  const blocking = issues.filter((i) => !/in the future \(IST\)|non-overbooking cause|involuntary downgrade cannot both|informed 2\+ weeks ahead is unusual/.test(i));
   const safeItems = blocking.length ? items.map((i) => i.status === "entitled" ? { ...i, status: "uncertain" as const, detail: `Needs information first — ${blocking[0]} ${i.detail}` } : i) : items;
   const verdict: Omit<Verdict, "hindi"> = {
     headline: blocking.length ? "Needs information before a firm verdict" : headline,

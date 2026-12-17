@@ -20,3 +20,13 @@ createRoot(rootEl).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+// PWA/offline shell (production only): public shell/assets only; the
+// service worker itself refuses actions/auth/account/family URLs.
+if (location.port !== "5173" && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Offline support is progressive enhancement; the site still works.
+    });
+  });
+}

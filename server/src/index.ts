@@ -30,6 +30,7 @@ const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".map": "application/json; charset=utf-8",
   ".png": "image/png",
   ".svg": "image/svg+xml",
@@ -120,7 +121,7 @@ function serveStatic(response: ServerResponse, pathname: string): void {
   }
   response.writeHead(known || isFile ? 200 : 404, {
     "content-type": MIME[extname(file)] ?? "application/octet-stream",
-    "cache-control": file.endsWith("index.html") ? "no-cache" : "public, max-age=31536000, immutable",
+    "cache-control": file.endsWith("index.html") || file.endsWith("sw.js") || file.endsWith("manifest.webmanifest") || file.endsWith("offline.html") ? "no-cache" : "public, max-age=31536000, immutable",
     ...SECURITY_HEADERS,
   });
   const body = readFileSync(file);
