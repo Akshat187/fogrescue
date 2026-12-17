@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { createFogRescueServer } from "../server/src/index.js";
+import { createFogRescueServer, injectSentinel } from "../server/src/index.js";
 import { createDatabase } from "../server/src/runtime.js";
 
 test("SentinelTrace well-known proof + CSP, env-driven", async () => {
@@ -19,6 +19,10 @@ test("SentinelTrace well-known proof + CSP, env-driven", async () => {
     const csp = res.headers.get("content-security-policy") ?? "";
     assert.ok(csp.includes("script-src") && csp.includes("sentineltrace-api-production.up.railway.app"));
     assert.ok(csp.includes("connect-src"));
+    // Direct injection check (no client dist needed in CI verify job).
+    const html = injectSentinel("<html><head></head><body></body></html>");
+    assert.ok(html.includes("/sentinel.js?v=1.4.1"), "versioned SDK URL cache-busts stale pre-banner SDK");
+    assert.ok(html.includes('data-require-consent="true"'));
   } finally {
     server.close();
     delete process.env.SENTINELTRACE_VERIFICATION_TOKEN;

@@ -90,12 +90,12 @@ function sentinelToken(): string | null {
   const v = (process.env.SENTINELTRACE_VERIFICATION_TOKEN ?? "").trim();
   return /^[A-Za-z0-9_-]{8,200}$/.test(v) ? v : null;
 }
-function injectSentinel(html: string): string {
+export function injectSentinel(html: string): string {
   const token = sentinelToken();
   const siteId = sentinelSiteId();
   let out = html;
   if (token) out = out.replace("</head>", `<meta name="sentineltrace-site-verification" content="${token}" /></head>`);
-  if (siteId) out = out.replace("</body>", `<script src="${SENTINEL_ORIGIN}/sentinel.js" data-site-id="${siteId}" data-task="general" data-require-consent="true" async></script></body>`);
+  if (siteId) out = out.replace("</body>", `<script src="${SENTINEL_ORIGIN}/sentinel.js?v=1.4.1" data-site-id="${siteId}" data-task="general" data-require-consent="true" async></script></body>`);
   return out;
 }
 function serveStatic(response: ServerResponse, pathname: string): void {
