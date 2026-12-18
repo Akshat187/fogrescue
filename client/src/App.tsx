@@ -128,6 +128,18 @@ const FIELDS = {
   },
 };
 
+// Character count for long fields (P2, 18 Dec 2026): limits were already
+// enforced by FIELDS maxLength, but passengers could not see how much
+// room was left until typing simply stopped.
+function CharCount({ value, max }: { value: string; max: number }) {
+  const near = value.length >= max * 0.9;
+  return (
+    <p className={`mt-1 text-right text-xs font-semibold ${near ? "text-[var(--warn)]" : "text-[var(--dim)]"}`} aria-label={`${value.length} of ${max} characters used`}>
+      {value.length.toLocaleString("en-IN")} / {max.toLocaleString("en-IN")} characters
+    </p>
+  );
+}
+
 type Verdict = ApiResponse<typeof api, "checkRights">["verdict"];
 type CaseDetail = ApiResponse<typeof api, "getCase">;
 type Readiness = ApiResponse<typeof api, "checkRights">["readiness"];
@@ -203,8 +215,9 @@ function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" 
   );
 }
 function AccountPage({user,go,onLogout,onDeleted}:{user:AuthUser|null;go:(v:View)=>void;onLogout:()=>void;onDeleted:()=>void}){
-  const cases=useQuery({queryKey:["cases"],queryFn:()=>api.listCases({accessTokens:Object.values(loadCaseTokens())})});
-  const reminders=useQuery({queryKey:["reminders"],queryFn:()=>api.getReminders({accessTokens:Object.values(loadCaseTokens())})});
+  const caseTokens=useMemo(()=>Object.values(loadCaseTokens()),[]);
+  const cases=useQuery({queryKey:["cases"],queryFn:()=>api.listCases({accessTokens:caseTokens})});
+  const reminders=useQuery({queryKey:["reminders"],queryFn:()=>api.getReminders({accessTokens:caseTokens})});
   const [privacyMsg,setPrivacyMsg]=useState("");
   const [privacyErr,setPrivacyErr]=useState("");
   const [exporting,setExporting]=useState(false);
@@ -252,7 +265,7 @@ function AccountPage({user,go,onLogout,onDeleted}:{user:AuthUser|null;go:(v:View
       {privacyErr&&!deleteOpen?<p role="alert" className="mt-3 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{privacyErr}</p>:null}
     </section>
   </div>
-  {cases.error?<p role="alert" className="mt-4 font-semibold text-[var(--bad)]">Could not load cases. Please refresh.</p>:null}
+  {cases.error?<div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-[var(--bad-bg)] px-4 py-3 font-semibold text-[var(--bad)]"><span>Could not load your cases. Nothing was changed — please try again.</span><button type="button" disabled={cases.isFetching} onClick={()=>void cases.refetch()} className={btnGhost}>{cases.isFetching?"Retrying…":"Retry"}</button></div>:null}
   {deleteOpen?<div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
     <div className="w-full max-w-md rounded-[28px] bg-white p-6 shadow-xl">
       <h2 id="delete-account-title" className="font-display text-2xl font-semibold text-[var(--bad)]">Delete your account?</h2>
@@ -275,13 +288,36 @@ function AccountPage({user,go,onLogout,onDeleted}:{user:AuthUser|null;go:(v:View
 function NotificationsPanel(){
   const qc=useQueryClient();
   const q=useQuery({queryKey:["notifications"],queryFn:()=>api.listNotifications({}),staleTime:0,refetchOnMount:"always",refetchOnWindowFocus:true});
+  const [markErr,setMarkErr]=useState("");
+  // P1 (18 Dec 2026): optimistic mark-all-read with rollback. The list
+  // updates instantly; if the server refuses, the previous unread state
+  // is restored and the error is shown — never a silent false "read".
+  const markRead=useMutation({
+    mutationFn:()=>api.markNotificationsRead({}),
+    onMutate:async()=>{
+      setMarkErr("");
+      await qc.cancelQueries({queryKey:["notifications"]});
+      const previous=qc.getQueryData<ApiResponse<typeof api,"listNotifications">>(["notifications"]);
+      if(previous)qc.setQueryData(["notifications"],{...previous,unread:0,notifications:previous.notifications.map(n=>({...n,read:true}))});
+      return {previous};
+    },
+    onError:(e,_vars,ctx)=>{
+      if(ctx?.previous)qc.setQueryData(["notifications"],ctx.previous);
+      setMarkErr(e instanceof Error?e.message:"Could not mark notifications read. Please try again.");
+    },
+    onSettled:()=>{void Promise.all([qc.invalidateQueries({queryKey:["notifications"]}),qc.invalidateQueries({queryKey:["dashboard"]}),qc.invalidateQueries({queryKey:["account"]})]);},
+  });
   const items=q.data?.notifications??[];
   return <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5" aria-label="Notifications">
     <div className="flex items-center justify-between gap-2"><p className="text-xs font-extrabold tracking-widest uppercase text-[var(--dim)]">Notifications{q.data&&q.data.unread>0?` (${q.data.unread} new)`:""}</p>
-    {q.data&&q.data.unread>0?<button type="button" className="text-sm font-bold text-[var(--accent)]" onClick={async()=>{await api.markNotificationsRead({});await Promise.all([qc.invalidateQueries({queryKey:["notifications"]}),qc.invalidateQueries({queryKey:["dashboard"]}),qc.invalidateQueries({queryKey:["account"]})]);}}>Mark all read</button>:null}</div>
+    {q.data&&q.data.unread>0?<button type="button" disabled={markRead.isPending} className="text-sm font-bold text-[var(--accent)] disabled:opacity-50" onClick={()=>markRead.mutate()}>{markRead.isPending?"Marking…":"Mark all read"}</button>:null}</div>
     <p className="mt-1 text-xs text-[var(--dim)]">In-app only — FogRescue does not email or message you.</p>
-    {q.isLoading?<p className="mt-3 text-sm text-[var(--dim)]">Loading…</p>:items.length===0?<p className="mt-3 text-sm text-[var(--dim)]">No notifications yet. Deadline reminders for your cases will appear here.</p>:
-    <ul className="mt-3 grid gap-2">{items.slice(0,8).map(n=><li key={n.id} className={`rounded-2xl border border-[var(--border)] px-3 py-2 text-sm ${n.read?"opacity-70":"bg-[var(--surface-2)]"}`}><p className="font-bold">{n.title}</p><p className="text-[var(--dim)]">{n.message}</p><p className="text-xs text-[var(--dim)]">{new Date(n.createdAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</p></li>)}</ul>}
+    {markErr?<p role="alert" className="mt-3 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{markErr}</p>:null}
+    {q.isLoading?<div className="mt-3 grid gap-2" role="status" aria-label="Loading notifications"><p className="text-sm text-[var(--dim)]">Loading notifications…</p><div className="skeleton h-14" aria-hidden /><div className="skeleton h-14" aria-hidden /></div>
+    :q.isError&&!q.data?<div role="alert" className="mt-3 rounded-xl bg-[var(--bad-bg)] px-3 py-3 text-sm font-semibold text-[var(--bad)]"><p>Could not load notifications. This does not mean you have none — please try again.</p><button type="button" disabled={q.isFetching} onClick={()=>void q.refetch()} className={cx(btnGhost,"mt-2")}>{q.isFetching?"Retrying…":"Retry"}</button></div>
+    :items.length===0?<p className="mt-3 text-sm text-[var(--dim)]">No notifications yet. Deadline reminders for your cases will appear here.</p>:
+    <>{q.isError?<div role="alert" className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-[var(--warn-bg)] px-3 py-2 text-sm font-semibold text-[var(--warn)]"><span>Showing your last loaded notifications — refresh failed.</span><button type="button" disabled={q.isFetching} onClick={()=>void q.refetch()} className="font-bold underline underline-offset-2">{q.isFetching?"Retrying…":"Retry"}</button></div>:null}
+    <ul className="mt-3 grid gap-2">{items.slice(0,8).map(n=><li key={n.id} className={`rounded-2xl border border-[var(--border)] px-3 py-2 text-sm ${n.read?"opacity-70":"bg-[var(--surface-2)]"}`}><p className="font-bold">{n.title}</p><p className="text-[var(--dim)]">{n.message}</p><p className="text-xs text-[var(--dim)]">{new Date(n.createdAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</p></li>)}</ul></>}
   </section>;
 }
 function WeatherPage({onCheck}:{onCheck:()=>void}){
@@ -1183,9 +1219,11 @@ export function App() {
   const [scenarioPreset, setScenarioPreset] = useState(false);
   const [panicAutoCheck, setPanicAutoCheck] = useState(false);
   const [rightsAnchor, setRightsAnchor] = useState<string | null>(null);
+  const caseTokens = useMemo(() => Object.values(loadCaseTokens()), []);
+  const [accountDeleted, setAccountDeleted] = useState(false);
   const casesQuery = useQuery({
     queryKey: ["cases"],
-    queryFn: () => api.listCases({ accessTokens: Object.values(loadCaseTokens()) }),
+    queryFn: () => api.listCases({ accessTokens: caseTokens }),
   });
   const caseCount = casesQuery.data?.cases.length ?? 0;
   const accountCaseCount = account.data?.accountCases ?? 0;
@@ -1311,6 +1349,12 @@ export function App() {
         </nav>
       </header> : null}
       <div id="main-content" className="app-main">
+      {accountDeleted ? (
+        <div role="status" className="mx-auto mt-4 flex max-w-6xl flex-wrap items-center gap-3 px-4 sm:px-6">
+          <p className="flex-1 rounded-2xl bg-[var(--good-bg)] px-4 py-3 font-semibold text-[var(--good)]">Your FogRescue account and its saved cases have been deleted from the live database. Encrypted backups taken earlier may retain a copy until they rotate or expire.</p>
+          <button type="button" onClick={() => setAccountDeleted(false)} className={btnGhost} aria-label="Dismiss account deleted message">Dismiss</button>
+        </div>
+      ) : null}
       {view !== "home" && view !== "dashboard" && view !== "family" && view !== "notfound" ? <BackBar label={{delayed:"delayed flight help",check:"rights check",cases:"my cases",case:"case detail",dashboard:"dashboard",weather:"fog watch",rights:"DGCA rights",login:"log in",register:"create account",forgot:"forgot password",reset:"reset password",account:"my account",privacy:"privacy",terms:"terms",disclaimer:"disclaimer"}[view] ?? view} onBack={back} /> : null}
 
       {view === "notfound" ? (
@@ -1351,7 +1395,7 @@ export function App() {
           caseCount={caseCount} accountCaseCount={accountCaseCount} guestCaseCount={guestCaseCount}
         />
       ) : null}
-      {view === "dashboard" ? <DashboardPage accessTokens={Object.values(loadCaseTokens())} onOpenCase={openCase} onCheck={() => go("check")} onLogin={() => go("login")} /> : null}
+      {view === "dashboard" ? <DashboardPage accessTokens={caseTokens} onOpenCase={openCase} onCheck={() => go("check")} onLogin={() => go("login")} /> : null}
       {view === "delayed" ? <DelayedPage onCheck={() => go("check")} onWeather={() => go("weather")} /> : null}
       {view === "family" ? <><div className="theme-toggle-float"><ThemeToggle theme={theme} onToggle={toggleTheme} /></div><FamilyPage /></> : null}
       {view === "check" ? (
@@ -1371,7 +1415,7 @@ export function App() {
         />
       ) : null}
       {view === "login" || view === "register" || view === "forgot" || view === "reset" ? <AuthPage key={view} mode={view} go={go} onDone={() => { queryClient.removeQueries({ queryKey: ["cases"] }); queryClient.removeQueries({ queryKey: ["reminders"] }); queryClient.removeQueries({ queryKey: ["dashboard"] }); queryClient.removeQueries({ queryKey: ["case"] }); void account.refetch(); go("account"); }} /> : null}
-      {view === "account" ? <AccountPage user={account.data?.user ?? null} go={go} onLogout={async () => { await authCall("/auth/logout", {}); queryClient.clear(); await account.refetch(); go("home"); }} onDeleted={async () => { queryClient.clear(); await account.refetch(); go("home"); }} /> : null}
+      {view === "account" ? <AccountPage user={account.data?.user ?? null} go={go} onLogout={async () => { await authCall("/auth/logout", {}); queryClient.clear(); await account.refetch(); go("home"); }} onDeleted={async () => { queryClient.clear(); await account.refetch(); setAccountDeleted(true); go("home"); }} /> : null}
       {view === "cases" ? <CasesList onOpen={openCase} onCheck={() => go("check")} onLogin={() => go("login")} /> : null}
       {view === "case" && selectedCase != null ? (
         <CaseView id={selectedCase} onBack={() => go("cases")} />
@@ -2174,6 +2218,7 @@ function CheckRights({
           <Segmented label="If you can choose: alternate flight or refund?" value={facts.preferredOption} onChange={(v) => set("preferredOption", v)} options={[{value:"alternate",label:"Alternate flight"},{value:"refund",label:"Full refund"},{value:"undecided",label:"Not decided"}]} />
           <Field label="Airline message (evidence)">
             <textarea {...FIELDS.checkRights.evidenceText} aria-label="Airline message evidence" className={inputCls} rows={3} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Paste the SMS/email here. Name, PNR, email and phone are removed before saving or quoting in a letter." />
+            <CharCount value={evidence} max={4000} />
             <span className="text-xs font-semibold text-[var(--dim)]">Privacy: name, PNR, email, phone and ticket numbers in this box are removed before the evidence is saved or quoted in any letter. Keep your original screenshot yourself.</span>
             <button type="button" className="mt-2 min-h-[48px] rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold" disabled={evidence.trim().length < 10}
               onClick={() => { const p = parsePanicText(evidence, istToday()); setFacts({ ...facts,
@@ -2273,14 +2318,15 @@ function CasesList({ onOpen, onCheck, onLogin }: { onOpen: (id: number) => void;
   useEffect(() => { const f = () => setOwnerHash(location.hash === "#owner"); window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
   const [adminTokenInput, setAdminTokenInput] = useState("");
   const [adminError, setAdminError] = useState("");
+  const caseTokens = useMemo(() => Object.values(loadCaseTokens()), []);
   const q = useQuery({
     queryKey: ["cases"],
-    queryFn: () => api.listCases({ accessTokens: Object.values(loadCaseTokens()) }),
+    queryFn: () => api.listCases({ accessTokens: caseTokens }),
   });
   const account = useQuery({ queryKey: ["account"], queryFn: () => api.getAccount({}) });
   const remindersQ = useQuery({
     queryKey: ["reminders"],
-    queryFn: () => api.getReminders({ accessTokens: Object.values(loadCaseTokens()) }),
+    queryFn: () => api.getReminders({ accessTokens: caseTokens }),
   });
   const stats = useQuery({
     queryKey: ["stats"],
@@ -2424,11 +2470,12 @@ function CasesList({ onOpen, onCheck, onLogin }: { onOpen: (id: number) => void;
 
       {q.isPending ? <div className="mt-10 grid gap-3" role="status" aria-label="Loading your cases"><p className="text-[var(--dim)]">Loading your cases…</p><div className="skeleton h-20" aria-hidden /><div className="skeleton h-20" aria-hidden /></div> : null}
       {q.error ? (
-        <p role="alert" className="mt-10 rounded-xl bg-[var(--bad-bg)] px-4 py-3 font-semibold text-[var(--bad)]">
-          Could not load cases. {q.error instanceof Error ? q.error.message : ""}
-        </p>
+        <div role="alert" className="mt-10 flex flex-wrap items-center gap-3 rounded-xl bg-[var(--bad-bg)] px-4 py-3 font-semibold text-[var(--bad)]">
+          <span>Could not load cases. {q.error instanceof Error ? q.error.message : ""} Your saved cases are not deleted — please try again.</span>
+          <button type="button" disabled={q.isFetching} onClick={() => void q.refetch()} className={btnGhost}>{q.isFetching ? "Retrying…" : "Retry"}</button>
+        </div>
       ) : null}
-      {!q.isPending && cases.length === 0 ? (
+      {!q.isPending && !q.error && cases.length === 0 ? (
         <div className="mt-10 rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-10 text-center">
           <FolderOpen className="mx-auto h-10 w-10 text-[var(--dim)]" aria-hidden />
           <p className="font-display mt-3 text-2xl font-semibold">No cases yet</p>
@@ -2546,9 +2593,10 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   const qc = useQueryClient();
   const [token] = useState(() => getCaseToken(id));
   const q = useQuery({ queryKey: ["case", id], queryFn: () => api.getCase({ id, accessToken: token }) });
+  const caseTokens = useMemo(() => Object.values(loadCaseTokens()), []);
   const remindersQ = useQuery({
     queryKey: ["reminders"],
-    queryFn: () => api.getReminders({ accessTokens: Object.values(loadCaseTokens()) }),
+    queryFn: () => api.getReminders({ accessTokens: caseTokens }),
   });
   const [letter, setLetter] = useState<string | null>(null);
   const [letterLang, setLetterLang] = useState<"en" | "hi">("en");
@@ -2628,13 +2676,30 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
   });
   const addNote = useMutation({
     mutationFn: () => api.addCaseNote({ id, accessToken: token, title: noteTitle.trim(), detail: noteDetail.trim(), date: "" }),
+    // P2 (18 Dec 2026): optimistic note with rollback — the note appears
+    // on the timeline instantly; if the server refuses, the timeline is
+    // restored exactly and the typed note stays in the form.
+    onMutate: async () => {
+      await qc.cancelQueries({ queryKey: ["case", id] });
+      const previous = qc.getQueryData<CaseDetail>(["case", id]);
+      if (previous) {
+        qc.setQueryData<CaseDetail>(["case", id], {
+          ...previous,
+          events: [...previous.events, { id: -Date.now(), kind: "note", title: noteTitle.trim(), detail: noteDetail.trim(), eventDate: null, createdAt: new Date().toISOString() }],
+        });
+      }
+      return { previous };
+    },
     onSuccess: () => {
       setNoteTitle("");
       setNoteDetail("");
       setNotice("Note added to your timeline.");
       invalidate();
     },
-    onError: fail,
+    onError: (e, _vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(["case", id], ctx.previous);
+      fail(e);
+    },
   });
   const pack = useMutation({
     mutationFn: () => api.airSewaPack({ id, accessToken: token }),
@@ -2879,6 +2944,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               readOnly={letterLang === "hi" || !revealLetter}
               onChange={(e) => { if (letterLang === "en" && revealLetter) setLetter(e.target.value); }}
             />
+            <CharCount value={letterText} max={12000} />
             {contactsQ.data?.contacts ? (
               <div className="mt-3 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed">
                 <p className="font-bold">{contactsQ.data.contacts.airline} grievance contacts</p>
@@ -2947,6 +3013,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               onChange={(e) => setReply(e.target.value)}
               placeholder="Example only: Dear Guest, due to low visibility your flight was cancelled. Refund will be processed as per policy…"
             />
+            <CharCount value={reply} max={3000} />
             <button
               type="button"
               disabled={analyse.isPending}
