@@ -10,7 +10,7 @@ deadlines. Fog is an extraordinary circumstance, so cash compensation is not pay
 when fog is the proven cause; FogRescue states that honestly instead of
 promising money that is not owed, never assumes fog when the airline has
 not said so, and flags cases that need a human look. It is live at
-<https://fogrescue-production.up.railway.app>.
+<https://fogrescue-akshat.centralindia.cloudapp.azure.com>.
 
 Features:
 

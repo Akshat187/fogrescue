@@ -1570,7 +1570,7 @@ export const Actions = {
         origin: args.origin, destination: args.destination, etaText: eta,
         statusText: flight.configured ? flight.status : (args.disruptionType === "cancelled" ? "Flight cancelled (as told by airline)" : args.disruptionType === "delayed" ? "Flight delayed (as told by airline)" : "Denied boarding (as reported)"),
         updatedAt: new Date(flight.fetchedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + " IST",
-        trackingUrl: "https://fogrescue-production.up.railway.app/delayed",
+        trackingUrl: `${(process.env.FOGRESCUE_PUBLIC_URL ?? "https://fogrescue-akshat.centralindia.cloudapp.azure.com").replace(/\/$/, "")}/delayed`,
       });
       return {
         flight: { configured: flight.configured, status: flight.status, message: flight.message, estimatedArrival: flight.estimatedArrival, estimatedDeparture: flight.estimatedDeparture, delayMinutes: flight.delayMinutes, fetchedAt: flight.fetchedAt },

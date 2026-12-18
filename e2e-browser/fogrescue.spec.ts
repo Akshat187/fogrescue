@@ -507,7 +507,7 @@ test("review fixes: expectation + independent disclaimer + og meta visible in DO
   await expect(page.locator("footer .independent-note")).toContainText(/independent tool/i);
   await expect(page.locator("footer .independent-note")).toContainText(/not affiliated/);
   const og = await page.locator('meta[property="og:image"]').getAttribute("content");
-  expect(og).toBe("https://fogrescue-production.up.railway.app/og-image.png");
+  expect(og).toBe("https://fogrescue-akshat.centralindia.cloudapp.azure.com/og-image.png");
   await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
   const img = await request.get("/og-image.png");
   expect(img.status()).toBe(200);
