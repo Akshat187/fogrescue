@@ -1,85 +1,154 @@
 # FogRescue
 
-India's fog-disruption passenger caseworker.
+<p align="center">
+  <strong>Know your rights when fog disrupts your flight.</strong><br />
+  A passenger-first flight disruption assistant built for India.
+</p>
 
-Paste an airline cancellation or delay SMS and FogRescue extracts the flight
-details, checks the official DGCA passenger-rights rules (CAR Section 3,
-Series M, Part IV) clause by clause, and tells you exactly what you are
-entitled to — alternate flight or full refund, meals, hotel, and refund
-deadlines. Fog is an extraordinary circumstance, so cash compensation is not payable
-when fog is the proven cause; FogRescue states that honestly instead of
-promising money that is not owed, never assumes fog when the airline has
-not said so, and flags cases that need a human look. It is live at
-<https://fogrescue-akshat.centralindia.cloudapp.azure.com>.
+<p align="center">
+  <a href="https://fogrescue-akshat.centralindia.cloudapp.azure.com">Live application</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Akshat187/fogrescue">Source code</a>
+  &nbsp;·&nbsp;
+  <a href="DEPLOY.md">Deployment guide</a>
+</p>
 
-Features:
+---
 
-- Evidence extraction from cancellation/delay messages
-- Clause-cited DGCA entitlement verdict with uncertainty shown, the
-  airline's stated reason, a needs-a-human outcome where the table cannot
-  decide, and a disclaimer on every result, letter, pack, and report
-- Saved cases with claim-letter drafts, a 7-step progress tracker with
-  next action + next deadline date, and refund-deadline tracking
-  (all day math in IST, never server timezone)
-- WhatsApp share / copyable rights report built from flight facts only —
-  it structurally cannot contain your PNR, name, or contact details
-- Deadline reminders (CAR Part II refund due dates, follow-up and
-  AirSewa escalation nudges) on the Cases page
-- Airline-reply gap check with follow-up drafts
-- AirSewa-ready grievance pack
-- DGCA rights guide and FAQ
-- PNR encrypted at rest (AES-256-GCM, key from the environment),
-  masked in every view
-- AI abuse guards: per-device hourly cap (10/hr, deliberately not
-  IP-based), per-feature hourly caps (30/hr), a 200/day kill switch, a
-  one-time human-check challenge gate under burst load, and optional
-  Cloudflare Turnstile (implemented, all-or-none fail-closed:
-  `server/src/turnstile.ts`; set both
-  `FOGRESCUE_TURNSTILE_SITE_KEY` + `FOGRESCUE_TURNSTILE_SECRET_KEY`
-  or neither — partial config pauses AI actions)
-- Case access keys stored only as SHA-256 hashes; 10 wrong attempts lock
-  a case's key access for an hour; keys travel in request bodies, never URLs
-- Finished cases auto-delete after 180 days (90 with `FOGRESCUE_RETENTION_DAYS=90`); daily purge + q6h encrypted off-site backup run in-server when configured (see DEPLOY.md Phase 1)
-- Owner-only site health: case counts, AI usage vs caps, and
-  privacy-safe event counts (kind + timestamp only)
+## What is FogRescue?
 
-FogRescue prepares drafts and packs; sending stays in the passenger's hands,
-so you always know what went out in your name.
+FogRescue helps Indian air passengers understand their rights when a flight is delayed or cancelled. Paste an airline SMS or enter the disruption details; FogRescue extracts the relevant facts, checks them against the applicable **DGCA Civil Aviation Requirements (CAR)** rules, and explains the next steps.
 
-## Standalone stack
+It can help you understand whether you may be entitled to an alternate flight, a refund, meals, or hotel accommodation, and prepare documents for an airline follow-up or an AirSewa grievance.
 
-- React 19 + TypeScript + Vite client
-- Node.js HTTP server with typed, Zod-validated actions
-- SQLite database through Drizzle ORM and Node's built-in `node:sqlite`
-- Public npm dependencies only; no hosted-runtime SDK or local file paths
-- Text SVG hero asset, so the repository contains no required binary image
+**Important:** FogRescue provides information and prepares drafts. It does not submit claims or contact an airline on your behalf. The airline's confirmed reason for disruption matters: fog is an extraordinary circumstance when it is the proven cause, so cash compensation may not be payable. FogRescue does not assume fog was the cause just because weather conditions are poor. Unclear cases are flagged for human review.
 
-## Requirements
+<p align="center">
+  <a href="https://fogrescue-akshat.centralindia.cloudapp.azure.com"><strong>Open FogRescue →</strong></a>
+</p>
 
-- Node.js 22.12 or newer
-- npm 10 or newer
+## How it works
 
-## Install and run
+1. **Share the disruption details** — paste a cancellation or delay message.
+2. **Extract flight information** — identify the flight facts and the airline-stated reason.
+3. **Check DGCA rules** — evaluate the facts against the deterministic passenger-rights rules table.
+4. **Understand the result** — see the applicable entitlement, supporting rule clauses, uncertainty, and any need for human review.
+5. **Take the next step** — save the case, track deadlines, and prepare a follow-up or grievance pack.
+
+## Features
+
+### Passenger rights and case management
+- Extracts useful details from airline cancellation and delay messages.
+- Provides a clause-cited DGCA entitlement explanation.
+- Shows uncertainty, the airline's stated reason, and a human-review outcome when the rules table cannot decide.
+- Saves cases for signed-in users, with claim-letter drafts and a seven-step progress tracker.
+- Tracks refund deadlines and suggested next actions using **Indian Standard Time (IST)**.
+- Checks airline replies for missing information and prepares follow-up drafts.
+- Creates an AirSewa-ready grievance pack and a shareable rights report.
+- WhatsApp sharing and copyable reports are built from flight facts only; they cannot include the passenger's PNR, name, or contact details.
+
+### Fog and flight information
+- Airport weather page covering 20 Indian airports.
+- Observed METAR data with an Open-Meteo forecast fallback.
+- Visibility, temperature, wind, source, observation time, and data freshness labels.
+- A schematic airport map with fog-risk filters.
+- Optional IMD provider integration, disabled unless fully configured.
+- Optional FlightAware flight-status integration, enabled only when the required provider configuration is present.
+
+**Weather is context, not proof.** The FogRescue fog-risk indicator is not an official IMD, DGCA, or airport warning. Weather data never proves why a flight was disrupted and never determines passenger entitlements.
+
+### Accounts, privacy, and security
+- Guest access to passenger-rights checks; account registration/login for saved cases.
+- Passwords stored as scrypt hashes and sessions managed with HttpOnly, SameSite=Lax cookies.
+- PNR encryption at rest using AES-256-GCM. If a valid encryption key is not configured, PNRs are not stored.
+- PNRs are masked in views and exports.
+- Case access keys are stored as SHA-256 hashes; repeated incorrect attempts trigger a temporary lock.
+- AI usage limits and abuse protections, with optional Cloudflare Turnstile verification.
+- Account data export and account deletion.
+- Configurable case retention, scheduled cleanup, and encrypted off-site backups when fully configured.
+- Owner-only operational metrics that expose counts and configuration status, not secrets or personal data.
+
+## Technology
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 19, TypeScript, Vite |
+| Server | Node.js HTTP server, TypeScript |
+| Validation | Zod |
+| Database | SQLite, Drizzle ORM, Node.js `node:sqlite` |
+| UI icons | Lucide |
+| Optional text inference | OpenAI-compatible API |
+| Weather sources | AviationWeather METAR, Open-Meteo, optional IMD |
+| Optional flight status | FlightAware AeroAPI |
+
+The project uses public npm dependencies and does not require a hosted-runtime SDK.
+
+## Run locally
+
+### Requirements
+
+- Node.js **22.12 or newer**
+- npm **10 or newer**
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/Akshat187/fogrescue.git
+cd fogrescue
+```
+
+### 2. Install dependencies
 
 ```bash
 npm ci
+```
+
+### 3. Build the application
+
+```bash
 npm run build
+```
+
+### 4. Start the server
+
+```bash
 npm start
 ```
 
-Then open <http://localhost:8787>.
+Open [http://localhost:8787](http://localhost:8787).
 
-For development, run the API/server and Vite client in two terminals:
+### Development mode
 
+Start the backend and frontend in separate terminals:
+
+**Terminal 1 — API/server**
 ```bash
 npm run dev
+```
+
+**Terminal 2 — Vite client**
+```bash
 npm run dev:client
 ```
 
-The Vite client is at <http://127.0.0.1:5173> and proxies `/actions` to the
-Node server on port 8787.
+The client is available at [http://127.0.0.1:5173](http://127.0.0.1:5173) and proxies `/actions` to the Node server on port `8787`.
 
-## Checks
+## Useful commands
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the server in development mode |
+| `npm run dev:client` | Start the Vite development server |
+| `npm run build` | Build client and server |
+| `npm start` | Start the built server |
+| `npm run typecheck` | Run TypeScript checks for client and server |
+| `npm test` | Run the test suite |
+| `npm run test:browser` | Run Playwright browser tests |
+| `npm run purge` | Run the retention cleanup command |
+| `npm run backup` | Create a database backup |
+| `npm run loadtest` | Run the load-test script |
+
+Run the main checks before submitting changes:
 
 ```bash
 npm run typecheck
@@ -89,111 +158,56 @@ npm run build
 
 ## Configuration
 
-Copy `.env.example` values into your shell or deployment environment. The app
-does not load a `.env` file itself.
+FogRescue reads configuration from environment variables; it **does not load a `.env` file automatically**. Use [`.env.example`](.env.example) as the reference for all available settings.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `8787` | HTTP port |
-| `HOST` | `0.0.0.0` | HTTP bind address |
-| `FOGRESCUE_DB_PATH` | `data/fogrescue.db` | SQLite database path |
-| `FOGRESCUE_PNR_KEY` | unset | Base64 32-byte AES-256-GCM key for PNRs (`openssl rand -base64 32`). Without a valid key, PNRs are not stored at all (fail closed) |
-| `FOGRESCUE_ADMIN_TOKEN` | unset | Owner-mode token for site health / sweeper / owner-bound cases. Without it, owner mode is disabled |
-| `FOGRESCUE_OWNER_ID` | `owner` | Stable owner identity bound to cases created/opened in owner mode |
-| `INFERENCE_API_KEY` | unset | Optional OpenAI-compatible API key |
-| `INFERENCE_MODEL` | unset | Optional inference model name |
-| `INFERENCE_BASE_URL` | `https://api.openai.com/v1` | Optional compatible API base URL |
+Common settings:
 
-Without inference configuration, FogRescue uses conservative deterministic
-fallbacks for message extraction and airline-reply analysis. Entitlements are
-always decided by the deterministic DGCA rules table, never by a model.
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | HTTP server port (default: `8787`) |
+| `HOST` | Bind address (default: `0.0.0.0`) |
+| `FOGRESCUE_DB_PATH` | SQLite database path |
+| `FOGRESCUE_PNR_KEY` | Base64-encoded 32-byte AES-256-GCM key for PNR encryption |
+| `FOGRESCUE_ADMIN_TOKEN` | Enables owner-only site-health and maintenance actions |
+| `FOGRESCUE_OWNER_ID` | Stable owner identity used for owner-bound cases |
+| `INFERENCE_API_KEY` | Optional OpenAI-compatible inference API key |
+| `INFERENCE_MODEL` | Optional inference model name |
+| `INFERENCE_BASE_URL` | Optional inference API base URL |
 
-The SQLite migrations in `drizzle/` are applied automatically on server
-startup (including migration `0005` on existing databases). Back
-up the database file before upgrading a deployment with saved cases.
-
-The retention sweeper runs daily in-server (deletes resolved/closed cases
-untouched for the retention period, expired human checks, and old AI-usage
-rows); it can also be run manually:
+Generate a PNR encryption key with:
 
 ```bash
-npm run build   # once, and after every upgrade
-npm run purge
+openssl rand -base64 32
 ```
 
-## Access model and deployment
+Keep encryption and admin keys secret. Do not commit real credentials, API keys, database files, or production environment values to Git.
 
-Real accounts exist (see Accounts below): register/login to save cases.
-Guests may check rights without an account; legacy guest cases are locked
-to their browser by an unguessable per-case access token (only its
-SHA-256 hash is stored server-side; a lost guest key cannot be recovered
-or re-issued, by design). The site operator can unlock **owner mode** with
-`FOGRESCUE_ADMIN_TOKEN` (pasted on the Cases page, kept in
-`sessionStorage`) for the site-health view, the sweeper action, and
-cases bound to the `FOGRESCUE_OWNER_ID` identity; the admin token alone
-does not open guest cases. See [DEPLOY.md](DEPLOY.md) for the full production
-runbook: the live Railway deployment and its backup routine, the
-Lightsail scale-up option, PNR-key handling, Turnstile setup (implemented,
-all-or-none fail-closed),
-purge scheduling, and the launch checklist. Use persistent storage for `FOGRESCUE_DB_PATH`, and put the
-deployment behind HTTPS (and Turnstile) before sharing a public link.
+Without inference configuration, FogRescue uses deterministic fallbacks for message extraction and airline-reply analysis. **Passenger entitlements are always determined by the deterministic DGCA rules table, never by an AI model.**
 
+Optional integrations for backups, email, Turnstile, IMD weather, and FlightAware are documented in [`.env.example`](.env.example) and [`DEPLOY.md`](DEPLOY.md). Optional integrations are designed to fail closed when required configuration is incomplete.
 
-## Accounts (13 Dec 2026)
-Register/login at `/register` and `/login` (scrypt password hash, HttpOnly
-SameSite=Lax session cookie, 30 days). Checking DGCA rights is public for
-guests; saving a case requires login, and cases are owned by `user:<id>`
-(other users cannot list/open them; per-case access token still works for
-magic links). Forgot/reset at `/forgot` + `/reset`: reset tokens are
-single-use, 1-hour, hashed at rest, and revoke all sessions. Production
-reset email is sent via Resend when `FOGRESCUE_RESEND_API_KEY` +
-`FOGRESCUE_MAIL_FROM` + `FOGRESCUE_PUBLIC_URL` are all set (all-or-none,
-fail-closed; see DEPLOY.md). Until the owner sets them, no reset email is
-sent and the token is never disclosed in production.
-`/healthz` returns only `{ok:true}`. Security headers (CSP, frame deny,
-nosniff, referrer/permissions policy) are set on all responses.
+## Data, migrations, and deployment
 
-## Fog watch, flight status, notifications (13 Dec 2026)
-`/weather` shows observed airport METAR (AviationWeather, free/no key)
-with Open-Meteo forecast fallback for 20 Indian airports: visibility,
-temperature, wind, the **FogRescue fog-risk indicator (not an official
-IMD, DGCA or airport warning** — visibility bands documented in
-`docs/WEATHER.md`), source, observed time and freshness
-(fresh/recent/stale). Weather is context only — it never proves why a
-flight was disrupted and never decides DGCA rights. Responses cache
-10 minutes; the page auto-refreshes every 10 minutes while visible
-(paused hidden/offline), offers manual refresh (server-throttled to
-1/min/airport), shows last successful provider fetch (from ok reports' fetchedAt,
-never batch generatedAt) + last attempt in IST, and
-retains last successful data labelled stale when a refresh fails. IMD is
-an opt-in fail-closed provider (`FOGRESCUE_IMD_API_KEY` +
-`FOGRESCUE_IMD_STATION_IDS` after IMD onboarding/terms; partial config =
-IMD off, METAR/Open-Meteo keep serving) — investigation in
-`docs/WEATHER.md`. Flight status uses a provider abstraction
-(`server/src/intelligence.ts`): set `FOGRESCUE_FLIGHT_PROVIDER=flightaware`
-+ `FOGRESCUE_FLIGHT_API_KEY` (paid AeroAPI key, owner decision) to enable;
-without both it fails closed with `configured:false` and no invented
-status. Notifications are in-app only (dashboard panel, migration 0010):
-case-saved + deadline reminders, deduped, per-user isolated; nothing is
-emailed, messaged, or pushed.
+- SQLite migrations in `drizzle/` are applied automatically when the server starts.
+- Back up the database before upgrading a deployment with saved cases.
+- Use persistent storage for `FOGRESCUE_DB_PATH`.
+- Deploy behind HTTPS before making the application publicly available.
+- Review [`DEPLOY.md`](DEPLOY.md) for production setup, secrets, backups, retention, and the launch checklist.
 
-## Observability, airport map, privacy self-service (13 Dec 2026)
-`/healthz` returns only `{ok:true}`; `/readyz` adds a database readiness
-probe (`{ok:true,ready:true}`). `/metrics` is owner-only (admin-token
-header, fail-closed): counts (cases/users/notifications/events), AI usage
-vs caps, scheduler/backup/mail/flight config **booleans** (never values),
-uptime and rules version — no secrets or personal data; each admin access
-is audit-logged as a counts-only event. The owner site-health panel shows
-the same summary. Fog watch now lists all 20 airports sorted worst fog
-risk first with a schematic SVG dot map (projected from lat/lon, no map
-tiles/CDN), risk filters, source/freshness labels and honest unavailable
-entries on partial provider failure — labelled weather-risk-only, never
-delay/cancellation data, and weather never proves a disruption cause.
-Signed-in users can export their data as JSON (`GET /account/export`,
-PNRs masked even inside letters/evidence) and delete their account
-(`POST /account/delete`, password + typed `DELETE`; cascades cases,
-notifications, sessions and resets, clears the cookie). Deletion caveat,
-stated in the UI and export: encrypted backups taken before deletion may
-retain a copy until they rotate/expire. HTTP end-to-end tests live in
-`tests/e2e.test.ts` (real server + fetch, stubbed weather provider; not a
-browser/Playwright suite).
+## Project documentation
+
+- [Deployment and production runbook](DEPLOY.md)
+- [Weather methodology and provider notes](docs/WEATHER.md)
+- [Environment variable reference](.env.example)
+
+## Responsible use
+
+FogRescue is an informational tool, not legal advice and not a guarantee that an airline will grant a particular claim. Outcomes depend on the actual circumstances, airline communications, applicable DGCA rules, and supporting evidence. Verify important decisions with the airline or the appropriate authority. Review every generated draft before sending it.
+
+## Contributing
+
+Contributions, bug reports, and suggestions are welcome. Please open an issue describing the problem or proposed improvement. For code changes, include the steps to reproduce the issue and run the relevant checks before opening a pull request.
+
+## License
+
+No license is currently specified in this repository. Contact the repository owner before redistributing or reusing the code.
