@@ -294,7 +294,7 @@ export function DashboardPage({
       <h1 className="font-display mt-2 text-3xl font-semibold sm:text-4xl">What needs your attention today?</h1>
       <p className="mt-1 text-[var(--dim)]">Urgent deadlines first, then your copilot's next steps. Nothing is ever sent on your behalf.</p>
       {q.isPending ? <div className="mt-6 grid gap-3" role="status" aria-label="Loading your dashboard"><p className="text-sm text-[var(--dim)]">Loading your dashboard…</p><div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-hidden><div className="skeleton h-24" /><div className="skeleton h-24" /><div className="skeleton h-24" /><div className="skeleton h-24" /></div><div className="skeleton h-32" aria-hidden /></div> : null}
-      {q.isError ? <p role="alert" className="mt-6 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">Dashboard could not be loaded. Please refresh.</p> : null}
+      {q.isError ? <div role="alert" className="mt-6 flex flex-wrap items-center gap-3 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]"><span>Dashboard could not be loaded. Your cases are safe — please try again.</span><button type="button" disabled={q.isFetching} onClick={() => void q.refetch()} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] shadow-sm transition hover:border-[var(--accent)] disabled:opacity-50">{q.isFetching ? "Retrying…" : "Retry"}</button></div> : null}
       {q.data ? (
         <>
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3" role="list" aria-label="Case summary">

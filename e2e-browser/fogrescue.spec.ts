@@ -725,3 +725,65 @@ test("bug12: empty validation, assistant panel, auth error does not leak routes"
   await expect(page).toHaveURL(/\/forgot/);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("p1: notifications error shows retry (never false empty), mark-read rolls back on failure", async ({ page }) => {
+  let notifOk = false;
+  await page.route("**/actions", async (route) => {
+    const body = JSON.parse(route.request().postData() ?? "{}");
+    const json = (result: unknown, status = 200) =>
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(status === 200 ? { result } : { error: "Notifications unavailable." }) });
+    if (body.action === "getAccount") return json({ user: { id: 1, email: "traveller@example.in", name: "Test" }, ownerMode: false, accountCases: 0, retentionDays: 180, pnrEncryption: "enabled" });
+    if (body.action === "listCases") return json({ cases: [] });
+    if (body.action === "getReminders") return json({ reminders: [] });
+    if (body.action === "listNotifications") {
+      if (!notifOk) return json(null, 500);
+      return json({ notifications: [{ id: 1, caseId: null, kind: "deadline", title: "Refund deadline", message: "Chase the airline.", read: false, createdAt: "2026-12-18T10:00:00.000Z" }], unread: 1 });
+    }
+    if (body.action === "markNotificationsRead") return json(null, 500);
+    return route.continue();
+  });
+  await page.goto("/account");
+  const panel = page.getByLabel("Notifications", { exact: true });
+  await expect(panel.getByRole("alert")).toContainText(/Could not load notifications/);
+  await expect(panel).not.toContainText("No notifications yet");
+  notifOk = true;
+  await panel.getByRole("button", { name: "Retry" }).click();
+  await expect(panel).toContainText("Refund deadline");
+  await expect(panel).toContainText("(1 new)");
+  // Optimistic mark-read fails on the server: unread state must return.
+  await panel.getByRole("button", { name: "Mark all read" }).click();
+  await expect(panel.getByRole("alert")).toContainText(/Notifications unavailable/);
+  await expect(panel).toContainText("(1 new)");
+  await expect(panel.getByRole("button", { name: "Mark all read" })).toBeVisible();
+});
+
+test("p1: cases list error shows retry and no false empty state, retry recovers", async ({ page }) => {
+  let caseCalls = 0;
+  await page.route("**/actions", async (route) => {
+    const body = JSON.parse(route.request().postData() ?? "{}");
+    const json = (result: unknown, status = 200) =>
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(status === 200 ? { result } : { error: "Cases unavailable." }) });
+    if (body.action === "getAccount") return json({ user: null, ownerMode: false, accountCases: 0, retentionDays: 180, pnrEncryption: "enabled" });
+    if (body.action === "getReminders") return json({ reminders: [] });
+    if (body.action === "listCases") {
+      caseCalls += 1;
+      if (caseCalls <= 2) return json(null, 500);
+      return json({ cases: [] });
+    }
+    return route.continue();
+  });
+  await page.goto("/cases");
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load cases" })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("No cases yet");
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator("main")).toContainText("No cases yet");
+});
+
+test("p2: evidence character count updates while typing", async ({ page }) => {
+  await page.goto("/check");
+  const evidence = page.getByLabel("Airline message evidence");
+  await evidence.scrollIntoViewIfNeeded();
+  await expect(page.locator("main")).toContainText("0 / 4,000 characters");
+  await evidence.fill("Flight cancelled due to fog.");
+  await expect(page.locator("main")).toContainText("28 / 4,000 characters");
+});
