@@ -1,9 +1,9 @@
 # FogRescue — production deployment runbook
 
-Status: **live on Railway** at
-<https://fogrescue-production.up.railway.app>, auto-deployed from this
-repository's `main` branch (React/Vite client + Node action server +
-SQLite on a persistent volume at `/data/fogrescue.db`, single instance).
+Status: **live on Azure VM** at
+<https://fogrescue-akshat.centralindia.cloudapp.azure.com> (React/Vite client +
+Node action server + SQLite on the VM disk, single instance). Railway remains
+rollback only; do not take new cases there.
 This runbook covers (1) keeping that live deployment's data safe,
 (2) its configuration, and (3) the checked scale-up option (one small
 VPS) if traffic outgrows Railway.

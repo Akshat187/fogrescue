@@ -264,12 +264,12 @@ test("review fixes: og/twitter large card, safe-area all sides, expectation, ind
   const app = read("../client/src/App.tsx");
   const css = read("../client/src/theme.css");
   // OG image + Twitter large card, absolute URLs (scrapers ignore relative/SVG)
-  assert.match(html, /property="og:image" content="https:\/\/fogrescue-production\.up\.railway\.app\/og-image\.png"/);
+  assert.match(html, /property="og:image" content="https:\/\/fogrescue-akshat\.centralindia\.cloudapp\.azure\.com\/og-image\.png"/);
   assert.match(html, /property="og:image:width" content="1200"/);
   assert.match(html, /property="og:image:height" content="630"/);
   assert.match(html, /property="og:image:alt"/);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
-  assert.match(html, /name="twitter:image" content="https:\/\/fogrescue-production\.up\.railway\.app\/og-image\.png"/);
+  assert.match(html, /name="twitter:image" content="https:\/\/fogrescue-akshat\.centralindia\.cloudapp\.azure\.com\/og-image\.png"/);
   assert.match(html, /rel="canonical"/);
   // Headline expectation: no "know exactly what the airline owes you" overpromise
   assert.doesNotMatch(html, /know exactly what the airline owes you/);
