@@ -13,7 +13,15 @@ It must remain buildable from a fresh clone with public npm dependencies only.
 - Password-reset email: `server/src/mailer.ts` (Resend via fetch, no SDK).
   All-or-none env (`FOGRESCUE_RESEND_API_KEY` + `FOGRESCUE_MAIL_FROM` +
   `FOGRESCUE_PUBLIC_URL`); partial config sends nothing and the reset
-  token is never disclosed in production.
+  token is never disclosed in production. Honest email/auth (Task 2,
+  1 Jan 2027): `getPublicConfig` exposes `mailConfigured` boolean only;
+  production + mail unconfigured/partial = register API 503 + forgot
+  enumeration-safe unavailable message with NO token row, UI hides
+  register/forgot (config load failure also fail-closed); login, public
+  checks, and redeeming an existing valid reset token always work;
+  configured wording says delivery will be attempted and can be delayed
+  or fail, never that an email was sent; dev reset token preserved in
+  non-production.
 - Deadline/retention computation: `server/src/deadlines.ts` (pure, tested).
 - Retention sweeper CLI: `server/src/purge.ts` (`npm run purge` after build).
 - Real accounts: register/login with scrypt-hashed passwords and

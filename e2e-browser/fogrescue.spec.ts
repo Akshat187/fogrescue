@@ -787,3 +787,53 @@ test("p2: evidence character count updates while typing", async ({ page }) => {
   await evidence.fill("Flight cancelled due to fog.");
   await expect(page.locator("main")).toContainText("28 / 4,000 characters");
 });
+
+test("honest email: mail unconfigured hides register/forgot, login and reset stay", async ({ page }) => {
+  await page.route("**/actions", async (route) => {
+    const body = JSON.parse(route.request().postData() ?? "{}");
+    if (body.action === "getPublicConfig")
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ result: { turnstileSiteKey: null, mailConfigured: false } }) });
+    return route.continue();
+  });
+  await page.goto("/login");
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await expect(page.locator("main")).toContainText(/Password-reset email is not available right now/);
+  await expect(page.getByRole("button", { name: "Create account", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Forgot password?" })).toHaveCount(0);
+  await page.goto("/register");
+  await expect(page.locator("main")).toContainText(/New accounts are paused/);
+  await expect(page.getByLabel("Your name")).toHaveCount(0);
+  await page.goto("/forgot");
+  await expect(page.locator("main")).toContainText(/no new reset link can be sent/);
+  await expect(page.getByLabel("Email", { exact: true })).toHaveCount(0);
+  // Redeeming an existing reset link stays available.
+  await page.goto("/reset?token=existing-token");
+  await expect(page.getByLabel("Reset token")).toHaveValue("existing-token");
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+});
+
+test("honest email: failed public-config load fails closed", async ({ page }) => {
+  await page.route("**/actions", async (route) => {
+    const body = JSON.parse(route.request().postData() ?? "{}");
+    if (body.action === "getPublicConfig") return route.abort();
+    return route.continue();
+  });
+  await page.goto("/register");
+  await expect(page.locator("main")).toContainText(/New accounts are paused/, { timeout: 15_000 });
+  await expect(page.getByLabel("Your name")).toHaveCount(0);
+  await page.goto("/login");
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create account", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Forgot password?" })).toHaveCount(0);
+});
+
+test("honest email: mail configured enables register/forgot with delayed-delivery wording", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Create account", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Forgot password?" })).toBeVisible();
+  await page.goto("/forgot");
+  await expect(page.locator("main")).toContainText(/delivery can be delayed or fail/);
+  await page.goto("/register");
+  await expect(page.getByLabel("Your name")).toBeVisible();
+  await expect(page.locator("main")).toContainText(/Reset email can be delayed or fail/);
+});

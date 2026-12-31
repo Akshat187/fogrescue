@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { sendPasswordResetEmail, type SendResetDeps } from "./mailer.js";
+import { mailConfigured, sendPasswordResetEmail, type SendResetDeps } from "./mailer.js";
 
 export interface SessionUser { id: number; email: string; name: string }
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -55,27 +55,47 @@ export function destroySession(db: DatabaseSync, cookie: string | undefined): vo
   const m = /(?:^|;\s*)fogrescue_session=([^;]+)/.exec(cookie ?? "");
   if (m) db.prepare("DELETE FROM sessions WHERE token_hash=?").run(sha(decodeURIComponent(m[1]!)));
 }
+export const REGISTRATION_UNAVAILABLE_MESSAGE =
+  "New accounts are paused because password-reset email is not available yet. You can still check your rights without an account, and existing accounts can still log in.";
+export const RESET_UNAVAILABLE_MESSAGE =
+  "Password-reset email is not available right now, so no new reset link can be sent. If you already have a reset link, it can still be used before it expires.";
+export const RESET_REQUESTED_MESSAGE =
+  "If an account exists for that email, we will try to email a password-reset link. Delivery can be delayed or fail, so check your spam folder and try again later if it does not arrive.";
+
+/** Enumeration-safe forgot-password response for the current mail state:
+ * identical whether or not the account exists, and never promises that
+ * an email was sent. */
+export function forgotResponseMessage(env: NodeJS.ProcessEnv = process.env): string {
+  return env.NODE_ENV === "production" && !mailConfigured(env)
+    ? RESET_UNAVAILABLE_MESSAGE
+    : RESET_REQUESTED_MESSAGE;
+}
+
 /**
  * Always returns the same generic message (no account enumeration). The
  * reset link is emailed via Resend when the mailer env is fully configured
- * (server/src/mailer.ts, all-or-none, fail-closed). The token is NEVER
- * disclosed in production — unconfigured/partial config or a provider
- * failure only logs a warning. In local dev (NODE_ENV !== "production")
- * with no mail sent, the token is returned so the flow stays testable.
+ * (server/src/mailer.ts, all-or-none, fail-closed). In production with
+ * mail unconfigured/partial, new reset requests are rejected before any
+ * token row is created (existing valid tokens still redeem via
+ * resetPassword). The token is NEVER disclosed in production. In local
+ * dev (NODE_ENV !== "production") with no mail sent, the token is
+ * returned so the flow stays testable.
  */
 export async function requestReset(
   db: DatabaseSync,
   body: any,
   deps: SendResetDeps = {},
 ): Promise<{ message: string; devResetToken?: string }> {
+  const env = deps.env ?? process.env;
+  const message = forgotResponseMessage(env);
+  if (env.NODE_ENV === "production" && !mailConfigured(env)) return { message };
   const email = normEmail(body?.email);
   const row = db.prepare("SELECT id FROM users WHERE email=?").get(email) as any;
-  const message = "If an account exists for that email, password reset instructions have been sent.";
   if (!row) return { message };
   const token = randomBytes(32).toString("base64url");
   db.prepare("INSERT INTO password_resets(token_hash,user_id,expires_at) VALUES(?,?,?)").run(sha(token), row.id, Date.now() + 3600e3);
   const result = await sendPasswordResetEmail(email, token, deps);
-  if (!result.sent && (deps.env ?? process.env).NODE_ENV !== "production")
+  if (!result.sent && env.NODE_ENV !== "production")
     return { message, devResetToken: token };
   return { message };
 }

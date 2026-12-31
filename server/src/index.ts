@@ -7,7 +7,8 @@ import { Actions, aiLimits, pnrKeyStatus } from "./actions.js";
 import { collectMetrics, logAdminAccess } from "./observability.js";
 import { BACKUP_RETENTION_CAVEAT, deleteMyAccount, exportMyData } from "./privacy.js";
 import type { WeatherProvider } from "./intelligence.js";
-import { clearCookie, createSession, destroySession, loginUser, registerUser, requestReset, resetPassword, sessionCookie, userFromCookie } from "./auth.js";
+import { clearCookie, createSession, destroySession, forgotResponseMessage, loginUser, REGISTRATION_UNAVAILABLE_MESSAGE, registerUser, requestReset, resetPassword, sessionCookie, userFromCookie } from "./auth.js";
+import { mailConfigured } from "./mailer.js";
 import { runBackup } from "./backup.js";
 import { allowAttempt, AUTH_LIMITS } from "./ratelimit.js";
 import { logger } from "./logger.js";
@@ -262,6 +263,12 @@ export function createFogRescueServer(
         const tooMany = () => sendJson(response, 429, { error: "Too many attempts. Please wait a few minutes and try again." });
         try {
           if (url.pathname === "/auth/register") {
+            // Fail closed in production when reset email cannot be sent:
+            // never create an account the owner could not recover.
+            // Login and public rights checks are unaffected.
+            if (process.env.NODE_ENV === "production" && !mailConfigured()) {
+              sendJson(response, 503, { error: REGISTRATION_UNAVAILABLE_MESSAGE }); return;
+            }
             if (!allowAttempt(database.sqlite, "register_ip", ip, AUTH_LIMITS.registerPerIp.limit, AUTH_LIMITS.registerPerIp.windowMs)) { tooMany(); return; }
             const user = registerUser(database.sqlite, body);
             sendJson(response, 200, { user }, { "set-cookie": sessionCookie(createSession(database.sqlite, user.id), secure) });
@@ -278,7 +285,7 @@ export function createFogRescueServer(
             const okEmail = allowAttempt(database.sqlite, "forgot_email", email, AUTH_LIMITS.forgotPerEmail.limit, AUTH_LIMITS.forgotPerEmail.windowMs);
             const okIp = allowAttempt(database.sqlite, "forgot_ip", ip, AUTH_LIMITS.forgotPerIp.limit, AUTH_LIMITS.forgotPerIp.windowMs);
             if (!okEmail || !okIp) {
-              sendJson(response, 200, { message: "If an account exists for that email, password reset instructions have been sent." });
+              sendJson(response, 200, { message: forgotResponseMessage() });
               return;
             }
             sendJson(response, 200, await requestReset(database.sqlite, body));

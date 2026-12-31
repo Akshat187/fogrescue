@@ -43,6 +43,12 @@ export default defineConfig({
       FOGRESCUE_DB_PATH: dbPath,
       FOGRESCUE_BACKUP_SCHEDULE: "off",
       FOGRESCUE_PURGE_SCHEDULE: "off",
+      // Mail "configured" with test-only values so register/forgot UI is
+      // enabled by default; fail-closed specs mock getPublicConfig.
+      // No real email is sent by these tests.
+      FOGRESCUE_RESEND_API_KEY: "playwright-test-only",
+      FOGRESCUE_MAIL_FROM: "FogRescue <reset@example.in>",
+      FOGRESCUE_PUBLIC_URL: `http://127.0.0.1:${PORT}`,
       // Deterministic fallback extraction in tests: no AI spend, no keys.
       INFERENCE_API_KEY: "",
       INFERENCE_MODEL: "",

@@ -180,7 +180,10 @@ test("requestReset: production emails the link and never discloses the token", a
     resetPassword(db.sqlite, { token, password: "newpassword123" });
     assert.throws(() => resetPassword(db.sqlite, { token, password: "anotherpass123" }), /invalid or expired/);
 
-    // Partial config in production: no send, no token disclosure.
+    // Partial config in production: no send, no token disclosure, no new
+    // token row, and an honest unavailable message (Task 2) that is the
+    // same for existing and unknown accounts.
+    const rowsBefore = (db.sqlite.prepare("SELECT COUNT(*) AS n FROM password_resets").get() as any).n;
     let fetchCalled = false;
     const partial = await requestReset(
       db.sqlite,
@@ -193,7 +196,8 @@ test("requestReset: production emails the link and never discloses the token", a
     );
     assert.equal(fetchCalled, false);
     assert.equal(partial.devResetToken, undefined);
-    assert.equal(partial.message, res.message);
+    assert.match(partial.message, /not available right now/);
+    assert.equal((db.sqlite.prepare("SELECT COUNT(*) AS n FROM password_resets").get() as any).n, rowsBefore);
 
     // Unknown account: same generic message, no mail attempted.
     const unknown = await requestReset(db.sqlite, { email: "nobody@test.in" }, { env: FULL_MAIL, fetchFn: okFetch });
