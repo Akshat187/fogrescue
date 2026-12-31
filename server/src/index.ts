@@ -50,11 +50,17 @@ function clientDistDir(): string {
 
 // SentinelTrace origin is env-driven (SENTINELTRACE_ORIGIN) and shared by
 // the injected script URL and the CSP below, so the two can never drift.
-// HTTPS origin only: no credentials, path, query, or fragment. Absent or
-// invalid = null = no script and no CSP entry (fail closed; site works).
+// HTTPS origin only: no credentials, path, query, or fragment. The
+// original string is validated, not just the parsed URL: JS URL gives
+// empty search/hash for "https://host?" and "https://host#", and
+// normalises "https://host//" / "https://host/." to pathname "/".
+// So: no ? or # delimiters at all, and at most one trailing slash.
+// Absent or invalid = null = no script and no CSP entry (fail closed).
 export function sentinelOrigin(): string | null {
   const raw = (process.env.SENTINELTRACE_ORIGIN ?? "").trim();
   if (!raw || /\s/.test(raw)) return null;
+  const authority = raw.endsWith("/") ? raw.slice(0, -1) : raw;
+  if (!/^https:\/\/[^/?#@\\]+$/i.test(authority)) return null;
   let url: URL;
   try {
     url = new URL(raw);
@@ -127,8 +133,10 @@ export function injectSentinel(html: string): string {
   return out;
 }
 
-// Deployed build identity for /healthz: set FOGRESCUE_BUILD_SHA to the
-// git SHA at deploy time so the live version is provable. Hex only;
+// Deployed build identity for /healthz: FOGRESCUE_BUILD_SHA must be
+// derived from the same checkout that was built and started, i.e.
+// `git rev-parse HEAD` in that checkout at deploy time — never typed
+// from memory or copied from another branch/PR. Hex only;
 // absent/invalid = omitted, never an error.
 export function buildSha(): string | null {
   const v = (process.env.FOGRESCUE_BUILD_SHA ?? "").trim().toLowerCase();

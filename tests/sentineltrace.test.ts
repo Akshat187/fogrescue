@@ -30,6 +30,10 @@ test("SentinelTrace origin: absent or invalid fails closed, no script", () => {
       "https://sentineltrace.example.com/some/path", // path rejected
       "https://sentineltrace.example.com/?x=1", // query rejected
       "https://sentineltrace.example.com/#frag", // fragment rejected
+      "https://sentineltrace.example.com?", // empty query delimiter rejected
+      "https://sentineltrace.example.com#", // empty fragment delimiter rejected
+      "https://sentineltrace.example.com//", // more than one trailing slash rejected
+      "https://sentineltrace.example.com/.", // dot path normalising to "/" rejected
       "https://user:pass@sentineltrace.example.com", // credentials rejected
       "not a url", // malformed
       "sentineltrace.example.com", // missing scheme

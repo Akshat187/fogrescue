@@ -32,7 +32,7 @@ It must remain buildable from a fresh clone with public npm dependencies only.
 
 - Weather/flight: `server/src/intelligence.ts` provider abstraction. METAR observed + Open-Meteo forecast fallback, free/no key, 10-min cache, freshness labels; weather NEVER proves disruption cause. Flight status fail-closed without `FOGRESCUE_FLIGHT_PROVIDER=flightaware`+`FOGRESCUE_FLIGHT_API_KEY`; never fabricate status. Notifications in-app only (migration 0010, dedupe_key idempotent, owner-isolated).
 
-- Observability/privacy: `/healthz` = `{ok:true}` plus `build` when `FOGRESCUE_BUILD_SHA` is a valid hex SHA, `/readyz` = DB probe,
+- Observability/privacy: `/healthz` = `{ok:true}` plus `build` when `FOGRESCUE_BUILD_SHA` is a valid hex SHA (deploy must derive it via `git rev-parse HEAD` from the same checkout built/started, never typed/copied), `/readyz` = DB probe,
   `/metrics` = admin-header-only counts/config-booleans (server/src/observability.ts,
   audit-logged counts-only, never secrets/PII). Weather batch
   (`airportWeatherBatch`, intelligence.ts `getAllAirportWeather`) is
