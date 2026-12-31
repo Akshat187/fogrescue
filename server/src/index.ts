@@ -48,18 +48,49 @@ function clientDistDir(): string {
   return candidates.find((candidate) => existsSync(join(candidate, "index.html"))) ?? candidates[1]!;
 }
 
-const SECURITY_HEADERS = {
-  "x-content-type-options": "nosniff",
-  "x-frame-options": "DENY",
-  "referrer-policy": "strict-origin-when-cross-origin",
-  "permissions-policy": "camera=(), microphone=(), geolocation=()",
-  "content-security-policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://sentineltrace-api-production.up.railway.app 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://sentineltrace-api-production.up.railway.app; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
-};
+// SentinelTrace origin is env-driven (SENTINELTRACE_ORIGIN) and shared by
+// the injected script URL and the CSP below, so the two can never drift.
+// HTTPS origin only: no credentials, path, query, or fragment. The
+// original string is validated, not just the parsed URL: JS URL gives
+// empty search/hash for "https://host?" and "https://host#", and
+// normalises "https://host//" / "https://host/." to pathname "/".
+// So: no ? or # delimiters at all, and at most one trailing slash.
+// Absent or invalid = null = no script and no CSP entry (fail closed).
+export function sentinelOrigin(): string | null {
+  const raw = (process.env.SENTINELTRACE_ORIGIN ?? "").trim();
+  if (!raw || /\s/.test(raw)) return null;
+  const authority = raw.endsWith("/") ? raw.slice(0, -1) : raw;
+  if (!/^https:\/\/[^/?#@\\]+$/i.test(authority)) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:") return null;
+  if (url.username || url.password) return null;
+  if (url.pathname !== "/" && url.pathname !== "") return null;
+  if (url.search || url.hash) return null;
+  if (!url.hostname) return null;
+  return url.origin;
+}
+
+function securityHeaders(): Record<string, string> {
+  const sentinel = sentinelOrigin();
+  const sentinelSrc = sentinel ? ` ${sentinel}` : "";
+  return {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    "content-security-policy": `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com${sentinelSrc} 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com${sentinelSrc}; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
+  };
+}
 function sendJson(response: ServerResponse, status: number, payload: unknown, extra: Record<string,string> = {}): void {
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
-    ...SECURITY_HEADERS, ...extra,
+    ...securityHeaders(), ...extra,
   });
   response.end(JSON.stringify(payload));
 }
@@ -80,9 +111,10 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
 const KNOWN_ROUTES = new Set(["/", "/dashboard", "/delayed", "/family", "/check", "/cases", "/weather", "/rights", "/privacy", "/terms", "/disclaimer", "/login", "/register", "/forgot", "/reset", "/account"]);
 
 // SentinelTrace (owner's own traffic-detection site): env-driven so no
-// site id / verification token is hard-coded. Set SENTINELTRACE_SITE_ID
-// and SENTINELTRACE_VERIFICATION_TOKEN in Railway to enable.
-const SENTINEL_ORIGIN = "https://sentineltrace-api-production.up.railway.app";
+// origin / site id / verification token is hard-coded. Set
+// SENTINELTRACE_ORIGIN (HTTPS origin only), SENTINELTRACE_SITE_ID and
+// SENTINELTRACE_VERIFICATION_TOKEN in the deployment environment to
+// enable. Absent/invalid origin or site id = no script injected.
 function sentinelSiteId(): string | null {
   const v = (process.env.SENTINELTRACE_SITE_ID ?? "").trim();
   return /^[A-Za-z0-9_-]{3,80}$/.test(v) ? v : null;
@@ -94,10 +126,21 @@ function sentinelToken(): string | null {
 export function injectSentinel(html: string): string {
   const token = sentinelToken();
   const siteId = sentinelSiteId();
+  const origin = sentinelOrigin();
   let out = html;
   if (token) out = out.replace("</head>", `<meta name="sentineltrace-site-verification" content="${token}" /></head>`);
-  if (siteId) out = out.replace("</body>", `<script src="${SENTINEL_ORIGIN}/sentinel.js?v=1.4.1" data-site-id="${siteId}" data-task="general" data-require-consent="true" async></script></body>`);
+  if (siteId && origin) out = out.replace("</body>", `<script src="${origin}/sentinel.js?v=1.4.1" data-site-id="${siteId}" data-task="general" data-require-consent="true" async></script></body>`);
   return out;
+}
+
+// Deployed build identity for /healthz: FOGRESCUE_BUILD_SHA must be
+// derived from the same checkout that was built and started, i.e.
+// `git rev-parse HEAD` in that checkout at deploy time — never typed
+// from memory or copied from another branch/PR. Hex only;
+// absent/invalid = omitted, never an error.
+export function buildSha(): string | null {
+  const v = (process.env.FOGRESCUE_BUILD_SHA ?? "").trim().toLowerCase();
+  return /^[0-9a-f]{7,40}$/.test(v) ? v : null;
 }
 function serveStatic(response: ServerResponse, pathname: string): void {
   const dist = clientDistDir();
@@ -122,7 +165,7 @@ function serveStatic(response: ServerResponse, pathname: string): void {
   response.writeHead(known || isFile ? 200 : 404, {
     "content-type": MIME[extname(file)] ?? "application/octet-stream",
     "cache-control": file.endsWith("index.html") || file.endsWith("sw.js") || file.endsWith("manifest.webmanifest") || file.endsWith("offline.html") ? "no-cache" : "public, max-age=31536000, immutable",
-    ...SECURITY_HEADERS,
+    ...securityHeaders(),
   });
   const body = readFileSync(file);
   response.end(file.endsWith("index.html") ? injectSentinel(body.toString("utf8")) : body);
@@ -156,7 +199,7 @@ export function createFogRescueServer(
           "content-type": "image/png",
           "content-length": OG_IMAGE_PNG.length,
           "cache-control": "public, max-age=86400",
-          ...SECURITY_HEADERS,
+          ...securityHeaders(),
         });
         response.end(request.method === "HEAD" ? undefined : OG_IMAGE_PNG);
         return;
@@ -164,14 +207,15 @@ export function createFogRescueServer(
       if (url.pathname === "/.well-known/sentineltrace-verification.txt") {
         const token = sentinelToken();
         if (!token) { sendJson(response, 404, { error: "Not found." }); return; }
-        response.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...SECURITY_HEADERS });
+        response.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...securityHeaders() });
         response.end(`sentineltrace-site-verification=${token}\n`);
         return;
       }
       if (url.pathname === "/healthz") {
         // Monitoring probe (UptimeRobot/BetterStack): proves the process
         // AND the database answer. No personal data, no case contents.
-        try { database.health(); sendJson(response, 200, { ok: true }); } catch {
+        const build = buildSha();
+        try { database.health(); sendJson(response, 200, build ? { ok: true, build } : { ok: true }); } catch {
           sendJson(response, 503, { ok: false, db: "error" });
         }
         return;
