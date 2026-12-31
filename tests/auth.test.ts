@@ -140,3 +140,26 @@ test("auth mail gate: production unconfigured/partial fail closed, configured ho
     await new Promise<void>((res,rej)=>server.close(e=>e?rej(e):res()));rmSync(dir,{recursive:true,force:true});
   }
 });
+test("auth mail gate: production unconfigured 503s still consume register_ip limit (10x503 then 429, no account)", async () => {
+  const dir=mkdtempSync(join(tmpdir(),"fr-auth-mail-rl-")); const db=createDatabase(join(dir,"t.db"));
+  const server=createFogRescueServer(db); await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+  const base=`http://127.0.0.1:${(server.address() as any).port}`;
+  const mailKeys=["NODE_ENV","FOGRESCUE_RESEND_API_KEY","FOGRESCUE_MAIL_FROM","FOGRESCUE_PUBLIC_URL"] as const;
+  const saved=Object.fromEntries(mailKeys.map(k=>[k,process.env[k]]));
+  try{
+    for(const k of mailKeys) delete process.env[k];
+    process.env.NODE_ENV="production";
+    // registerPerIp limit is 10/hour (server/src/ratelimit.ts): the first
+    // 10 attempts from this IP get the honest 503, the 11th is limited.
+    for(let i=0;i<10;i++){
+      const r=await fetch(base+"/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:"B",email:"b@test.in",password:"password123"})});
+      assert.equal(r.status,503,`attempt ${i+1}`); await r.json();
+    }
+    const limited=await fetch(base+"/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:"B",email:"b@test.in",password:"password123"})});
+    assert.equal(limited.status,429); await limited.json();
+    assert.equal((db.sqlite.prepare("SELECT COUNT(*) AS n FROM users").get() as any).n,0);
+  }finally{
+    for(const k of mailKeys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}
+    await new Promise<void>((res,rej)=>server.close(e=>e?rej(e):res()));rmSync(dir,{recursive:true,force:true});
+  }
+});

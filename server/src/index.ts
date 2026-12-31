@@ -263,13 +263,15 @@ export function createFogRescueServer(
         const tooMany = () => sendJson(response, 429, { error: "Too many attempts. Please wait a few minutes and try again." });
         try {
           if (url.pathname === "/auth/register") {
+            // Rate limit first: mail-unavailable 503s must still consume
+            // the register_ip budget, never bypass it.
+            if (!allowAttempt(database.sqlite, "register_ip", ip, AUTH_LIMITS.registerPerIp.limit, AUTH_LIMITS.registerPerIp.windowMs)) { tooMany(); return; }
             // Fail closed in production when reset email cannot be sent:
             // never create an account the owner could not recover.
             // Login and public rights checks are unaffected.
             if (process.env.NODE_ENV === "production" && !mailConfigured()) {
               sendJson(response, 503, { error: REGISTRATION_UNAVAILABLE_MESSAGE }); return;
             }
-            if (!allowAttempt(database.sqlite, "register_ip", ip, AUTH_LIMITS.registerPerIp.limit, AUTH_LIMITS.registerPerIp.windowMs)) { tooMany(); return; }
             const user = registerUser(database.sqlite, body);
             sendJson(response, 200, { user }, { "set-cookie": sessionCookie(createSession(database.sqlite, user.id), secure) });
           } else if (url.pathname === "/auth/login") {
