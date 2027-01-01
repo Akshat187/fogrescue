@@ -421,3 +421,56 @@ test("consent: SRI mismatch blocks altered SDK execution and telemetry", async (
   expect(eventRequests(requests)).toHaveLength(0);
   expect(await stubState(page)).toBeNull();
 });
+
+
+test("consent: real PNR, name, email and password fields send no value or field metadata", async ({ page }) => {
+  const requests = await interceptSentinel(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Accept telemetry" }).click();
+  await expect.poll(() => scriptRequests(requests).length).toBe(1);
+
+  // Open the real rights form and reveal the real case-identity fields.
+  await page.goto("/check");
+  await page.getByRole("button", { name: "Flight cancelled" }).click();
+  await page.getByLabel("Airline").fill("IndiGo");
+  await page.getByLabel("Flight number").fill("6E123");
+  await page.getByLabel("From airport or city").fill("Delhi");
+  await page.getByLabel("To airport or city").fill("Hyderabad");
+  await page.getByLabel("Flight date (DD/MM/YYYY)").fill("01/01/2027");
+  await page.getByRole("button", { name: "Show my rights" }).click();
+  await expect(page.getByLabel("PNR")).toBeVisible({ timeout: 15000 });
+
+  const fields = [
+    { locator: page.getByLabel("Full name as on ticket"), value: "PRIVATE_NAME_AKSHAT" },
+    { locator: page.getByLabel("Your email or phone"), value: "private.email@example.test" },
+    { locator: page.getByLabel("PNR"), value: "PRIVATEPNR123" },
+  ];
+  await page.goto("/login");
+  const password = page.getByLabel("Password");
+  await expect(password).toBeVisible();
+  fields.push({ locator: password, value: "PRIVATE_PASSWORD_123" });
+
+  for (const item of fields) await expect(item.locator).toHaveAttribute("data-private", "true");
+  await expect.poll(() => eventRequests(requests).length).toBeGreaterThan(0);
+  const before = eventBodies(requests);
+  const counts = (body: string) => ["keyboard", "input", "paste"].map((type) => body.split(`"type":"${type}"`).length - 1);
+  const beforeCounts = counts(before);
+
+  for (const item of fields) {
+    await item.locator.click({ force: true });
+    await item.locator.pressSequentially(item.value);
+    await item.locator.evaluate((element, value) => {
+      const target = element as HTMLInputElement;
+      target.value = value + "_PROGRAMMATIC";
+      target.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste", data: value }));
+      target.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true }));
+    }, item.value);
+  }
+  await page.waitForTimeout(900);
+  const after = eventBodies(requests);
+  for (const item of fields) {
+    expect(after).not.toContain(item.value);
+    expect(after).not.toContain(item.value + "_PROGRAMMATIC");
+  }
+  expect(counts(after)).toEqual(beforeCounts);
+});
