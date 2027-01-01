@@ -22,7 +22,7 @@ const KEY = SENTINEL_TEST_KEY;
 
 type CapturedRequest = { url: string; body: string };
 
-async function interceptSentinel(page: Page, opts: { scriptDelayMs?: number } = {}) {
+async function interceptSentinel(page: Page, opts: { scriptDelayMs?: number; alterScriptBytes?: boolean } = {}) {
   const requests: CapturedRequest[] = [];
   let scriptFetches = 0;
   await page.route("https://sentinel.example.test/**", async (route) => {
@@ -34,7 +34,7 @@ async function interceptSentinel(page: Page, opts: { scriptDelayMs?: number } = 
       await route.fulfill({
         contentType: "text/javascript",
         headers: { "access-control-allow-origin": "*" },
-        body: SENTINEL_FIXTURE_BODY,
+        body: opts.alterScriptBytes ? `${SENTINEL_FIXTURE_BODY}\n/* intentional SRI mismatch */` : SENTINEL_FIXTURE_BODY,
       });
     } else {
       await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
@@ -404,4 +404,20 @@ test("consent: private PNR/evidence field sends no value or field metadata", asy
   const after = eventBodies(requests);
   expect(after).not.toContain("PNRSECRET");
   expect(counts(after)).toEqual(beforeCounts);
+});
+
+
+test("consent: SRI mismatch blocks altered SDK execution and telemetry", async ({ page }) => {
+  const requests = await interceptSentinel(page, { alterScriptBytes: true });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Accept telemetry" }).click();
+  await expect.poll(() => scriptRequests(requests).length).toBe(1);
+  await page.waitForTimeout(500);
+  // The response was fetched, but its altered bytes do not match the
+  // configured SRI digest, so the browser must not execute the SDK.
+  expect(await stubState(page)).toBeNull();
+  await interact(page);
+  await page.waitForTimeout(900);
+  expect(eventRequests(requests)).toHaveLength(0);
+  expect(await stubState(page)).toBeNull();
 });
