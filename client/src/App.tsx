@@ -215,14 +215,14 @@ function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" 
           <li><strong className="text-[var(--text)]">Private by design</strong> — PNR encrypted and masked; FogRescue never emails the airline for you.</li>
         </ul>
         <div className="mt-6 grid gap-4">
-          {mode === "register" ? <Field label="Your name"><input aria-label="Your name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Your name" /></Field> : null}
+          {mode === "register" ? <Field label="Your name"><input aria-label="Your name" data-private="true" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Your name" /></Field> : null}
           {mode !== "reset"
-            ? <Field label="Email" hint={mode === "register" ? "We will use this email for your account and password reset. Reset email can be delayed or fail to arrive." : mode === "forgot" ? "The email you registered with. If an account exists, we will try to email a reset link; delivery can be delayed or fail." : "The email you registered with."}><input aria-label="Email" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" /></Field>
-            : <Field label="Reset token"><input aria-label="Reset token" className={inputCls} value={token} onChange={(e) => setToken(e.target.value)} /></Field>}
+            ? <Field label="Email" hint={mode === "register" ? "We will use this email for your account and password reset. Reset email can be delayed or fail to arrive." : mode === "forgot" ? "The email you registered with. If an account exists, we will try to email a reset link; delivery can be delayed or fail." : "The email you registered with."}><input aria-label="Email" data-private="true" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" /></Field>
+            : <Field label="Reset token"><input aria-label="Reset token" data-private="true" className={inputCls} value={token} onChange={(e) => setToken(e.target.value)} /></Field>}
           {mode !== "forgot" ? (
             <Field label="Password" hint={mode === "register" ? "At least 8 characters. Never share it with anyone." : "Your FogRescue password."}>
               <span className="flex gap-2">
-                <input aria-label="Password" type={showPw ? "text" : "password"} className={cx(inputCls, "min-w-0 flex-1")} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} placeholder="Enter your password" />
+                <input aria-label="Password" data-private="true" type={showPw ? "text" : "password"} className={cx(inputCls, "min-w-0 flex-1")} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} placeholder="Enter your password" />
                 <button type="button" aria-pressed={showPw} onClick={() => setShowPw((v) => !v)} className={btnGhost}>{showPw ? "Hide" : "Show"}</button>
               </span>
             </Field>
@@ -298,8 +298,8 @@ function AccountPage({user,go,onLogout,onDeleted}:{user:AuthUser|null;go:(v:View
       <h2 id="delete-account-title" className="font-display text-2xl font-semibold text-[var(--bad)]">Delete your account?</h2>
       <p className="mt-2 text-sm text-[var(--dim)]">This permanently deletes your account, all cases saved to it (including PNRs, evidence and claim letters), notifications and sessions. It cannot be undone. Encrypted backups taken earlier may retain a copy until they rotate or expire.</p>
       <div className="mt-4 grid gap-3">
-        <Field label="Your password"><input aria-label="Password to confirm deletion" type="password" className={inputCls} value={deletePw} onChange={e=>setDeletePw(e.target.value)} autoComplete="current-password"/></Field>
-        <Field label="Type DELETE to confirm"><input aria-label="Type DELETE to confirm" className={inputCls} value={deleteConfirm} onChange={e=>setDeleteConfirm(e.target.value)} autoComplete="off" placeholder="DELETE"/></Field>
+        <Field label="Your password"><input aria-label="Password to confirm deletion" data-private="true" type="password" className={inputCls} value={deletePw} onChange={e=>setDeletePw(e.target.value)} autoComplete="current-password"/></Field>
+        <Field label="Type DELETE to confirm"><input aria-label="Type DELETE to confirm" data-private="true" className={inputCls} value={deleteConfirm} onChange={e=>setDeleteConfirm(e.target.value)} autoComplete="off" placeholder="DELETE"/></Field>
       </div>
       {privacyErr?<p role="alert" className="mt-3 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-semibold text-[var(--bad)]">{privacyErr}</p>:null}
       <div className="mt-5 flex flex-wrap gap-3">
@@ -1655,7 +1655,7 @@ function ReportIssue({ compact = false }: { compact?: boolean } = {}) {
             <input aria-label="Airline" className={inputCls} maxLength={80} value={airline} onChange={(e) => setAirline(e.target.value)} placeholder="Example only: IndiGo" />
           </label>
           <label className="grid gap-1 font-semibold text-[var(--text)]">What happened?
-            <textarea aria-label="Report detail" className={inputCls} rows={3} maxLength={500} value={detail} onChange={(e) => setDetail(e.target.value)} placeholder="Example only: Nodal officer email bounced on 13 Dec" />
+            <textarea aria-label="Report detail" data-private="true" className={inputCls} rows={3} maxLength={500} value={detail} onChange={(e) => setDetail(e.target.value)} placeholder="Example only: Nodal officer email bounced on 13 Dec" />
           </label>
           {error ? <p className="font-semibold text-red-600">{error}</p> : null}
           <div className="flex gap-2">
@@ -2479,7 +2479,7 @@ function CheckRights({
           </> : null}
           <Segmented label="If you can choose: alternate flight or refund?" value={facts.preferredOption} onChange={(v) => set("preferredOption", v)} options={[{value:"alternate",label:"Alternate flight"},{value:"refund",label:"Full refund"},{value:"undecided",label:"Not decided"}]} />
           <Field label="Airline message (evidence)">
-            <textarea {...FIELDS.checkRights.evidenceText} aria-label="Airline message evidence" className={inputCls} rows={3} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Paste the SMS/email here. Name, PNR, email and phone are removed before saving or quoting in a letter." />
+            <textarea {...FIELDS.checkRights.evidenceText} aria-label="Airline message evidence" data-private="true" className={inputCls} rows={3} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Paste the SMS/email here. Name, PNR, email and phone are removed before saving or quoting in a letter." />
             <CharCount value={evidence} max={4000} />
             <span className="text-xs font-semibold text-[var(--dim)]">Privacy: name, PNR, email, phone and ticket numbers in this box are removed before the evidence is saved or quoted in any letter. Keep your original screenshot yourself.</span>
             <button type="button" className="mt-2 min-h-[48px] rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold" disabled={evidence.trim().length < 10}
@@ -2523,7 +2523,7 @@ function CheckRights({
                 <h3 className="font-bold">हिंदी दावा पत्र (Hindi claim letter)</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">Same DGCA clauses, in Hindi. Review it, add your name/contact, and send it yourself — FogRescue never sends it for you.</p>
                 <p className="mt-2 text-xs font-semibold text-[var(--dim)]">Identifiers masked on screen for screenshot safety. Copy uses the real letter.</p>
-                <textarea aria-label="Hindi claim letter text" readOnly rows={10} value={maskIdentifiers(result.hindiLetter, [name, email, pnr])} className={cx(inputCls, "mt-3 text-sm leading-relaxed")} />
+                <textarea aria-label="Hindi claim letter text" data-private="true" readOnly rows={10} value={maskIdentifiers(result.hindiLetter, [name, email, pnr])} className={cx(inputCls, "mt-3 text-sm leading-relaxed")} />
                 <button type="button" disabled={stale} className={cx(btnGhost, "mt-3")} onClick={async () => { try { let letter = result.hindiLetter; if (result.identity !== identity) { const fresh = await api.checkRights({ ...result.snapshotFacts, evidenceText: evidence, pnr, passengerName: name, contactEmail: email }); letter = fresh.hindiLetter; setResult({ ...result, hindiLetter: letter, identity }); } await navigator.clipboard.writeText(letter); setHindiCopied(true); } catch { setHindiCopied(false); } }}>
                   <ClipboardCopy className="h-4 w-4" aria-hidden /> {hindiCopied ? "Copied!" : "Copy Hindi letter with real details"}
                 </button>
@@ -2541,13 +2541,13 @@ function CheckRights({
                 </p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
                   <Field label="Full name as on ticket">
-                    <input {...FIELDS.createCase.passengerName} aria-label="Full name as on ticket" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name — this signs your letter" />
+                    <input {...FIELDS.createCase.passengerName} aria-label="Full name as on ticket" data-private="true" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name — this signs your letter" />
                   </Field>
                   <Field label="Your email / phone">
-                    <input {...FIELDS.createCase.contactEmail} aria-label="Your email or phone" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Example only: you@example.com or phone" />
+                    <input {...FIELDS.createCase.contactEmail} aria-label="Your email or phone" data-private="true" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Example only: you@example.com or phone" />
                   </Field>
                   <Field label="PNR">
-                    <input {...FIELDS.createCase.pnr} aria-label="PNR" className={inputCls} value={pnr} onChange={(e) => setPnr(e.target.value.toUpperCase())} placeholder="Example only: X7K2PQ" />
+                    <input {...FIELDS.createCase.pnr} aria-label="PNR" data-private="true" className={inputCls} value={pnr} onChange={(e) => setPnr(e.target.value.toUpperCase())} placeholder="Example only: X7K2PQ" />
                   </Field>
                 </div>
                 <button type="button" disabled={save.isPending || flightDateInvalid || stale || isDemo} onClick={() => save.mutate()} className={cx(btnPrimary, "mt-5")}>
@@ -2648,7 +2648,7 @@ function CasesList({ onOpen, onCheck, onLogin }: { onOpen: (id: number) => void;
             <p className="font-bold">Site owner only</p>
             {!account.data?.ownerMode ? (
               <div className="mt-2 flex flex-wrap items-center gap-2.5">
-                <input type="password" aria-label="Site owner admin token" autoComplete="off" className="w-64 max-w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]" value={adminTokenInput} onChange={(e) => setAdminTokenInput(e.target.value)} placeholder="Site owner admin token" />
+                <input type="password" aria-label="Site owner admin token" data-private="true" autoComplete="off" className="w-64 max-w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]" value={adminTokenInput} onChange={(e) => setAdminTokenInput(e.target.value)} placeholder="Site owner admin token" />
                 <button type="button" className={btnGhost} disabled={adminTokenInput.trim() === ""} onClick={async () => { setAdminToken(adminTokenInput.trim()); const fresh = await api.getAccount({}).catch(() => null); if (fresh?.ownerMode) { setAdminError(""); setAdminTokenInput(""); await queryClient.invalidateQueries(); } else { setAdminToken(null); setAdminError("That token was not accepted."); } }}>Unlock owner mode</button>
                 {adminError ? <span role="alert" className="font-semibold text-[var(--bad)]">{adminError}</span> : null}
               </div>
@@ -2758,7 +2758,7 @@ function CasesList({ onOpen, onCheck, onLogin }: { onOpen: (id: number) => void;
         <>
           <section aria-label="Search and filter your cases" className="panel mt-8 p-5">
             <label className="grid gap-1.5 text-sm font-bold">Search cases
-              <input aria-label="Search cases" type="search" className={`${inputCls} case-search-input`} value={caseSearch} onChange={(e) => setCaseSearch(e.target.value)} placeholder="Example: airline, flight number, Delhi or refund" />
+              <input aria-label="Search cases" data-private="true" type="search" className={`${inputCls} case-search-input`} value={caseSearch} onChange={(e) => setCaseSearch(e.target.value)} placeholder="Example: airline, flight number, Delhi or refund" />
             </label>
             <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filter cases by status">
               <button type="button" aria-pressed={statusFilter === "all"} onClick={() => setStatusFilter("all")} className="filter-chip">All cases ({cases.length})</button>
@@ -3223,7 +3223,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
               </button>
             </p>
             <textarea
-              {...FIELDS.saveClaimLetter.letter} aria-label="Claim letter text"
+              {...FIELDS.saveClaimLetter.letter} aria-label="Claim letter text" data-private="true"
               className={cx(inputCls, "mt-2 font-mono text-[13px] leading-relaxed")}
               rows={16}
               value={revealLetter ? letterText : maskIdentifiers(letterText, [c.passengerName, c.contactEmail])}
@@ -3264,7 +3264,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
             <p className="mt-2 text-xs text-[var(--dim)]">Contact bounced or wrong? <ReportIssue compact /></p>
             <div className="mt-3">
               <Field label="Send to (airline email)" hint="Pick a verified contact above, or paste one from the airline's grievance page.">
-                <input aria-label="Airline email address" type="email" className={inputCls} value={nodalEmail} onChange={(e) => setNodalEmail(e.target.value)} placeholder="nodal@airline.example" />
+                <input aria-label="Airline email address" data-private="true" type="email" className={inputCls} value={nodalEmail} onChange={(e) => setNodalEmail(e.target.value)} placeholder="nodal@airline.example" />
               </Field>
             </div>
             <div className="mt-4 flex flex-wrap gap-2.5">
@@ -3411,8 +3411,8 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
           ))}
         </ol>
         <div className="mt-6 grid gap-3 border-t border-[var(--border)] pt-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
-          <input {...FIELDS.addCaseNote.title} aria-label="Note title" className={inputCls} value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} placeholder="Note title — e.g. Complaint ref received" />
-          <input {...FIELDS.addCaseNote.detail} aria-label="Note detail" className={inputCls} value={noteDetail} onChange={(e) => setNoteDetail(e.target.value)} placeholder="Detail — e.g. Ref 6E-2026-8841, refund promised in 7 days" />
+          <input {...FIELDS.addCaseNote.title} aria-label="Note title" data-private="true" className={inputCls} value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} placeholder="Note title — e.g. Complaint ref received" />
+          <input {...FIELDS.addCaseNote.detail} aria-label="Note detail" data-private="true" className={inputCls} value={noteDetail} onChange={(e) => setNoteDetail(e.target.value)} placeholder="Detail — e.g. Ref 6E-2026-8841, refund promised in 7 days" />
           <button
             type="button"
             disabled={addNote.isPending}
@@ -3463,11 +3463,11 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
     privacy: {
       title: "Privacy policy",
       intro:
-        "FogRescue is a personal casework tool. This page says exactly what is stored, why, and how you stay in control of it. Last updated 12 December 2026.",
+        "FogRescue is a personal casework tool. This page says exactly what is stored, why, and how you stay in control of it. Last updated 1 January 2027.",
       blocks: [
         [
           "What is stored",
-          "When you save a case, FogRescue stores the details you entered: flight facts (airline, flight, route, date), the airline message you pasted as evidence, your verdict and claim letter, timeline notes, and — only if you type them — your PNR, name, and email/phone for the letter signature. Nothing is collected in the background, and the rights check itself can be used without saving anything.",
+          "When you save a case, FogRescue stores the details you entered: flight facts (airline, flight, route, date), the airline message you pasted as evidence, your verdict and claim letter, timeline notes, and — only if you type them — your PNR, name, and email/phone for the letter signature. The rights check itself can be used without saving anything. Optional bot-detection telemetry is off unless you accept it (see below).",
         ],
         [
           "How your cases are protected",
@@ -3486,8 +3486,12 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
           "Cases marked resolved or closed are automatically deleted after the retention period (180 days by default; the operator may set 90 days) from their last update, together with their PNR, evidence, and timeline. Open cases are kept while you are still working on them. The case page shows the exact deletion date for a finished case, and you can delete any case yourself at any time.",
         ],
         [
+          "Optional bot-detection telemetry (SentinelTrace)",
+          "FogRescue does not load the SentinelTrace script or send any telemetry unless you press Accept on the telemetry banner. If you accept, SentinelTrace sends tab, session/page-visit, previous-visit, pending-previous-visit, visitor, journey and site IDs; this site's hostname/origin, page and referrer paths without query or hash, tab visibility and timing/duration; mouse, scroll and click positions, click category and whether events were trusted; keyboard timing; and input metadata such as input type, paste/trusted/programmatic flags and length changes for ordinary fields. Field values are never sent. Password fields and fields marked private for PNR, name, email, phone or evidence are excluded from keyboard, input and paste metadata too; general mouse, scroll and click position/category may still be sent. It also sends browser/device signals such as user agent, platform, language, screen/viewport size, touch, hardware concurrency, timezone offset, webdriver status, pointer type (mouse, touch or pen) and device pixel ratio, so the site owner can tell people from bots and AI agents. The receiving server also sees your IP address, as with any web request, and closing or leaving the page may queue a final beacon payload — never what you type, and never passwords. It never receives your PNR, name, email, phone, evidence text, or case details. If you reject, nothing is loaded or sent. You can change your mind at any time with the Bot-detection telemetry button: turning it off clears pending events, removes the stored visitor, tab, journey, previous-visit and pending-previous-visit identifiers and stops later collection; the current page-visit, journey, previous-visit and pending-previous-visit identifiers remain in memory only and may be reused and sent again if you turn it back on on the same page (with new visitor and tab identifiers). Telemetry already sent is not recalled, and a request already in flight, or a beacon already queued, when you turn it off may still arrive.",
+        ],
+        [
           "Usage counts",
-          "FogRescue counts product events — for example how many rights checks ran or cases were created — so the site owner can see usage and keep the AI safety caps tuned. These counts store only the event type and time: never your PNR, name, message text, or which case an event belonged to. There are no advertising trackers.",
+          "FogRescue counts product events — for example how many rights checks ran or cases were created — so the site owner can see usage and keep the AI safety caps tuned. These counts store only the event type and time: never your PNR, name, message text, or which case an event belonged to. There are no advertising trackers; the only optional telemetry is the consent-gated SentinelTrace described above.",
         ],
         [
           "AI processing",

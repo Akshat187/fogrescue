@@ -226,7 +226,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
           <label htmlFor="sms-input" className="mt-3 flex items-center gap-2 text-sm font-bold text-[var(--text)]">
             <Sparkles className="h-4 w-4 text-[var(--accent)]" aria-hidden /> Paste your cancellation / delay SMS or email
           </label>
-          <textarea id="sms-input" value={text} onChange={(e) => { setText(e.target.value); if (smsError) setSmsError(""); }} rows={3} maxLength={3000}
+          <textarea id="sms-input" data-private="true" value={text} onChange={(e) => { setText(e.target.value); if (smsError) setSmsError(""); }} rows={3} maxLength={3000}
             placeholder="Example only (fictional): Dear Passenger, your flight XX-0000 Delhi to Hyderabad has been cancelled due to low visibility…"
             aria-invalid={!!smsError || undefined} aria-describedby={smsError ? "panic-sms-error" : undefined} className={`${inputCls} mt-1.5`} />
           {smsError ? <p id="panic-sms-error" role="alert" className="mt-2 rounded-xl bg-[var(--bad-bg)] px-3 py-2 text-sm font-bold text-[var(--bad)]">{smsError}</p> : null}
@@ -265,7 +265,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
           <div className="mt-3 flex flex-wrap gap-2.5">
             <label className={`${ghostCls} cursor-pointer`}>
               <Camera className="h-4 w-4" aria-hidden /> {ocrBusy ? "Reading…" : "Upload screenshot"}
-              <input aria-label="Upload airline message screenshot" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only"
+              <input aria-label="Upload airline message screenshot" data-private="true" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only"
                 disabled={ocrBusy} onChange={(e) => { void onScreenshot(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
             <button type="button" onClick={() => void startScan()} className={ghostCls}>
@@ -273,7 +273,7 @@ export function PanicFlow({ sampleSms, onConfirm, onFix, onManual }: Props) {
             </button>
             <label className={`${ghostCls} cursor-pointer`}>
               <QrCode className="h-4 w-4" aria-hidden /> Upload boarding pass photo
-              <input aria-label="Upload boarding pass photo" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only"
+              <input aria-label="Upload boarding pass photo" data-private="true" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only"
                 onChange={(e) => { void onQrImage(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
           </div>

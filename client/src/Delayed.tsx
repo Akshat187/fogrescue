@@ -96,7 +96,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
                   <option value="unknown">Not told yet</option><option value="fog_weather">Fog / weather</option>
                   <option value="technical">Technical</option><option value="crew_operations">Crew / operations</option>
                 </select></label>
-              <label className={label}>Family member name (optional)<input aria-label="Family member name" className={input} value={familyName} onChange={(e) => setFamilyName(e.target.value)} placeholder="Example only: family" /></label>
+              <label className={label}>Family member name (optional)<input aria-label="Family member name" data-private="true" className={input} value={familyName} onChange={(e) => setFamilyName(e.target.value)} placeholder="Example only: family" /></label>
               <label className={label}>New arrival time airline told you (optional)<input aria-label="Revised arrival time" className={input} value={etaText} onChange={(e) => setEtaText(e.target.value)} placeholder="Example only: 1:05 PM" /></label>
             </div>
             <p className="mt-3 text-xs text-stone-400">Your entries stay on this page; use Check my rights for the full verdict. Do not enter your PNR here — this page never needs it, and family messages never contain it.</p>
@@ -156,7 +156,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
             <section aria-label="Tell my family my ETA" className="tower-card p-5">
               <h2 className="flex items-center gap-2 text-lg font-extrabold text-white"><MessageCircle className="h-5 w-5 text-emerald-300" aria-hidden /> Tell my family my ETA</h2>
               <p className="mt-1 text-sm text-stone-300">{r.family.etaAvailable ? "ETA included from the time supplied/provider." : "ETA not confirmed yet — the message says so honestly instead of inventing a time."} Preview and edit, then you press send. FogRescue never sends it.</p>
-              <textarea aria-label="Family ETA message preview" className={`${input} mt-3`} rows={9} value={message} onChange={(e) => setMessage(e.target.value)} />
+              <textarea aria-label="Family ETA message preview" data-private="true" className={`${input} mt-3`} rows={9} value={message} onChange={(e) => setMessage(e.target.value)} />
               <div className="mt-3 flex flex-wrap gap-2">
                 <a aria-label="Share ETA on WhatsApp" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"
                   className="inline-flex items-center gap-2 min-h-[48px] rounded-2xl bg-emerald-500 px-4 py-2.5 font-extrabold text-white shadow hover:brightness-105">
@@ -258,7 +258,7 @@ export function FamilyPage() {
         <li>If it still fails, it may have expired or been revoked — ask the traveller to create a new one.</li>
       </ol>
       <label className="mt-5 grid gap-1.5 text-sm font-bold text-stone-200">Paste the complete family link
-        <input aria-label="Complete family link" className={input} value={pastedLink} onChange={(e) => setPastedLink(e.target.value)} placeholder="Paste the full link sent by the traveller" autoComplete="off" />
+        <input aria-label="Complete family link" data-private="true" className={input} value={pastedLink} onChange={(e) => setPastedLink(e.target.value)} placeholder="Paste the full link sent by the traveller" autoComplete="off" />
       </label>
       {linkError ? <p role="alert" className="mt-2 font-semibold text-red-200">{linkError}</p> : null}
       <button type="button" onClick={recover} className="mt-4 inline-flex min-h-[48px] items-center rounded-2xl bg-[#6d1f2c] px-5 py-3 font-extrabold text-[#fff7ed]">Open family watch</button>

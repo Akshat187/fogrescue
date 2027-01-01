@@ -5,6 +5,17 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+// P0-5: default every journey to telemetry declined (no banner overlay,
+// no SDK fetch). Consent behaviour itself is covered, fresh, in
+// e2e-browser/sentinel-consent.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("ws_sentinel_consent_site_playwright_test", "declined");
+    } catch {}
+  });
+});
+
 test("home renders hero, paste box and honest fog rule", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /Your flight changed\. Your rights didn't\./ })).toBeVisible();

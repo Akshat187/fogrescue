@@ -115,10 +115,31 @@ const KNOWN_ROUTES = new Set(["/", "/dashboard", "/delayed", "/family", "/check"
 // origin / site id / verification token is hard-coded. Set
 // SENTINELTRACE_ORIGIN (HTTPS origin only), SENTINELTRACE_SITE_ID and
 // SENTINELTRACE_VERIFICATION_TOKEN in the deployment environment to
-// enable. Absent/invalid origin or site id = no script injected.
+// enable. Absent/invalid origin or site id = no config injected.
+// P0-5 consent gate: the server NEVER injects the external sentinel.js
+// script tag (that fetched it before any consent choice). It only
+// injects public origin/site-id/integrity meta config; client/src/
+// sentinelConsent.tsx loads the script once, only after explicit
+// opt-in, and never for undecided/rejected/revoked visitors.
 function sentinelSiteId(): string | null {
   const v = (process.env.SENTINELTRACE_SITE_ID ?? "").trim();
   return /^[A-Za-z0-9_-]{3,80}$/.test(v) ? v : null;
+}
+// SRI pin for the verified live SDK (v1.4.6, 50,610 bytes, sha256
+// 49eef020c5b8f9d1514b0e24c46ccade9a15b10b18ccb4434073af3d30eacb18,
+// re-fetched 1 Jan 2027; SentinelTrace serves this SDK with exact-origin CORS for the
+// FogRescue production origin, so crossOrigin="anonymous" SRI is enforceable). The pin is emitted ONLY for the exact production
+// origin and cannot be overridden by env. A non-production origin
+// (Playwright fixture) may inject a test hash via
+// SENTINELTRACE_TEST_SCRIPT_INTEGRITY; absent/invalid = no integrity
+// meta, and the client loader fails closed (loads nothing).
+export const SENTINEL_PROD_ORIGIN = "https://sentineltrace.4.188.117.135.sslip.io";
+export const SENTINEL_PROD_INTEGRITY = "sha256-Se7wIMW4+dFRSw4kxGzK3poVsQsYzLRDQHOvPTDqyxg=";
+export function sentinelIntegrity(origin: string | null): string | null {
+  if (!origin) return null;
+  if (origin === SENTINEL_PROD_ORIGIN) return SENTINEL_PROD_INTEGRITY;
+  const testHash = (process.env.SENTINELTRACE_TEST_SCRIPT_INTEGRITY ?? "").trim();
+  return /^sha256-[A-Za-z0-9+/]{43}=$/.test(testHash) ? testHash : null;
 }
 function sentinelToken(): string | null {
   const v = (process.env.SENTINELTRACE_VERIFICATION_TOKEN ?? "").trim();
@@ -130,7 +151,8 @@ export function injectSentinel(html: string): string {
   const origin = sentinelOrigin();
   let out = html;
   if (token) out = out.replace("</head>", `<meta name="sentineltrace-site-verification" content="${token}" /></head>`);
-  if (siteId && origin) out = out.replace("</body>", `<script src="${origin}/sentinel.js?v=1.4.1" data-site-id="${siteId}" data-task="general" data-require-consent="true" async></script></body>`);
+  const integrity = sentinelIntegrity(origin);
+  if (siteId && origin && integrity) out = out.replace("</head>", `<meta name="fogrescue-sentinel-origin" content="${origin}" /><meta name="fogrescue-sentinel-site-id" content="${siteId}" /><meta name="fogrescue-sentinel-integrity" content="${integrity}" /></head>`);
   return out;
 }
 

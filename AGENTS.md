@@ -449,3 +449,45 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   clear downgrade distance + ticket cost in state (ticket cost is
   downgrade-only), and evidence re-read never revives a previous
   delayHours when the parsed disruption is not delayed. No rules change.
+
+- P0-5 SentinelTrace consent gate (1 Jan 2027): server injects only
+  public origin/site-id/integrity meta config, NEVER the external
+  sentinel.js script tag (a script tag fetches before consent). Client
+  sentinelConsent.tsx owns the banner and loads the SDK once only
+  after explicit Accept; undecided/reject/revoke = no script fetch and
+  no event, across navigation/reload. Stored choice reuses the SDK
+  per-site key ws_sentinel_consent_<siteId> (granted/declined); SDK
+  banner disabled (data-consent-banner=false); revoke calls
+  Sentinel.declineConsent() and removes the script element. Live
+  evidence re-fetched 1 Jan 2027: served SDK v1.4.6, 50,610 bytes,
+  sha256 49eef020c5b8f9d1514b0e24c46ccade9a15b10b18ccb4434073af3d30eacb18
+  (SRI sha256-Se7wIMW4+dFRSw4kxGzK3poVsQsYzLRDQHOvPTDqyxg=), CORS
+  exact-origin CORS allowlist includes FogRescue production origin, so loader sets integrity +
+  crossOrigin="anonymous". Server emits that pin ONLY for exact prod
+  origin https://sentineltrace.4.188.117.135.sslip.io (env cannot
+  override); non-prod fixture origin needs injected
+  SENTINELTRACE_TEST_SCRIPT_INTEGRITY, absent/invalid = client fails
+  closed. The v=1.4.6 query is only a cache-buster; SRI SHA-256 is the content pin. Payload: tab/session/page-visit/
+  previous-visit/pending-previous-visit/visitor/journey/site IDs,
+  hostname/origin, page+referrer paths (no query/hash), visibility,
+  timing/duration, behaviour positions/categories/trusted flags,
+  keyboard timing, ordinary-field input metadata (type/paste/trusted/
+  programmatic/length change), browser/device signals incl. pointer
+  type + device pixel ratio, request IP seen by server, pagehide
+  beacon may queue final payload. Field values never sent; password
+  and data-private="true" PNR/name/email/phone/evidence fields are
+  excluded from keyboard/input/paste metadata too (general mouse/
+  scroll/click position/category may still send). Revoke clears
+  pending events, removes stored visitor/tab/journey/previous/
+  pending IDs and stops later sends, but page-visit/session, journey,
+  previous-visit and pending-previous-visit IDs remain in memory
+  (same-page re-accept may reuse/send them, new visitor/tab IDs) and
+  it cannot recall an in-flight request or queued beacon. Storage
+  unavailable = in-memory choice for the page only; reject-during-load
+  resets the loader so later Accept refetches. Privacy page +
+  docs/PRIVACY.md state this; never reintroduce "nothing collected
+  in the background". Tests: tests/consent.test.ts +
+  e2e-browser/sentinel-consent.spec.ts (fake sentinel.example.test
+  origin route-intercepted with fixture SRI hash; main spec defaults
+  to declined). Deploy checks must grep origin/site-id/integrity meta
+  config, not a sentinel.js script tag, in server HTML.
