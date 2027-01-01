@@ -7,7 +7,7 @@
 // listed in docs/DGCA_EDGE_MATRIX.md — never guessed here.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decide, type Facts, type VerdictItem } from "../server/src/rules.js";
+import { decide, evidenceStrength, missingEvidence, type Facts, type VerdictItem } from "../server/src/rules.js";
 
 const base: Facts = {
   airline: "IndiGo", flightNumber: "6E-2134", origin: "Delhi (DEL)",
@@ -54,6 +54,21 @@ describe("cancellation notice boundaries (para 3.3.1-3.3.2)", () => {
       /Cash compensation on top/, "entitled", "3.3.2");
     check({ ...base, noticeTiming: "under_24h", noticeMinutesBeforeDeparture: 1440 },
       /No extra cash compensation/, "not_entitled", "3.3.1");
+  });
+  test("exact minutes override unknown bucket at 24h and 14d boundaries (-1/at/+1)", () => {
+    const rows: Array<[number, string]> = [
+      [1439, "entitled"], [1440, "not_entitled"], [1441, "not_entitled"],
+      [20159, "not_entitled"], [20160, "not_entitled"], [20161, "not_entitled"],
+    ];
+    for (const [notice, status] of rows) {
+      const f = { ...base, noticeTiming: "unknown" as const, noticeMinutesBeforeDeparture: notice };
+      if (status === "entitled") check(f, /Cash compensation on top/, "entitled", "3.3.2");
+      else check(f, /No extra cash compensation/, "not_entitled", "3.3.1");
+      assert.ok(!items(f).some((i) => i.status === "uncertain" && /compensation/i.test(i.title)),
+        `notice ${notice}min + unknown bucket must not stay uncertain`);
+      assert.ok(!evidenceStrength(f).missing.some((m) => /informed you/.test(m)));
+      assert.ok(!missingEvidence({ ...f, evidenceText: "sms", pnr: "ABC123" }).some((m) => /informed you/.test(m)));
+    }
   });
   test("contact details: adequate entitled, missing blocked, unknown uncertain (3.3.3)", () => {
     check({ ...base, contactProvided: true }, /Cash compensation on top/, "entitled", "3.3.2");
@@ -132,10 +147,10 @@ describe("delay facilities boundaries (para 3.4.1-3.4.3, 3.8.1)", () => {
       if (status === "entitled") check(f, /Free meals/, "entitled", "3.4.1");
       else check(f, /Meals not yet due/, "not_entitled", "3.4.1");
     });
-  test("check-in: on time entitled, not checked in not entitled, unknown entitled-with-condition", () => {
+  test("check-in: true entitled, false not entitled, null uncertain (3.4.1 prerequisite)", () => {
     check({ ...delayed, checkedIn: true }, /Free meals/, "entitled", "3.4.1");
     check({ ...delayed, checkedIn: false }, /Free meals/, "not_entitled", "3.4.1", "checked in on time");
-    check({ ...delayed, checkedIn: null }, /Free meals/, "entitled", "3.4.1", "If you checked in on time");
+    check({ ...delayed, checkedIn: null }, /Free meals/, "uncertain", "3.4.1", "confirm check-in");
   });
   test("domestic >6h strict boundary 359/360/361 (3.4.2)", () => {
     for (const [m, status] of [[359, "ask"], [360, "ask"], [361, "entitled"]] as const) {
@@ -207,6 +222,45 @@ describe("denied boarding boundaries (para 2.6, 2.7, 3.2.1-3.2.3)", () => {
   });
   test("volunteers-first item always cited (3.2.1)", () => {
     check(db, /Volunteers must be asked first/, "entitled", "3.2.1");
+  });
+  test("partial denied facts: no firm compensation until confirmed+timely+involuntary established", () => {
+    const partial: Facts = { ...base, disruptionType: "denied_boarding",
+      reasonCategory: "overbooking", reasonText: "overbooked", fareInr: 3000 };
+    const combos: Array<[string, Partial<Facts>]> = [
+      ["alternateOffered:false alone", { alternateOffered: false }],
+      ["passengerAcceptsAlternate:false alone", { passengerAcceptsAlternate: false }],
+      ["alternate +60 alone", { alternateDepartureAfterOriginalMinutes: 60 }],
+      ["alternate +61 alone", { alternateDepartureAfterOriginalMinutes: 61 }],
+      ["alternate +1441 alone", { alternateDepartureAfterOriginalMinutes: 1441 }],
+      ["confirmed+reported, volunteer missing", { confirmedTicket: true, reportedOnTime: true, alternateDepartureAfterOriginalMinutes: 61 }],
+      ["confirmed+involuntary, reported missing", { confirmedTicket: true, volunteer: false, alternateOffered: false }],
+      ["reported+involuntary, confirmed missing", { reportedOnTime: true, volunteer: false, passengerAcceptsAlternate: false }],
+      ["confirmed only + no alternate", { confirmedTicket: true, alternateOffered: false }],
+    ];
+    for (const [label, extra] of combos) {
+      const f = { ...partial, ...extra };
+      check(f, /confirm eligibility facts first/, "uncertain", "2.6", "Still to confirm");
+      assert.ok(!items(f).some((i) => i.status === "entitled" && /compensation/i.test(i.title)),
+        `${label}: no entitled compensation item`);
+    }
+  });
+  test("final-arrival alone is not entitled under 3.2.3; explicit false eligibility is not entitled", () => {
+    const partial: Facts = { ...base, disruptionType: "denied_boarding",
+      reasonCategory: "overbooking", reasonText: "overbooked", fareInr: 3000 };
+    for (const m of [180, 181]) {
+      const f = { ...partial, finalArrivalDelayMinutes: m };
+      check(f, /Missed connection/, "uncertain", "3.2.3", "Confirm those eligibility facts");
+      assert.ok(!items(f).some((i) => i.status === "entitled" && /compensation/i.test(i.title)));
+    }
+    check({ ...partial, finalArrivalDelayMinutes: 179 }, /Missed connection/, "not_entitled", "3.2.3");
+    for (const extra of [{ volunteer: true }, { confirmedTicket: false }, { reportedOnTime: false }] as Array<Partial<Facts>>) {
+      const f = { ...partial, ...extra, alternateOffered: false, finalArrivalDelayMinutes: 180 };
+      assert.ok(!items(f).some((i) => i.status === "entitled" && /compensation/i.test(i.title)));
+      check(f, /Missed connection/, "not_entitled", "3.2.3");
+    }
+    check({ ...partial, volunteer: true }, /Volunteer:/, "not_entitled", "3.2.1");
+    check({ ...partial, confirmedTicket: false }, /Not denied boarding/, "not_entitled", "2.6");
+    check({ ...partial, reportedOnTime: false }, /Not denied boarding/, "not_entitled", "2.6");
   });
   test("connecting arrival 179/180/181min late (3.2.3, at least 3h)", () => {
     for (const [m, status] of [[179, "not_entitled"], [180, "entitled"], [181, "entitled"]] as const)

@@ -26,11 +26,11 @@ CAR clause, amount and explanation).
 | No contact details | 3.3.3 | email/phone missing | no compensation; refund/alternate + waiting facilities remain |
 | Extraordinary (fog/ATC/security) | 1.5, 3.3.4 | claimed, unproven | compensation **uncertain**; alternate/refund entitled either way |
 | Cause unknown | 1.5, 3.3.2 | — | compensation uncertain, never assumed fog |
-| Delay meals | 3.4.1, 3.8.1(a) | block ≤2.5h→2h, ≤5h→3h, >5h→4h ("or more") | free meals if checked in on time; not checked in = not entitled |
+| Delay meals | 3.4.1, 3.8.1(a) | block ≤2.5h→2h, ≤5h→3h, >5h→4h ("or more") | free meals only if checked in on time (true); false = not entitled; unknown/null = uncertain |
 | Delay alternate/refund | 3.4.2 | domestic, **more than** 6h (361m) | alternate within 6h OR full refund; international = no 3.4.2 right; unknown sector = uncertain |
 | Delay hotel | 3.4.3, 3.8.1(b) | **more than** 24h, or >6h for 20:00–03:00 departures | hotel + transfers when necessary |
 | Delay facilities, extraordinary | 3.4.4 | fog claimed | meals/hotel uncertain (MoCA 19 Dec 2025 memo kept uncertain, never guaranteed) |
-| Denied boarding definition | 2.6 | confirmed ticket + reported on time | otherwise not denied boarding |
+| Denied boarding definition | 2.6 | confirmed ticket + reported on time + involuntary | explicit false = not denied boarding / volunteer benefits only; any prerequisite missing with partial exact facts = compensation uncertain, never a firm band |
 | Volunteer | 2.7, 3.2.1 | surrendered seat | agreed benefits only, no fixed compensation |
 | Denied, alternate ≤1h | 3.2.2 | 60m incl. | no compensation |
 | Denied, alternate ≤24h | 3.2.2(a) | 61–1440m | 200% basic+fuel, cap ₹10,000 |
@@ -45,8 +45,11 @@ Exact facts are optional `Facts` fields (`noticeMinutesBeforeDeparture`,
 `missedConnectionSameTicket`, `alternateDepartureAfterOriginalMinutes`,
 `passengerAcceptsAlternate`, `volunteer`, `confirmedTicket`,
 `reportedOnTime`, `finalArrivalDelayMinutes`, `sectorType`,
-`downgradeDistanceKm`), accepted by the API `factsShape`. Absent
-facts keep the previous bucket/generic behaviour — never guessed.
+`downgradeDistanceKm`), accepted by the API `factsShape`. Exact notice minutes override the legacy notice bucket (including
+`unknown`). Absent facts keep the previous bucket/generic behaviour
+— never guessed; partial denied-boarding facts never produce firm
+compensation until confirmed ticket + timely reporting + involuntary
+are all established.
 The web UI does not collect these exact fields yet (follow-up task).
 
 ## Mismatches fixed by this matrix

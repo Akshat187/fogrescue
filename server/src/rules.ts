@@ -162,7 +162,7 @@ export function evidenceStrength(f: Facts): Verdict["evidenceStrength"] {
     [Boolean(f.flightDate.trim()), "Flight date"],
     [Boolean(f.origin.trim() && f.destination.trim()), "Route (from → to)"],
     [f.reasonCategory !== "unknown", "Airline's stated cause, in writing"],
-    [f.disruptionType !== "cancelled" || f.noticeTiming !== "unknown", "When the airline informed you (SMS/email timestamp)"],
+    [f.disruptionType !== "cancelled" || f.noticeMinutesBeforeDeparture != null || f.noticeTiming !== "unknown", "When the airline informed you (SMS/email timestamp)"],
     [f.blockTimeHours != null, "Flight duration / block time"],
     [f.disruptionType !== "delayed" || f.delayHours != null, "Expected delay in hours"],
   ];
@@ -212,7 +212,7 @@ export function evidenceReadiness(f: Facts & {evidenceText:string; pnr:string; p
     {label:"Route recorded", done:Boolean(f.origin.trim() && f.destination.trim()), hint:"From and to airports"},
     {label:"Airline disruption message saved", done:Boolean(f.evidenceText.trim()), hint:"SMS/email screenshot with timestamp"},
     {label:"Stated cause in writing", done:f.reasonCategory!=="unknown", hint:"Ask airline for recorded cause for this flight"},
-    {label:"Notice timing known", done:f.disruptionType!=="cancelled" || f.noticeTiming!=="unknown", hint:"When airline informed you decides compensation"},
+    {label:"Notice timing known", done:f.disruptionType!=="cancelled" || f.noticeMinutesBeforeDeparture!=null || f.noticeTiming!=="unknown", hint:"When airline informed you decides compensation"},
     {label:"Passenger name / contact for filing", done:Boolean((f.passengerName||"").trim() || (f.contactEmail||"").trim()), hint:"AirSewa asks who is filing"},
     {label:"Airline reply or complaint reference", done:Boolean(f.hasAirlineReply || f.hasComplaintRef), hint:"Complain to airline first; keep reference number"},
   ];
@@ -339,7 +339,7 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
     items.push({
       title: "Alternate flight, if you still want to travel",
       detail:
-        f.noticeTiming === "over_2_weeks"
+        (f.noticeMinutesBeforeDeparture != null ? f.noticeMinutesBeforeDeparture >= 14 * 24 * 60 : f.noticeTiming === "over_2_weeks")
           ? "You were told at least two weeks before departure. The airline must arrange an alternate flight acceptable to you, or refund you instead — your pick."
           : "The airline must offer an alternate flight acceptable to you. You do not have to accept a routing or timing that does not work for you.",
       clause: "CAR Part IV, para 3.3.1",
@@ -436,7 +436,7 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
         clause: "CAR Part IV, para 3.3.2 and 3.8.1(a)",
         status: "entitled",
       });
-    } else if (f.noticeTiming === "unknown") {
+    } else if (exactNotice == null && f.noticeTiming === "unknown") {
       items.push({
         title: "Cash compensation depends on when they told you",
         detail:
@@ -478,9 +478,9 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
       if (delay >= mealThreshold) {
         items.push({
           title: "Free meals and refreshments",
-          detail: `Your expected delay (${delay}h) crosses the ${mealThreshold}h threshold for your flight's block time.${f.checkedIn === false ? " Para 3.4.1 requires that you checked in on time, so this facility is not owed on these facts." : " If you checked in on time, meals/refreshments appropriate to the waiting time are free of charge."}${extraordinary ? " Note: in extraordinary circumstances (fog/ATC) the airline is not strictly obliged under para 3.4.4 — ask anyway, and keep receipts." : reasonUnknown ? " Note: the cause is not confirmed — if it turns out to be an extraordinary circumstance (weather/ATC/security), para 3.4.4 softens this duty, so ask and keep receipts." : ""}`,
+          detail: `Your expected delay (${delay}h) crosses the ${mealThreshold}h threshold for your flight's block time.${f.checkedIn === false ? " Para 3.4.1 requires that you checked in on time, so this facility is not owed on these facts." : f.checkedIn == null ? " Para 3.4.1 requires that you checked in on time — confirm check-in before treating meals/refreshments as owed." : " You checked in on time, so meals/refreshments appropriate to the waiting time are free of charge."}${extraordinary ? " Note: in extraordinary circumstances (fog/ATC) the airline is not strictly obliged under para 3.4.4 — ask anyway, and keep receipts." : reasonUnknown ? " Note: the cause is not confirmed — if it turns out to be an extraordinary circumstance (weather/ATC/security), para 3.4.4 softens this duty, so ask and keep receipts." : ""}`,
           clause: "CAR Part IV, para 3.4.1 and 3.8.1(a)",
-          status: f.checkedIn === false ? "not_entitled" : extraordinary || reasonUnknown ? "uncertain" : "entitled",
+          status: f.checkedIn === false ? "not_entitled" : f.checkedIn == null || extraordinary || reasonUnknown ? "uncertain" : "entitled",
         });
       } else {
         items.push({
@@ -584,6 +584,16 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
     const exactDenied = f.volunteer != null || f.confirmedTicket != null || f.reportedOnTime != null
       || altMins != null || f.passengerAcceptsAlternate != null || f.alternateOffered != null
       || f.finalArrivalDelayMinutes != null;
+    // Para 2.6/3.2.2 prerequisites: confirmed ticket, reported on
+    // time, involuntary (not a volunteer). Any exact denied fact
+    // supplied without all three established = uncertain, never a
+    // firm band. Explicit false eligibility below stays not_entitled.
+    const deniedPrereqsEstablished = f.confirmedTicket === true && f.reportedOnTime === true && f.volunteer === false;
+    const deniedMissing = [
+      ...(f.confirmedTicket == null ? ["whether you held a confirmed ticket"] : []),
+      ...(f.reportedOnTime == null ? ["whether you reported/presented for boarding on time"] : []),
+      ...(f.volunteer == null ? ["whether you volunteered to give up your seat"] : []),
+    ];
     const deniedAmount = (pct: number, cap: number) =>
       f.fareInr != null ? `${inr(Math.min(cap, Math.round(f.fareInr * pct / 100)))} (${pct}% of one-way basic fare + fuel charge, capped at ${inr(cap)})`
         : `${pct}% of booked one-way basic fare plus airline fuel charge, subject to maximum of ${inr(cap)}`;
@@ -608,6 +618,13 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
         detail: "Denied boarding means refusal to carry a passenger holding a confirmed ticket who presented for boarding within the time specified by the airline (reasonable health/safety/security/documentation grounds excepted). Without a confirmed ticket or timely reporting, para 3.2.2 compensation is not owed.",
         clause: "CAR Part IV, para 2.6 and 3.2.2",
         status: "not_entitled",
+      });
+    } else if (!deniedPrereqsEstablished) {
+      items.push({
+        title: "Denied-boarding compensation: confirm eligibility facts first",
+        detail: `Para 3.2.2 compensation requires a confirmed ticket, reporting/presenting for boarding on time, and being denied boarding against your will (para 2.6). Still to confirm: ${deniedMissing.join("; ")}. Until those are established, no firm 200%/400% band can be decided — record them, plus the alternate flight timing, before claiming.`,
+        clause: "CAR Part IV, para 2.6 and 3.2.2",
+        status: "uncertain",
       });
     } else if (f.passengerAcceptsAlternate === false || f.alternateOffered === false) {
       items.push({
@@ -649,9 +666,13 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
     if (f.finalArrivalDelayMinutes != null) {
       items.push(f.finalArrivalDelayMinutes >= 180 ? {
         title: "Missed connection: first airline compensates (3+ hours late)",
-        detail: "A passenger booked on connecting flights who was denied boarding on the first leg and arrives at the final destination at least three hours later than the scheduled arrival time is compensated by the airline of the first flight under para 3.2.2.",
+        detail: deniedPrereqsEstablished
+          ? "A passenger booked on connecting flights who was denied boarding on the first leg and arrives at the final destination at least three hours later than the scheduled arrival time is compensated by the airline of the first flight under para 3.2.2."
+          : f.volunteer === true || f.confirmedTicket === false || f.reportedOnTime === false
+            ? "Arrival 3+ hours late meets the para 3.2.3 timing test, but para 3.2.3 compensation requires involuntary denied boarding under para 2.6 (confirmed ticket, reported on time, not a volunteer), which these facts do not establish as denied boarding."
+            : "Arrival 3+ hours late meets the para 3.2.3 timing test, but compensation also requires denied boarding under para 2.6: a confirmed ticket, reporting/presenting on time, and not volunteering. Confirm those eligibility facts before treating para 3.2.3 compensation as owed.",
         clause: "CAR Part IV, para 3.2.3",
-        status: "entitled" as const,
+        status: deniedPrereqsEstablished ? "entitled" as const : f.volunteer === true || f.confirmedTicket === false || f.reportedOnTime === false ? "not_entitled" as const : "uncertain" as const,
       } : {
         title: "Missed connection under 3 hours late: no para 3.2.3 compensation",
         detail: "Para 3.2.3 compensation for a denied-boarding missed connection requires arrival at the final destination at least three hours later than the scheduled arrival time.",
@@ -774,7 +795,7 @@ export function missingEvidence(f: Facts & { evidenceText: string; pnr: string }
   if (!f.flightDate.trim()) missing.push("Flight date");
   if (!f.origin.trim() || !f.destination.trim()) missing.push("Route (from → to)");
   if (!f.pnr.trim()) missing.push("PNR / booking reference");
-  if (f.noticeTiming === "unknown" && f.disruptionType === "cancelled")
+  if (f.noticeTiming === "unknown" && f.noticeMinutesBeforeDeparture == null && f.disruptionType === "cancelled")
     missing.push("When the airline informed you (SMS/email timestamp) — decides compensation");
   if (f.blockTimeHours == null) missing.push("Flight duration / block time — decides meal & compensation tiers");
   if (f.disruptionType === "delayed" && f.delayHours == null) missing.push("Expected delay in hours");
