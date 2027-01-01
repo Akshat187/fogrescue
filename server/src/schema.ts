@@ -41,6 +41,22 @@ export const cases = sqliteTable("cases", {
   downgraded: integer("downgraded"),
   ticketCostInr: integer("ticket_cost_inr"),
   preferredOption: text("preferred_option", { enum: ["alternate", "refund", "undecided"] }).notNull().default("undecided"),
+  // Task 4 exact facts (migration 0016): all nullable; null = passenger
+  // was not asked / not sure, never assumed. Booleans stored 1/0/null.
+  noticeMinutesBeforeDeparture: integer("notice_minutes_before_departure"),
+  missedConnectionSameTicket: integer("missed_connection_same_ticket"),
+  alternateOffered: integer("alternate_offered"),
+  alternateDepartureAfterOriginalMinutes: integer("alternate_departure_after_original_minutes"),
+  passengerAcceptsAlternate: integer("passenger_accepts_alternate"),
+  volunteer: integer("volunteer"),
+  confirmedTicket: integer("confirmed_ticket"),
+  reportedOnTime: integer("reported_on_time"),
+  deniedDueOvercapacity: integer("denied_due_overcapacity"),
+  bookedConnectingFlights: integer("booked_connecting_flights"),
+  deniedFirstLeg: integer("denied_first_leg"),
+  finalArrivalDelayMinutes: integer("final_arrival_delay_minutes"),
+  sectorType: text("sector_type", { enum: ["domestic", "international"] }),
+  downgradeDistanceKm: real("downgrade_distance_km"),
   pnr: text("pnr"),
   // Phase 2 owner binding (standalone): the env-configured owner identity
   // (FOGRESCUE_OWNER_ID) when the case was created/opened in owner mode

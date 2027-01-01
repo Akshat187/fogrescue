@@ -412,6 +412,26 @@ const factsShape = {
   downgradeDistanceKm: z.number().min(0).max(20000).nullable().optional(),
 };
 
+// getCase response: exact facts always present, null when unknown
+// (pre-0016 cases included), so clients never see missing keys.
+const factsResponseShape = {
+  ...factsShape,
+  noticeMinutesBeforeDeparture: z.number().int().nullable().default(null),
+  missedConnectionSameTicket: z.boolean().nullable().default(null),
+  alternateOffered: z.boolean().nullable().default(null),
+  alternateDepartureAfterOriginalMinutes: z.number().int().nullable().default(null),
+  passengerAcceptsAlternate: z.boolean().nullable().default(null),
+  volunteer: z.boolean().nullable().default(null),
+  confirmedTicket: z.boolean().nullable().default(null),
+  reportedOnTime: z.boolean().nullable().default(null),
+  deniedDueOvercapacity: z.boolean().nullable().default(null),
+  bookedConnectingFlights: z.boolean().nullable().default(null),
+  deniedFirstLeg: z.boolean().nullable().default(null),
+  finalArrivalDelayMinutes: z.number().int().nullable().default(null),
+  sectorType: z.enum(["domestic","international"]).nullable().default(null),
+  downgradeDistanceKm: z.number().nullable().default(null),
+};
+
 const verdictItem = z.object({
   title: z.string(),
   detail: z.string(),
@@ -494,6 +514,20 @@ function rowToFacts(row: typeof schema.cases.$inferSelect): Facts {
     downgraded: row.downgraded == null ? null : row.downgraded === 1,
     ticketCostInr: row.ticketCostInr,
     preferredOption: row.preferredOption ?? "undecided",
+    noticeMinutesBeforeDeparture: row.noticeMinutesBeforeDeparture,
+    missedConnectionSameTicket: row.missedConnectionSameTicket == null ? null : row.missedConnectionSameTicket === 1,
+    alternateOffered: row.alternateOffered == null ? null : row.alternateOffered === 1,
+    alternateDepartureAfterOriginalMinutes: row.alternateDepartureAfterOriginalMinutes,
+    passengerAcceptsAlternate: row.passengerAcceptsAlternate == null ? null : row.passengerAcceptsAlternate === 1,
+    volunteer: row.volunteer == null ? null : row.volunteer === 1,
+    confirmedTicket: row.confirmedTicket == null ? null : row.confirmedTicket === 1,
+    reportedOnTime: row.reportedOnTime == null ? null : row.reportedOnTime === 1,
+    deniedDueOvercapacity: row.deniedDueOvercapacity == null ? null : row.deniedDueOvercapacity === 1,
+    bookedConnectingFlights: row.bookedConnectingFlights == null ? null : row.bookedConnectingFlights === 1,
+    deniedFirstLeg: row.deniedFirstLeg == null ? null : row.deniedFirstLeg === 1,
+    finalArrivalDelayMinutes: row.finalArrivalDelayMinutes,
+    sectorType: row.sectorType,
+    downgradeDistanceKm: row.downgradeDistanceKm,
   };
 }
 
@@ -760,6 +794,20 @@ export const Actions = {
           downgraded: args.downgraded == null ? null : args.downgraded ? 1 : 0,
           ticketCostInr: args.ticketCostInr,
           preferredOption: args.preferredOption,
+          noticeMinutesBeforeDeparture: args.noticeMinutesBeforeDeparture ?? null,
+          missedConnectionSameTicket: args.missedConnectionSameTicket == null ? null : args.missedConnectionSameTicket ? 1 : 0,
+          alternateOffered: args.alternateOffered == null ? null : args.alternateOffered ? 1 : 0,
+          alternateDepartureAfterOriginalMinutes: args.alternateDepartureAfterOriginalMinutes ?? null,
+          passengerAcceptsAlternate: args.passengerAcceptsAlternate == null ? null : args.passengerAcceptsAlternate ? 1 : 0,
+          volunteer: args.volunteer == null ? null : args.volunteer ? 1 : 0,
+          confirmedTicket: args.confirmedTicket == null ? null : args.confirmedTicket ? 1 : 0,
+          reportedOnTime: args.reportedOnTime == null ? null : args.reportedOnTime ? 1 : 0,
+          deniedDueOvercapacity: args.deniedDueOvercapacity == null ? null : args.deniedDueOvercapacity ? 1 : 0,
+          bookedConnectingFlights: args.bookedConnectingFlights == null ? null : args.bookedConnectingFlights ? 1 : 0,
+          deniedFirstLeg: args.deniedFirstLeg == null ? null : args.deniedFirstLeg ? 1 : 0,
+          finalArrivalDelayMinutes: args.finalArrivalDelayMinutes ?? null,
+          sectorType: args.sectorType ?? null,
+          downgradeDistanceKm: args.downgradeDistanceKm ?? null,
           pnr: null,
           passengerName: args.passengerName,
           contactEmail: args.contactEmail,
@@ -836,7 +884,7 @@ export const Actions = {
     response: z.object({
       id: z.number(),
       title: z.string(),
-      facts: z.object(factsShape),
+      facts: z.object(factsResponseShape),
       pnrMasked: z.string(),
       passengerName: z.string(),
       contactEmail: z.string(),
@@ -1653,7 +1701,7 @@ export const Actions = {
   updateFamilyWatch: defineAction({
     description: "Owner updates reported status/ETA; in-app notification only when status changes INTO a disruption (silent otherwise). Revoke with revoke=true.",
     request: z.object({ id: z.number().int().positive(), status: z.enum(["unknown","on_time","delayed","cancelled","denied_boarding"]).optional(),
-      delayHours: z.number().min(0).max(96).nullable().optional(), etaText: z.string().trim().max(80).optional(), revoke: z.boolean().default(false),
+      delayHours: z.number().min(0).max(96).nullable().default(null), etaText: z.string().trim().max(80).optional(), revoke: z.boolean().default(false),
       remove: z.boolean().default(false),
       airline: z.string().trim().max(80).optional(), flightNumber: z.string().trim().max(20).optional(),
       origin: z.string().trim().max(4).optional(), destination: z.string().trim().max(4).optional(),
