@@ -38,7 +38,7 @@ export function DelayedPage({ onCheck, onWeather }: { onCheck: () => void; onWea
       try { const v=await api.getFamilyWatch({shareToken:r.shareToken}); setShareVerified(v.found); } catch { setShareVerified(false); } },
   });
   const updateWatch = useMutation({
-    mutationFn: (a: { id: number; status?: "unknown"|"on_time"|"delayed"|"cancelled"; revoke?: boolean; remove?: boolean }) => api.updateFamilyWatch({ id: a.id, status: a.status, delayHours: null, revoke: a.revoke ?? false, remove: a.remove ?? false }),
+    mutationFn: (a: { id: number; status?: "unknown"|"on_time"|"delayed"|"cancelled"; revoke?: boolean; remove?: boolean }) => api.updateFamilyWatch({ id: a.id, status: a.status, revoke: a.revoke ?? false, remove: a.remove ?? false }),
     onSuccess: (_r, vars) => { if (vars.revoke || vars.remove) { setShareLink(""); setShareVerified(null); } void watches.refetch(); },
   });
   const run = useMutation({

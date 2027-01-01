@@ -30,7 +30,14 @@ const base: Facts = {
   reportedOnTime: true, deniedDueOvercapacity: true, bookedConnectingFlights: true,
   deniedFirstLeg: true, finalArrivalDelayMinutes: 180,
   sectorType: "international", downgradeDistanceKm: 4500,
+  notifiedAt: "2026-12-17T10:00", revisedDepartureAt: "2026-12-18T17:00",
+  revisedCommunicatedAt: "2026-12-18T08:30", alternateDepartureAt: "2026-12-18T11:01",
+  finalArrivalScheduledAt: "2026-12-18T15:00", finalArrivalActualAt: "2026-12-18T18:00",
 };
+const TIMESTAMP_KEYS = [
+  "notifiedAt", "revisedDepartureAt", "revisedCommunicatedAt",
+  "alternateDepartureAt", "finalArrivalScheduledAt", "finalArrivalActualAt",
+] as const;
 
 test("exact facts: all 14 save, reopen, verdict and letter stay consistent", async () => {
   const dir = mkdtempSync(join(process.env.TMPDIR || "/tmp", "fr-exact-"));
@@ -47,6 +54,7 @@ test("exact facts: all 14 save, reopen, verdict and letter stay consistent", asy
       id: created.id, accessToken: created.accessToken,
     })) as any;
     for (const k of EXACT_KEYS) assert.equal(detail.facts[k], (base as any)[k], k);
+    for (const k of TIMESTAMP_KEYS) assert.equal(detail.facts[k], (base as any)[k], k);
     // Reopened facts reproduce the same verdict items and letter demands.
     const fresh = decide(detail.facts);
     assert.deepEqual(
@@ -79,6 +87,7 @@ test("exact facts: absent answers reopen as null, never false/domestic", async (
     const admin = createActionContext(db, { isAdmin: true, ownerId: "owner" });
     const { ...plain } = base;
     for (const k of EXACT_KEYS) delete (plain as any)[k];
+    for (const k of TIMESTAMP_KEYS) delete (plain as any)[k];
     const created = (await dispatchAction(Actions, admin, "createCase", {
       ...plain, downgraded: null, evidenceText: "", pnr: "", passengerName: "", contactEmail: "",
     })) as any;
@@ -86,6 +95,7 @@ test("exact facts: absent answers reopen as null, never false/domestic", async (
       id: created.id, accessToken: created.accessToken,
     })) as any;
     for (const k of EXACT_KEYS) assert.equal(detail.facts[k], null, k);
+    for (const k of TIMESTAMP_KEYS) assert.equal(detail.facts[k], null, k);
     // Denied boarding with no exact facts stays uncertain, not entitled.
     assert.ok(!detail.verdict.items.some(
       (i: any) => i.status === "entitled" && /compensation/i.test(i.title),
@@ -124,6 +134,7 @@ test("migration 0016: pre-migration case opens with null exact facts", async () 
       const guest = createActionContext(db);
       const detail = (await dispatchAction(Actions, guest, "getCase", { id: 1, accessToken: "old-token" })) as any;
       for (const k of EXACT_KEYS) assert.equal(detail.facts[k], null, k);
+      for (const k of TIMESTAMP_KEYS) assert.equal(detail.facts[k], null, k);
       assert.equal(detail.facts.airline, "IndiGo");
     } finally {
       db.close();
@@ -189,4 +200,67 @@ test("wall-clock maths ignores browser timezone; stale facts stripped on switch"
   const noDowngrade = factsForDisruption({ ...base, downgraded: false } as any, "cancelled");
   assert.equal(noDowngrade.sectorType, null);
   assert.equal(noDowngrade.downgradeDistanceKm, null);
+});
+
+test("wall-clock strict validation: no normalisation of impossible times", () => {
+  assert.notEqual(wallClockMinutes("2026-12-18T00:00"), null);
+  assert.notEqual(wallClockMinutes("2026-12-18T23:59"), null);
+  assert.equal(wallClockMinutes("2026-12-18T10:60"), null);
+  assert.equal(wallClockMinutes("2026-12-18T24:00"), null);
+  assert.equal(wallClockMinutes("2026-02-31T10:00"), null);
+  assert.equal(wallClockMinutes("2026-13-01T10:00"), null);
+  assert.equal(wallClockMinutes("2026-12-18T10:00junk"), null);
+  assert.equal(wallClockMinutes("2026-12-18T10:00:30"), null);
+  assert.equal(wallClockMinutes("2026-12-18 10:00"), null);
+});
+
+test("hidden timestamps clear with parent answer and scenario switch", () => {
+  const full = base as any;
+  // Alternate No / Not sure clears alternate timestamp + derived minutes.
+  for (const v of [false, null]) {
+    const r = factsForDisruption({ ...full, alternateOffered: v }, "denied_boarding");
+    assert.equal(r.alternateDepartureAt, null);
+    assert.equal(r.alternateDepartureAfterOriginalMinutes, null);
+    assert.equal(r.passengerAcceptsAlternate, null);
+  }
+  // Connecting No / Not sure clears final-arrival timestamps + minutes.
+  for (const v of [false, null]) {
+    const r = factsForDisruption({ ...full, bookedConnectingFlights: v }, "denied_boarding");
+    assert.equal(r.finalArrivalScheduledAt, null);
+    assert.equal(r.finalArrivalActualAt, null);
+    assert.equal(r.finalArrivalDelayMinutes, null);
+  }
+  // Cancellation -> delay -> cancellation: notified time must not revive.
+  const asDelayed = factsForDisruption(full, "delayed");
+  assert.equal(asDelayed.notifiedAt, null);
+  assert.equal(asDelayed.alternateDepartureAt, null);
+  assert.equal(asDelayed.finalArrivalActualAt, null);
+  const backToCancelled = factsForDisruption(asDelayed, "cancelled");
+  assert.equal(backToCancelled.notifiedAt, null);
+  assert.equal(backToCancelled.revisedDepartureAt, null);
+  assert.equal(backToCancelled.revisedCommunicatedAt, null);
+});
+
+test("API rejects impossible source timestamps, accepts valid ones", async () => {
+  const dir = mkdtempSync(join(process.env.TMPDIR || "/tmp", "fr-exact-ts-"));
+  const db = createDatabase(join(dir, "t.db"));
+  try {
+    const guest = createActionContext(db);
+    for (const bad of ["2026-12-18T10:60", "2026-12-18T24:00", "2026-02-31T10:00", "2026-12-18T10:00junk"]) {
+      await assert.rejects(
+        dispatchAction(Actions, guest, "checkRights", {
+          ...base, notifiedAt: bad, evidenceText: "", pnr: "", passengerName: "", contactEmail: "",
+        }),
+        undefined,
+        bad,
+      );
+    }
+    const ok = (await dispatchAction(Actions, guest, "checkRights", {
+      ...base, notifiedAt: "2026-12-18T23:59", evidenceText: "", pnr: "", passengerName: "", contactEmail: "",
+    })) as any;
+    assert.ok(ok.verdict.headline);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

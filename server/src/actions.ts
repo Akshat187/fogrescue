@@ -373,6 +373,14 @@ async function loadOwnedCase(
   return current;
 }
 
+const wallClockTimestamp = z.string().trim().max(16).nullable().refine((v) => {
+  if (v == null) return true;
+  const m = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d$/.exec(v);
+  if (!m) return false;
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return dt.getUTCFullYear() === Number(m[1]) && dt.getUTCMonth() === Number(m[2]) - 1 && dt.getUTCDate() === Number(m[3]);
+}, "Enter a valid date and time (HH:MM, 00:00-23:59).");
+
 const factsShape = {
   airline: z.string().trim().max(80).default(""),
   flightNumber: z.string().trim().max(20).default(""),
@@ -410,6 +418,15 @@ const factsShape = {
   finalArrivalDelayMinutes: z.number().int().min(-1440).max(10080).nullable().optional(),
   sectorType: z.enum(["domestic","international"]).nullable().optional(),
   downgradeDistanceKm: z.number().min(0).max(20000).nullable().optional(),
+  // Source date/times (airport-local wall clock). Strict format and a
+  // real calendar date: "2026-12-18T10:60" or trailing garbage is
+  // rejected, never normalised into a different boundary time.
+  notifiedAt: wallClockTimestamp.optional(),
+  revisedDepartureAt: wallClockTimestamp.optional(),
+  revisedCommunicatedAt: wallClockTimestamp.optional(),
+  alternateDepartureAt: wallClockTimestamp.optional(),
+  finalArrivalScheduledAt: wallClockTimestamp.optional(),
+  finalArrivalActualAt: wallClockTimestamp.optional(),
 };
 
 // getCase response: exact facts always present, null when unknown
@@ -430,6 +447,12 @@ const factsResponseShape = {
   finalArrivalDelayMinutes: z.number().int().nullable().default(null),
   sectorType: z.enum(["domestic","international"]).nullable().default(null),
   downgradeDistanceKm: z.number().nullable().default(null),
+  notifiedAt: z.string().nullable().default(null),
+  revisedDepartureAt: z.string().nullable().default(null),
+  revisedCommunicatedAt: z.string().nullable().default(null),
+  alternateDepartureAt: z.string().nullable().default(null),
+  finalArrivalScheduledAt: z.string().nullable().default(null),
+  finalArrivalActualAt: z.string().nullable().default(null),
 };
 
 const verdictItem = z.object({
@@ -528,6 +551,12 @@ function rowToFacts(row: typeof schema.cases.$inferSelect): Facts {
     finalArrivalDelayMinutes: row.finalArrivalDelayMinutes,
     sectorType: row.sectorType,
     downgradeDistanceKm: row.downgradeDistanceKm,
+    notifiedAt: row.notifiedAt,
+    revisedDepartureAt: row.revisedDepartureAt,
+    revisedCommunicatedAt: row.revisedCommunicatedAt,
+    alternateDepartureAt: row.alternateDepartureAt,
+    finalArrivalScheduledAt: row.finalArrivalScheduledAt,
+    finalArrivalActualAt: row.finalArrivalActualAt,
   };
 }
 
@@ -808,6 +837,12 @@ export const Actions = {
           finalArrivalDelayMinutes: args.finalArrivalDelayMinutes ?? null,
           sectorType: args.sectorType ?? null,
           downgradeDistanceKm: args.downgradeDistanceKm ?? null,
+          notifiedAt: args.notifiedAt ?? null,
+          revisedDepartureAt: args.revisedDepartureAt ?? null,
+          revisedCommunicatedAt: args.revisedCommunicatedAt ?? null,
+          alternateDepartureAt: args.alternateDepartureAt ?? null,
+          finalArrivalScheduledAt: args.finalArrivalScheduledAt ?? null,
+          finalArrivalActualAt: args.finalArrivalActualAt ?? null,
           pnr: null,
           passengerName: args.passengerName,
           contactEmail: args.contactEmail,
@@ -1701,7 +1736,7 @@ export const Actions = {
   updateFamilyWatch: defineAction({
     description: "Owner updates reported status/ETA; in-app notification only when status changes INTO a disruption (silent otherwise). Revoke with revoke=true.",
     request: z.object({ id: z.number().int().positive(), status: z.enum(["unknown","on_time","delayed","cancelled","denied_boarding"]).optional(),
-      delayHours: z.number().min(0).max(96).nullable().default(null), etaText: z.string().trim().max(80).optional(), revoke: z.boolean().default(false),
+      delayHours: z.number().min(0).max(96).nullable().optional(), etaText: z.string().trim().max(80).optional(), revoke: z.boolean().default(false),
       remove: z.boolean().default(false),
       airline: z.string().trim().max(80).optional(), flightNumber: z.string().trim().max(20).optional(),
       origin: z.string().trim().max(4).optional(), destination: z.string().trim().max(4).optional(),

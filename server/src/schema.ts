@@ -57,6 +57,13 @@ export const cases = sqliteTable("cases", {
   finalArrivalDelayMinutes: integer("final_arrival_delay_minutes"),
   sectorType: text("sector_type", { enum: ["domestic", "international"] }),
   downgradeDistanceKm: real("downgrade_distance_km"),
+  // Source timestamps for the derived exact facts (migration 0016).
+  notifiedAt: text("notified_at"),
+  revisedDepartureAt: text("revised_departure_at"),
+  revisedCommunicatedAt: text("revised_communicated_at"),
+  alternateDepartureAt: text("alternate_departure_at"),
+  finalArrivalScheduledAt: text("final_arrival_scheduled_at"),
+  finalArrivalActualAt: text("final_arrival_actual_at"),
   pnr: text("pnr"),
   // Phase 2 owner binding (standalone): the env-configured owner identity
   // (FOGRESCUE_OWNER_ID) when the case was created/opened in owner mode

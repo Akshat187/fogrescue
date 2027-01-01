@@ -946,3 +946,75 @@ test("exact facts: unknown stays null and switching scenario strips stale answer
   expect(args.noticeMinutesBeforeDeparture).toBeNull();
   expect(args.sectorType).toBeNull();
 });
+
+test("exact facts: draft refresh keeps cancellation, delay and denied date/times", async ({ page }) => {
+  // Cancellation: notified time survives reload and still derives 1440.
+  let ctx = await exactBase(page, "Flight cancelled", "Technical");
+  await page.getByLabel("Exact date and time the airline first informed you").fill("2026-12-17T10:00");
+  await page.reload();
+  await expect(page.getByLabel("Exact date and time the airline first informed you")).toHaveValue("2026-12-17T10:00");
+  let args = await ctx.submit();
+  expect(args.notifiedAt).toBe("2026-12-17T10:00");
+  expect(args.noticeMinutesBeforeDeparture).toBe(1440);
+  // Delay: revised + communicated times survive reload.
+  await page.evaluate(() => localStorage.removeItem("fogrescue-check-draft"));
+  ctx = await exactBase(page, "Flight delayed", "Technical");
+  await page.getByLabel("Revised departure date and time").fill("2026-12-18T17:00");
+  await page.getByLabel("When was the revised time communicated to you").fill("2026-12-18T08:30");
+  await page.reload();
+  await expect(page.getByLabel("Revised departure date and time")).toHaveValue("2026-12-18T17:00");
+  await expect(page.getByLabel("When was the revised time communicated to you")).toHaveValue("2026-12-18T08:30");
+  args = await ctx.submit();
+  expect(args.revisedDepartureAt).toBe("2026-12-18T17:00");
+  expect(args.revisedCommunicatedAt).toBe("2026-12-18T08:30");
+  expect(args.delayHours).toBe(7);
+  // Denied: alternate + final-arrival times survive reload.
+  await page.evaluate(() => localStorage.removeItem("fogrescue-check-draft"));
+  ctx = await exactBase(page, "Denied boarding", "Overbooking");
+  await ctx.yesNo("Did the airline offer you an alternate flight?", "Yes");
+  await page.getByLabel("Alternate flight departure date and time").fill("2026-12-18T11:01");
+  await ctx.yesNo("Were you booked on connecting flights?", "Yes");
+  await page.getByLabel("Scheduled final arrival date and time").fill("2026-12-18T15:00");
+  await page.getByLabel("Actual final arrival date and time").fill("2026-12-18T18:00");
+  await page.reload();
+  await expect(page.getByLabel("Alternate flight departure date and time")).toHaveValue("2026-12-18T11:01");
+  await expect(page.getByLabel("Scheduled final arrival date and time")).toHaveValue("2026-12-18T15:00");
+  await expect(page.getByLabel("Actual final arrival date and time")).toHaveValue("2026-12-18T18:00");
+  args = await ctx.submit();
+  expect(args.alternateDepartureAt).toBe("2026-12-18T11:01");
+  expect(args.alternateDepartureAfterOriginalMinutes).toBe(61);
+  expect(args.finalArrivalDelayMinutes).toBe(180);
+});
+
+test("exact facts: parent No/Not sure clears hidden date/times, no silent revival", async ({ page }) => {
+  const { tap, yesNo, submit } = await exactBase(page, "Denied boarding", "Overbooking");
+  await yesNo("Did the airline offer you an alternate flight?", "Yes");
+  await page.getByLabel("Alternate flight departure date and time").fill("2026-12-18T11:01");
+  await yesNo("Did the airline offer you an alternate flight?", "No");
+  await yesNo("Did the airline offer you an alternate flight?", "Yes");
+  await expect(page.getByLabel("Alternate flight departure date and time")).toHaveValue("");
+  await yesNo("Were you booked on connecting flights?", "Yes");
+  await page.getByLabel("Scheduled final arrival date and time").fill("2026-12-18T15:00");
+  await page.getByLabel("Actual final arrival date and time").fill("2026-12-18T18:00");
+  await yesNo("Were you booked on connecting flights?", "Not sure");
+  await yesNo("Were you booked on connecting flights?", "Yes");
+  await expect(page.getByLabel("Scheduled final arrival date and time")).toHaveValue("");
+  await expect(page.getByLabel("Actual final arrival date and time")).toHaveValue("");
+  const args = await submit();
+  expect(args.alternateDepartureAt).toBeNull();
+  expect(args.alternateDepartureAfterOriginalMinutes).toBeNull();
+  expect(args.finalArrivalScheduledAt).toBeNull();
+  expect(args.finalArrivalDelayMinutes).toBeNull();
+  void tap;
+});
+
+test("exact facts: cancellation to delay to cancellation clears notified time", async ({ page }) => {
+  const { tap, submit } = await exactBase(page, "Flight cancelled", "Technical");
+  await page.getByLabel("Exact date and time the airline first informed you").fill("2026-12-17T10:00");
+  await tap(page.getByRole("button", { name: "Flight delayed", exact: true }));
+  await tap(page.getByRole("button", { name: "Flight cancelled", exact: true }));
+  await expect(page.getByLabel("Exact date and time the airline first informed you")).toHaveValue("");
+  const args = await submit();
+  expect(args.notifiedAt).toBeNull();
+  expect(args.noticeMinutesBeforeDeparture).toBeNull();
+});

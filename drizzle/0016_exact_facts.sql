@@ -15,3 +15,11 @@ ALTER TABLE cases ADD COLUMN denied_first_leg integer;
 ALTER TABLE cases ADD COLUMN final_arrival_delay_minutes integer;
 ALTER TABLE cases ADD COLUMN sector_type text;
 ALTER TABLE cases ADD COLUMN downgrade_distance_km real;
+-- Source date/times behind the derived minutes (airport-local wall
+-- clock text), so saved cases stay traceable and editable.
+ALTER TABLE cases ADD COLUMN notified_at text;
+ALTER TABLE cases ADD COLUMN revised_departure_at text;
+ALTER TABLE cases ADD COLUMN revised_communicated_at text;
+ALTER TABLE cases ADD COLUMN alternate_departure_at text;
+ALTER TABLE cases ADD COLUMN final_arrival_scheduled_at text;
+ALTER TABLE cases ADD COLUMN final_arrival_actual_at text;
