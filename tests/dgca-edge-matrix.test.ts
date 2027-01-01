@@ -223,6 +223,15 @@ describe("denied boarding boundaries (para 2.6, 2.7, 3.2.1-3.2.3)", () => {
   test("volunteers-first item always cited (3.2.1)", () => {
     check(db, /Volunteers must be asked first/, "entitled", "3.2.1");
   });
+  test("zero exact denied facts: compensation uncertain, bands explanation only, zero entitled compensation", () => {
+    const zero: Facts = { ...base, disruptionType: "denied_boarding",
+      reasonCategory: "overbooking", reasonText: "overbooked", fareInr: 3000 };
+    const i = check(zero, /confirm eligibility facts first/, "uncertain", "2.6", "Still to confirm");
+    for (const name of ["a confirmed ticket", "timely reporting", "involuntary denial", "For explanation only", "200%", "400%"])
+      assert.ok(i.detail.includes(name), `detail names ${name}`);
+    assert.ok(!items(zero).some((x) => x.status === "entitled" && /compensation/i.test(x.title)),
+      "zero exact facts: no entitled compensation item");
+  });
   test("partial denied facts: no firm compensation until confirmed+timely+involuntary established", () => {
     const partial: Facts = { ...base, disruptionType: "denied_boarding",
       reasonCategory: "overbooking", reasonText: "overbooked", fareInr: 3000 };

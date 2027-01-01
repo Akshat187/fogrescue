@@ -46,10 +46,11 @@ Exact facts are optional `Facts` fields (`noticeMinutesBeforeDeparture`,
 `passengerAcceptsAlternate`, `volunteer`, `confirmedTicket`,
 `reportedOnTime`, `finalArrivalDelayMinutes`, `sectorType`,
 `downgradeDistanceKm`), accepted by the API `factsShape`. Exact notice minutes override the legacy notice bucket (including
-`unknown`). Absent facts keep the previous bucket/generic behaviour
-— never guessed; partial denied-boarding facts never produce firm
-compensation until confirmed ticket + timely reporting + involuntary
-are all established.
+`unknown`). Absent facts are never guessed; zero or partial
+denied-boarding facts never produce firm compensation — the item
+stays uncertain naming the missing prerequisites (confirmed ticket,
+timely reporting, involuntary denial) with the 200%/400% bands as
+explanation only, until all three are established.
 The web UI does not collect these exact fields yet (follow-up task).
 
 ## Mismatches fixed by this matrix

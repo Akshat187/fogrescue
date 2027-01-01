@@ -578,34 +578,25 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
       clause: "CAR Part IV, para 3.2.1",
       status: futureDenied || incompatibleDeniedCause ? "uncertain" : "entitled",
     });
-    // Exact para 3.2.2 decision when the deciding facts are supplied.
-    // Absent facts keep the generic band summary + human review.
+    // Para 3.2.2 decision from the deciding facts. Absent facts are
+    // NOT an entitlement: with zero or partial exact facts the
+    // compensation item stays uncertain (bands explained only) until
+    // the prerequisites below are established.
     const altMins = f.alternateDepartureAfterOriginalMinutes;
-    const exactDenied = f.volunteer != null || f.confirmedTicket != null || f.reportedOnTime != null
-      || altMins != null || f.passengerAcceptsAlternate != null || f.alternateOffered != null
-      || f.finalArrivalDelayMinutes != null;
     // Para 2.6/3.2.2 prerequisites: confirmed ticket, reported on
-    // time, involuntary (not a volunteer). Any exact denied fact
-    // supplied without all three established = uncertain, never a
-    // firm band. Explicit false eligibility below stays not_entitled.
+    // time, involuntary (not a volunteer). Missing any of the three
+    // = uncertain, never a firm band. Explicit false eligibility
+    // below stays not_entitled.
     const deniedPrereqsEstablished = f.confirmedTicket === true && f.reportedOnTime === true && f.volunteer === false;
     const deniedMissing = [
-      ...(f.confirmedTicket == null ? ["whether you held a confirmed ticket"] : []),
-      ...(f.reportedOnTime == null ? ["whether you reported/presented for boarding on time"] : []),
-      ...(f.volunteer == null ? ["whether you volunteered to give up your seat"] : []),
+      ...(f.confirmedTicket == null ? ["a confirmed ticket"] : []),
+      ...(f.reportedOnTime == null ? ["timely reporting/presenting for boarding"] : []),
+      ...(f.volunteer == null ? ["involuntary denial (you did not volunteer to give up your seat)"] : []),
     ];
     const deniedAmount = (pct: number, cap: number) =>
       f.fareInr != null ? `${inr(Math.min(cap, Math.round(f.fareInr * pct / 100)))} (${pct}% of one-way basic fare + fuel charge, capped at ${inr(cap)})`
         : `${pct}% of booked one-way basic fare plus airline fuel charge, subject to maximum of ${inr(cap)}`;
-    if (!exactDenied) {
-      items.push({
-        title: "Compensation: 200% or 400% of one-way basic fare + fuel charge",
-        detail:
-          "No compensation if an alternate flight departs within 1 hour of the original. Otherwise: 200% (max ₹10,000) if the alternate departs within 24 hours; 400% (max ₹20,000) if it departs after 24 hours; or full ticket refund + 400% (max ₹20,000) if you do not take the alternate.",
-        clause: "CAR Part IV, para 3.2.2",
-        status: futureDenied || incompatibleDeniedCause ? "uncertain" : "entitled",
-      });
-    } else if (f.volunteer === true) {
+    if (f.volunteer === true) {
       items.push({
         title: "Volunteer: agreed benefits, no fixed para 3.2.2 compensation",
         detail: "A volunteer who surrenders their reservation gets the benefits/facilities the airline offered in exchange (para 3.2.1). The fixed 200%/400% compensation in para 3.2.2 is for passengers denied boarding against their will.",
@@ -622,7 +613,7 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
     } else if (!deniedPrereqsEstablished) {
       items.push({
         title: "Denied-boarding compensation: confirm eligibility facts first",
-        detail: `Para 3.2.2 compensation requires a confirmed ticket, reporting/presenting for boarding on time, and being denied boarding against your will (para 2.6). Still to confirm: ${deniedMissing.join("; ")}. Until those are established, no firm 200%/400% band can be decided — record them, plus the alternate flight timing, before claiming.`,
+        detail: `Para 3.2.2 compensation requires a confirmed ticket, timely reporting/presenting for boarding, and involuntary denial — being denied boarding against your will (para 2.6). Still to confirm: ${deniedMissing.join("; ")}. Until those are established, compensation is not decided. For explanation only, the para 3.2.2 bands are: no compensation if an alternate flight departs within 1 hour of the original; otherwise 200% of one-way basic fare + fuel charge (max ₹10,000) if the alternate departs within 24 hours, 400% (max ₹20,000) if it departs after 24 hours, or full ticket refund + 400% (max ₹20,000) if you do not take the alternate. Record the eligibility facts, plus the alternate flight timing, before claiming.`,
         clause: "CAR Part IV, para 2.6 and 3.2.2",
         status: "uncertain",
       });
