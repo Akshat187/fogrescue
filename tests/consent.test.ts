@@ -28,7 +28,7 @@ test("consent gate: only the client loader fetches verified served SDK after opt
   assert.ok(consent.includes('script.crossOrigin = "anonymous"'), "loader uses anonymous CORS for SRI");
   assert.ok(server.includes("sha256-Se7wIMW4+dFRSw4kxGzK3poVsQsYzLRDQHOvPTDqyxg="), "verified live SRI base64 pinned");
   assert.ok(server.includes("50,610 bytes"), "live SDK length evidence recorded");
-  assert.ok(server.includes("Access-Control-Allow-Origin: *"), "live CORS evidence recorded");
+  assert.ok(server.includes("exact-origin CORS"), "exact-origin CORS evidence recorded");
   assert.ok(fixture.includes("previousVisitId"), "fixture models previous-visit ID");
   assert.ok(fixture.includes("pendingPreviousVisitId"), "fixture models pending-previous-visit ID");
   assert.ok(fixture.includes("isSensitive"), "fixture excludes private-field metadata");
