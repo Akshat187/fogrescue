@@ -8,10 +8,23 @@ import { useEffect, useRef, useState } from "react";
 // The stored choice reuses the SDK's own per-site key/values
 // (ws_sentinel_consent_<siteId> = granted|declined) so a choice made
 // under the old SDK banner is honoured, and the SDK still sees the
-// grant when it starts. Payload audit (SDK v1.4.5): behaviour timing/
-// positions, page path (no query/hash), browser/device signals and
-// visitor/journey IDs only — never typed characters, passwords, form
-// text, PNR, name, email, phone, evidence text or case details.
+// grant when it starts. Version audit (1 Jan 2027): the verified
+// served SDK is v1.4.5 (SentinelTrace main 25c9f55 deployed live;
+// /sentinel.js reported v1.4.5), so the cache-bust below pins v=1.4.5.
+// SentinelTrace source main later moved to v1.4.6, but that build was
+// not verified deployed when this gate was reviewed — re-verify the
+// served version and update this pin/audit before deploying against a
+// newer SDK. Payload audit (served SDK v1.4.5): tab, session/page-visit,
+// previous-visit, visitor, journey and site IDs; hostname/origin, page
+// and referrer paths (no query/hash), visibility and timing/duration;
+// mouse/scroll/click positions, click category and trusted flags;
+// keyboard timing/hold/interval; input metadata (type, paste,
+// trusted/programmatic flags and length change); browser/device signals
+// (user agent, platform, language, screen/viewport, touch, hardware
+// concurrency, timezone offset, webdriver). Never typed characters or
+// field values, passwords, form text, PNR, name, email, phone, evidence
+// text or case details. declineConsent clears pending events/IDs and
+// blocks later sends, but cannot recall a request already in flight.
 type Choice = "granted" | "declined" | null;
 
 declare global {
@@ -66,7 +79,7 @@ export function SentinelConsent() {
     }
     loadStarted.current = true;
     const script = document.createElement("script");
-    script.src = `${config.origin}/sentinel.js?v=1.4.1`;
+    script.src = `${config.origin}/sentinel.js?v=1.4.5`;
     script.async = true;
     script.dataset.fogrescueSentinel = "true";
     script.dataset.siteId = config.siteId;
@@ -112,7 +125,10 @@ export function SentinelConsent() {
     setChoice("declined");
     setPanelOpen(false);
     // Stop an already-loaded SDK: declineConsent clears pending events
-    // and visitor/journey identifiers and blocks every later send.
+    // and tab/session/visitor/journey identifiers and blocks later
+    // sends. It cannot cancel a telemetry request already in flight;
+    // the banner and privacy page disclose that such a request may
+    // still arrive.
     window.Sentinel?.declineConsent?.();
     document
       .querySelector('script[data-fogrescue-sentinel="true"]')
@@ -142,13 +158,21 @@ export function SentinelConsent() {
           <p className="font-bold">Optional bot detection</p>
           <p className="mt-1">
             FogRescue will not load SentinelTrace or send any telemetry
-            unless you accept. If you accept, it records mouse, scroll and
-            click positions, keyboard timing and input-length changes
-            (never what you type, and never passwords), the page path
-            without query or hash, browser/device signals and
-            visitor/journey IDs, and sends them to SentinelTrace to tell
-            people from bots and AI agents. It never receives your PNR,
-            name, email, phone, evidence text or case details. Rejecting
+            unless you accept. If you accept, SentinelTrace sends tab,
+            session/page-visit, previous-visit, visitor, journey and site
+            IDs; this site&apos;s hostname/origin, page and referrer paths
+            (without query or hash), tab visibility and timing/duration;
+            mouse, scroll and click positions, click category and whether
+            events were trusted; keyboard timing; and input metadata such
+            as input type, paste/trusted/programmatic flags and length
+            changes. It also sends browser/device signals such as user
+            agent, platform, language, screen/viewport size, touch,
+            hardware concurrency, timezone offset and webdriver status.
+            Field values are not sent: never what you type, and never
+            passwords. It never receives your PNR, name, email, phone,
+            evidence text or case details. Turning telemetry off clears
+            pending events and identifiers and stops later collection,
+            but a request already in flight may still arrive. Rejecting
             does not affect FogRescue.{" "}
             <a href="/privacy" className="font-semibold underline">
               Privacy policy

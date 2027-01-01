@@ -458,10 +458,19 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   no event, across navigation/reload. Stored choice reuses the SDK
   per-site key ws_sentinel_consent_<siteId> (granted/declined); SDK
   banner disabled (data-consent-banner=false); revoke calls
-  Sentinel.declineConsent() and removes the script element. Payload:
-  behaviour timing/positions, page path (no query/hash), browser
-  signals, visitor/journey IDs — never typed text/passwords/PNR/name/
-  email/phone/evidence/case details. Privacy page + docs/PRIVACY.md
+  Sentinel.declineConsent() and removes the script element. Verified
+  served SDK is v1.4.5 (SentinelTrace main 25c9f55 deployed live), so
+  the loader cache-bust pins v=1.4.5; source main later moved to
+  v1.4.6 without a verified deployment at review time — re-verify the
+  served version and update pin/audit before deploying against a newer
+  SDK. Payload: tab/session/page-visit/previous-visit/visitor/journey/
+  site IDs, hostname/origin, page+referrer paths (no query/hash),
+  visibility, timing/duration, behaviour positions/categories/trusted
+  flags, keyboard timing, input metadata (type/paste/trusted/
+  programmatic/length change), browser/device signals — field values
+  never sent, never typed text/passwords/PNR/name/email/phone/evidence/
+  case details. Revoke clears pending events/IDs and stops later sends
+  but cannot recall an in-flight request. Privacy page + docs/PRIVACY.md
   state this; never reintroduce "nothing collected in the background".
   Tests: tests/consent.test.ts + e2e-browser/sentinel-consent.spec.ts
   (fake sentinel.example.test origin route-intercepted in Playwright;
