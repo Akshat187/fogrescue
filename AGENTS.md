@@ -467,10 +467,17 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   site IDs, hostname/origin, page+referrer paths (no query/hash),
   visibility, timing/duration, behaviour positions/categories/trusted
   flags, keyboard timing, input metadata (type/paste/trusted/
-  programmatic/length change), browser/device signals — field values
+  programmatic/length change), browser/device signals incl. pointer
+  type + device pixel ratio, request IP seen by server, pagehide
+  beacon may queue final payload — field values
   never sent, never typed text/passwords/PNR/name/email/phone/evidence/
-  case details. Revoke clears pending events/IDs and stops later sends
-  but cannot recall an in-flight request. Privacy page + docs/PRIVACY.md
+  case details. Revoke clears pending events, removes stored
+  visitor/tab/journey IDs and stops later sends, but page-visit/
+  session + journey IDs remain in memory (same-page re-accept may
+  reuse them, new visitor/tab IDs) and it cannot recall an in-flight
+  request or queued beacon. Storage unavailable = in-memory choice
+  for the page only; reject-during-load resets the loader so later
+  Accept refetches. Privacy page + docs/PRIVACY.md
   state this; never reintroduce "nothing collected in the background".
   Tests: tests/consent.test.ts + e2e-browser/sentinel-consent.spec.ts
   (fake sentinel.example.test origin route-intercepted in Playwright;

@@ -8,23 +8,37 @@ import { useEffect, useRef, useState } from "react";
 // The stored choice reuses the SDK's own per-site key/values
 // (ws_sentinel_consent_<siteId> = granted|declined) so a choice made
 // under the old SDK banner is honoured, and the SDK still sees the
-// grant when it starts. Version audit (1 Jan 2027): the verified
-// served SDK is v1.4.5 (SentinelTrace main 25c9f55 deployed live;
-// /sentinel.js reported v1.4.5), so the cache-bust below pins v=1.4.5.
-// SentinelTrace source main later moved to v1.4.6, but that build was
-// not verified deployed when this gate was reviewed — re-verify the
-// served version and update this pin/audit before deploying against a
-// newer SDK. Payload audit (served SDK v1.4.5): tab, session/page-visit,
+// grant when it starts. Version audit (1 Jan 2027, re-verified during
+// PR #39 review): the live served SDK is v1.4.6 — fetched
+// /sentinel.js (50,610 bytes, sha256
+// 49eef020c5b8f9d1514b0e24c46ccade9a15b10b18ccb4434073af3d30eacb18),
+// byte-identical to apps/web/public/sentinel.js at SentinelTrace main
+// 8257265. It is NOT the earlier 25c9f55 build (v1.4.5, sha256
+// c30a644cfffc505f1c64e333613a0374470222c05edfc8c7854ccbcc00a11db3):
+// the SDK was redeployed the same day, which is exactly why no SRI
+// hash pin is used — /sentinel.js is a mutable URL on a separate
+// deploy cadence, so a hash pin would silently break telemetry on
+// the next SDK deploy (and the test fixture origin could never match
+// it). The cache-bust pins v=1.4.6; re-verify served version+hash and
+// update this audit before deploying against a newer SDK.
+// Payload audit (served SDK v1.4.6): tab, session/page-visit,
 // previous-visit, visitor, journey and site IDs; hostname/origin, page
 // and referrer paths (no query/hash), visibility and timing/duration;
 // mouse/scroll/click positions, click category and trusted flags;
 // keyboard timing/hold/interval; input metadata (type, paste,
 // trusted/programmatic flags and length change); browser/device signals
 // (user agent, platform, language, screen/viewport, touch, hardware
-// concurrency, timezone offset, webdriver). Never typed characters or
-// field values, passwords, form text, PNR, name, email, phone, evidence
-// text or case details. declineConsent clears pending events/IDs and
-// blocks later sends, but cannot recall a request already in flight.
+// concurrency, timezone offset, webdriver, pointer type and device
+// pixel ratio); the receiving server also sees the request IP address,
+// as with any web request. On pagehide the SDK may queue a final
+// sendBeacon payload. Never typed characters or field values,
+// passwords, form text, PNR, name, email, phone, evidence text or case
+// details. declineConsent clears pending events, removes the stored
+// visitor/tab/journey IDs and blocks later sends, but the current
+// page-visit/session and journey IDs stay in memory (re-accepting on
+// the same page may reuse them, with new visitor/tab IDs), and it
+// cannot recall a request already in flight or a beacon already
+// queued.
 type Choice = "granted" | "declined" | null;
 
 declare global {
@@ -70,6 +84,13 @@ export function SentinelConsent() {
   );
   const [panelOpen, setPanelOpen] = useState(false);
   const loadStarted = useRef(false);
+  const sdkLoaded = useRef(false);
+  const loadAttempt = useRef(0);
+  // In-memory choice is authoritative for this page: when storage is
+  // unavailable the stored value cannot be read back, and the SDK's
+  // own storage check would see no grant — so onload re-grants or
+  // declines from this ref, never from storage alone.
+  const choiceRef = useRef<Choice>(choice);
 
   const loadSdk = () => {
     if (!config || loadStarted.current) return;
@@ -79,7 +100,10 @@ export function SentinelConsent() {
     }
     loadStarted.current = true;
     const script = document.createElement("script");
-    script.src = `${config.origin}/sentinel.js?v=1.4.5`;
+    // Retry after reject-during-load gets a distinct URL: the browser
+    // may otherwise coalesce it with the still-pending first fetch
+    // and never issue a second request.
+    script.src = `${config.origin}/sentinel.js?v=1.4.6${loadAttempt.current ? `&retry=${loadAttempt.current}` : ""}`;
     script.async = true;
     script.dataset.fogrescueSentinel = "true";
     script.dataset.siteId = config.siteId;
@@ -88,8 +112,17 @@ export function SentinelConsent() {
     // FogRescue owns the banner now; the SDK must not show a second one.
     script.dataset.consentBanner = "false";
     script.onload = () => {
-      // Revoked while the script was in flight: stop collection at once.
-      if (readChoice(key) !== "granted") window.Sentinel?.declineConsent?.();
+      sdkLoaded.current = true;
+      // Grant/decline from the in-memory choice: covers storage being
+      // unavailable (SDK saw no stored grant) and revoke/reject while
+      // the script was in flight (stop collection at once).
+      if (choiceRef.current === "granted") window.Sentinel?.grantConsent?.();
+      else window.Sentinel?.declineConsent?.();
+    };
+    script.onerror = () => {
+      // Failed fetch must not wedge later attempts.
+      loadStarted.current = false;
+      script.remove();
     };
     document.body.appendChild(script);
   };
@@ -108,6 +141,7 @@ export function SentinelConsent() {
     } catch {
       // Storage unavailable: honour the choice for this page only.
     }
+    choiceRef.current = "granted";
     setChoice("granted");
     setPanelOpen(false);
     // Already loaded earlier this page (revoke then re-accept): the SDK
@@ -122,17 +156,24 @@ export function SentinelConsent() {
     } catch {
       // Storage unavailable: honour the choice for this page only.
     }
+    choiceRef.current = "declined";
     setChoice("declined");
     setPanelOpen(false);
-    // Stop an already-loaded SDK: declineConsent clears pending events
-    // and tab/session/visitor/journey identifiers and blocks later
-    // sends. It cannot cancel a telemetry request already in flight;
-    // the banner and privacy page disclose that such a request may
-    // still arrive.
+    // Stop an already-loaded SDK: declineConsent clears pending
+    // events, removes stored visitor/tab/journey identifiers and
+    // blocks later sends (page-visit/session and journey IDs remain
+    // in memory only). It cannot cancel a telemetry request already
+    // in flight or a pagehide beacon already queued; the banner and
+    // privacy page disclose that such a request may still arrive.
     window.Sentinel?.declineConsent?.();
     document
       .querySelector('script[data-fogrescue-sentinel="true"]')
       ?.remove();
+    // Rejected while the script was still loading: reset the loader
+    // so a later Accept on this page can fetch it again instead of
+    // being wedged by the removed element. If the removed script
+    // still executes, onload declines it and sdkLoaded is set.
+    if (!sdkLoaded.current) { loadStarted.current = false; loadAttempt.current++; }
   };
 
   const showBanner = choice === null || panelOpen;
@@ -167,12 +208,19 @@ export function SentinelConsent() {
             as input type, paste/trusted/programmatic flags and length
             changes. It also sends browser/device signals such as user
             agent, platform, language, screen/viewport size, touch,
-            hardware concurrency, timezone offset and webdriver status.
-            Field values are not sent: never what you type, and never
-            passwords. It never receives your PNR, name, email, phone,
-            evidence text or case details. Turning telemetry off clears
-            pending events and identifiers and stops later collection,
-            but a request already in flight may still arrive. Rejecting
+            hardware concurrency, timezone offset, webdriver status,
+            pointer type (mouse, touch or pen) and device pixel ratio.
+            The receiving server also sees your IP address, as with any
+            web request, and closing or leaving the page may queue a
+            final beacon payload. Field values are not sent: never what
+            you type, and never passwords. It never receives your PNR,
+            name, email, phone, evidence text or case details. Turning
+            telemetry off clears pending events, removes the stored
+            visitor, tab and journey identifiers and stops later
+            collection; the current page-visit and journey identifiers
+            remain in memory only and may be reused if you turn it back
+            on on this page. A request already in flight, or a beacon
+            already queued, may still arrive. Rejecting
             does not affect FogRescue.{" "}
             <a href="/privacy" className="font-semibold underline">
               Privacy policy

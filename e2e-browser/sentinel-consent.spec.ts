@@ -3,39 +3,47 @@ import { test, expect, type Page } from "@playwright/test";
 // P0-5 consent gate: the external sentinel.js script must not be
 // fetched, and no telemetry event sent, before explicit opt-in.
 // The fake origin (playwright.config.ts) is route-intercepted. The
-// fixture mirrors the served SDK v1.4.5 consent contract realistically:
+// fixture mirrors the served SDK v1.4.6 consent contract realistically:
 // listeners attach only while granted, interactions queue pending
 // mouse/scroll/click/keyboard/input/paste metadata, a periodic flush
-// posts queued metadata (never field values), decline clears pending
-// events/IDs and blocks later flushes, and re-grant on the same page
-// reuses the already-loaded SDK instead of fetching it again. The
-// flush interval is shortened for tests; no real endpoint is contacted.
+// posts queued metadata (never field values), pagehide queues a final
+// sendBeacon only while granted, decline clears pending events and
+// stored visitor/tab/journey IDs and blocks later flushes/beacons but
+// keeps the page-visit/session and journey IDs in memory (same-page
+// re-grant reuses those two and mints new visitor/tab IDs), and
+// re-grant reuses the already-loaded SDK instead of fetching it again.
+// The flush interval is shortened for tests; no real endpoint is
+// contacted.
 const KEY = "ws_sentinel_consent_site_playwright_test";
 
 type CapturedRequest = { url: string; body: string };
 
-async function interceptSentinel(page: Page) {
+async function interceptSentinel(page: Page, opts: { scriptDelayMs?: number } = {}) {
   const requests: CapturedRequest[] = [];
+  let scriptFetches = 0;
   await page.route("https://sentinel.example.test/**", async (route) => {
     const request = route.request();
     const url = request.url();
     requests.push({ url, body: request.postData() ?? "" });
     if (url.includes("/sentinel.js")) {
+      if (opts.scriptDelayMs && ++scriptFetches === 1) await new Promise((r) => setTimeout(r, opts.scriptDelayMs));
       await route.fulfill({
         contentType: "text/javascript",
         body: `
           (function () {
             var key = "${KEY}";
             var stub = {
-              granted: localStorage.getItem(key) === "granted",
+              granted: (function(){ try { return localStorage.getItem(key) === "granted"; } catch(e){ return false; } })(),
               grants: 0,
               declines: 0,
               listenersAttached: false,
               pending: [],
-              visitorId: "visitor-fixture",
+              visitorId: "visitor-fixture-1",
               journeyId: "journey-fixture",
-              tabId: "tab-fixture",
+              tabId: "tab-fixture-1",
               sessionId: "session-fixture",
+              idCounter: 1,
+              beacons: 0,
             };
             window.__sentinelStub = stub;
             function queue(type, metadata) {
@@ -58,6 +66,7 @@ async function interceptSentinel(page: Page) {
                   page_url: location.origin + location.pathname,
                   referrer_path: document.referrer ? new URL(document.referrer).pathname : "",
                   visibility_state: document.visibilityState,
+                  browser_signals: { pointer_type: "mouse", device_pixel_ratio: window.devicePixelRatio || 1 },
                   events: events,
                 }),
               }).catch(function () {});
@@ -110,24 +119,45 @@ async function interceptSentinel(page: Page) {
               });
               setInterval(flush, 250);
             }
+            window.addEventListener("pagehide", function () {
+              if (!stub.granted) return;
+              var events = stub.pending.splice(0, stub.pending.length);
+              stub.beacons++;
+              var body = JSON.stringify({
+                transport: "beacon", final: true,
+                site_id: "site_playwright_test",
+                visitor_id: stub.visitorId, journey_id: stub.journeyId,
+                tab_id: stub.tabId, session_id: stub.sessionId,
+                page_path: location.pathname, events: events,
+              });
+              if (navigator.sendBeacon) navigator.sendBeacon("https://sentinel.example.test/api/v1/sessions", new Blob([body], { type: "application/json" }));
+            });
             window.Sentinel = {
               grantConsent: function () {
                 stub.granted = true;
                 stub.grants++;
-                localStorage.setItem(key, "granted");
+                if (!stub.visitorId) { stub.idCounter++; stub.visitorId = "visitor-fixture-" + stub.idCounter; }
+                if (!stub.tabId) stub.tabId = "tab-fixture-" + stub.idCounter;
+                try { localStorage.setItem(key, "granted"); } catch(e) {}
                 attachListeners();
                 queue("page_view", { page_path: location.pathname });
                 flush();
               },
               declineConsent: function () {
+                // Actual SDK: stored visitor/tab/journey IDs removed,
+                // visitor/tab memory cleared, pending cleared; the
+                // page-visit/session and journey IDs stay in memory.
                 stub.granted = false;
                 stub.declines++;
                 stub.pending = [];
                 stub.visitorId = "";
-                stub.journeyId = "";
                 stub.tabId = "";
-                stub.sessionId = "";
-                localStorage.setItem(key, "declined");
+                try {
+                  localStorage.setItem(key, "declined");
+                  localStorage.removeItem("ws_visitor_id");
+                  sessionStorage.removeItem("ws_tab_id");
+                  sessionStorage.removeItem("ws_journey_id");
+                } catch(e) {}
               },
               flush: flush,
             };
@@ -177,6 +207,13 @@ async function interact(page: Page) {
   await page.evaluate(() => window.scrollTo(0, 0));
 }
 
+async function interactLight(page: Page) {
+  await page.mouse.move(80, 120);
+  await page.mouse.move(140, 180);
+  await page.evaluate(() => window.scrollTo(0, 500));
+  await page.getByRole("heading").first().click({ position: { x: 20, y: 10 }, force: true });
+}
+
 async function stubState(page: Page) {
   return page.evaluate(() => {
     const stub = (
@@ -186,6 +223,7 @@ async function stubState(page: Page) {
           grants: number;
           declines: number;
           pending: unknown[];
+          visitorId: string; journeyId: string; tabId: string; sessionId: string; beacons: number;
         };
       }
     ).__sentinelStub;
@@ -195,6 +233,8 @@ async function stubState(page: Page) {
           grants: stub.grants,
           declines: stub.declines,
           pending: stub.pending.length,
+          visitorId: stub.visitorId, journeyId: stub.journeyId,
+          tabId: stub.tabId, sessionId: stub.sessionId, beacons: stub.beacons,
         }
       : null;
   });
@@ -207,7 +247,7 @@ test("consent: fresh visitor fetches no script and sends no event", async ({ pag
     page.getByRole("dialog", { name: /Optional bot-detection telemetry consent/ }),
   ).toBeVisible();
   await expect(page.getByText(/tab, session\/page-visit, previous-visit/)).toBeVisible();
-  await expect(page.getByText(/request already in flight may still arrive/)).toBeVisible();
+  await expect(page.getByText(/beacon already queued, may still arrive/)).toBeVisible();
   await interact(page);
   await page.waitForTimeout(800);
   expect(requests).toHaveLength(0);
@@ -249,7 +289,7 @@ test("consent: seeded old granted choice loads once and sends interaction teleme
   await expect(page.getByRole("button", { name: /Bot-detection telemetry: On/ })).toBeVisible();
   await expect(page.getByRole("dialog", { name: /Optional bot-detection/ })).toHaveCount(0);
   await expect.poll(() => scriptRequests(requests).length).toBe(1);
-  expect(scriptRequests(requests)[0].url).toContain("/sentinel.js?v=1.4.5");
+  expect(scriptRequests(requests)[0].url).toContain("/sentinel.js?v=1.4.6");
   await interact(page);
   await expect
     .poll(() => eventBodies(requests))
@@ -266,7 +306,7 @@ test("consent: accept loads once, SPA navigation does not refetch, reload loads 
   await page.goto("/");
   await page.getByRole("button", { name: "Accept telemetry" }).click();
   await expect.poll(() => scriptRequests(requests).length).toBe(1);
-  expect(scriptRequests(requests)[0].url).toContain("/sentinel.js?v=1.4.5");
+  expect(scriptRequests(requests)[0].url).toContain("/sentinel.js?v=1.4.6");
   await expect.poll(() => eventRequests(requests).length).toBeGreaterThanOrEqual(1);
   await interact(page);
   await expect.poll(() => eventBodies(requests)).toContain('"type":"keyboard"');
@@ -303,6 +343,15 @@ test("consent: revoke without reload stops flushes; same-page re-accept does not
   expect(revoked?.granted).toBe(false);
   expect(revoked?.declines).toBeGreaterThanOrEqual(1);
   expect(revoked?.pending).toBe(0);
+  // Actual decline: visitor/tab cleared, journey/session retained in memory.
+  expect(revoked?.visitorId).toBe("");
+  expect(revoked?.tabId).toBe("");
+  expect(revoked?.journeyId).toBe("journey-fixture");
+  expect(revoked?.sessionId).toBe("session-fixture");
+  // Pagehide after revoke queues no beacon.
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await page.waitForTimeout(500);
+  expect(eventBodies(requests)).not.toContain('"transport":"beacon"');
   await expect(page.locator('script[data-fogrescue-sentinel="true"]')).toHaveCount(0);
 
   // Repeat every interaction without reloading and wait through
@@ -320,7 +369,13 @@ test("consent: revoke without reload stops flushes; same-page re-accept does not
   await expect(page.getByRole("button", { name: /Bot-detection telemetry: On/ })).toBeVisible();
   await page.waitForTimeout(800);
   expect(scriptRequests(requests)).toHaveLength(1);
-  expect((await stubState(page))?.grants).toBeGreaterThanOrEqual(2);
+  const regranted = await stubState(page);
+  expect(regranted?.grants).toBeGreaterThanOrEqual(2);
+  // Same-page re-accept: journey/session reused, visitor/tab newly minted.
+  expect(regranted?.journeyId).toBe("journey-fixture");
+  expect(regranted?.sessionId).toBe("session-fixture");
+  expect(regranted?.visitorId).toBe("visitor-fixture-2");
+  expect(regranted?.tabId).toBe("tab-fixture-2");
   await interact(page);
   await expect
     .poll(() => eventRequests(requests).length)
@@ -336,4 +391,112 @@ test("consent: revoke without reload stops flushes; same-page re-accept does not
   await page.goto("/weather");
   await page.waitForTimeout(800);
   expect(requests).toHaveLength(beforeLaterPages);
+});
+
+test("consent: pagehide beacon only while granted; reject sends none", async ({ page }) => {
+  const requests = await interceptSentinel(page);
+  await page.goto("/");
+  // Reject first: no script ever loads, pagehide can queue nothing.
+  await page.getByRole("button", { name: "Reject telemetry" }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await page.waitForTimeout(600);
+  expect(requests).toHaveLength(0);
+  // SPA navigation after reject still loads/sends nothing.
+  await page.getByRole("button", { name: /Read the DGCA.*guide/ }).first().click({ force: true });
+  await expect(page).toHaveURL(/\/rights$/);
+  await interactLight(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await page.waitForTimeout(600);
+  expect(requests).toHaveLength(0);
+});
+
+test("consent: granted pagehide queues one beacon with final payload", async ({ page }) => {
+  const requests = await interceptSentinel(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Accept telemetry" }).click();
+  await expect.poll(() => scriptRequests(requests).length).toBe(1);
+  await interact(page);
+  await expect.poll(() => eventBodies(requests)).toContain('"pointer_type":"mouse"');
+  expect(eventBodies(requests)).toContain('"device_pixel_ratio"');
+  const before = eventRequests(requests).length;
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await expect.poll(() => eventBodies(requests)).toContain('"transport":"beacon"');
+  expect(eventRequests(requests).length).toBeGreaterThan(before);
+  expect((await stubState(page))?.beacons).toBe(1);
+  expect(eventBodies(requests)).not.toContain("DO_NOT_SEND");
+});
+
+test("consent: SPA navigation after revoke sends nothing", async ({ page }) => {
+  const requests = await interceptSentinel(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Accept telemetry" }).click();
+  await expect.poll(() => scriptRequests(requests).length).toBe(1);
+  await page.getByRole("button", { name: /Bot-detection telemetry: On/ }).click();
+  await page.getByRole("button", { name: "Turn off telemetry" }).click();
+  await expect(page.getByRole("button", { name: /Bot-detection telemetry: Off/ })).toBeVisible();
+  const before = requests.length;
+  await page.getByRole("button", { name: /Read the DGCA.*guide/ }).first().click({ force: true });
+  await expect(page).toHaveURL(/\/rights$/);
+  await interactLight(page);
+  await page.evaluate(() => {
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    window.dispatchEvent(new Event("pagehide"));
+  });
+  await page.waitForTimeout(800);
+  expect(requests).toHaveLength(before);
+});
+
+test("consent: reject during script load resets loader, later accept loads", async ({ page }) => {
+  const requests = await interceptSentinel(page, { scriptDelayMs: 20000 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Accept telemetry" }).click();
+  await expect.poll(() => scriptRequests(requests).length).toBe(1);
+  // Script still in flight: turn off, then accept again on same page.
+  await page.getByRole("button", { name: /Bot-detection telemetry: On/ }).click();
+  await page.getByRole("button", { name: "Turn off telemetry" }).click();
+  await expect(page.getByRole("button", { name: /Bot-detection telemetry: Off/ })).toBeVisible();
+  await page.getByRole("button", { name: /Bot-detection telemetry: Off/ }).click();
+  await page.getByRole("button", { name: "Accept telemetry" }).click();
+  await expect(page.getByRole("button", { name: /Bot-detection telemetry: On/ })).toBeVisible();
+  // Loader was reset: a second fetch happens and telemetry flows.
+  await expect.poll(() => scriptRequests(requests).length, { timeout: 10_000 }).toBe(2);
+  expect(scriptRequests(requests)[1].url).toContain("retry=1");
+  await interact(page);
+  await expect.poll(() => eventBodies(requests), { timeout: 10_000 }).toContain('"type":"mouse"');
+  expect((await stubState(page))?.granted).toBe(true);
+});
+
+test("consent: storage unavailable honours accept/reject in memory only", async ({ page }) => {
+  const requests = await interceptSentinel(page);
+  await page.addInitScript(() => {
+    const origGet = Storage.prototype.getItem;
+    const origSet = Storage.prototype.setItem;
+    Storage.prototype.getItem = function (k: string) {
+      if (k.startsWith("ws_sentinel_consent_")) throw new Error("storage unavailable");
+      return origGet.call(this, k);
+    };
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (k.startsWith("ws_sentinel_consent_")) throw new Error("storage unavailable");
+      return origSet.call(this, k, v);
+    };
+  });
+  await page.goto("/");
+  await expect(page.getByRole("dialog", { name: /Optional bot-detection/ })).toBeVisible();
+  await page.getByRole("button", { name: "Accept telemetry" }).click();
+  await expect(page.getByRole("button", { name: /Bot-detection telemetry: On/ })).toBeVisible();
+  await expect.poll(() => scriptRequests(requests).length).toBe(1);
+  await interact(page);
+  await expect.poll(() => eventBodies(requests)).toContain('"type":"mouse"');
+  // Reject in memory stops it; reload cannot remember either choice,
+  // so the banner returns and nothing loads before a new choice.
+  await page.getByRole("button", { name: /Bot-detection telemetry: On/ }).click();
+  await page.getByRole("button", { name: "Turn off telemetry" }).click();
+  const before = requests.length;
+  await interact(page);
+  await page.waitForTimeout(600);
+  expect(requests).toHaveLength(before);
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: /Optional bot-detection/ })).toBeVisible();
+  await page.waitForTimeout(600);
+  expect(requests).toHaveLength(before);
 });
