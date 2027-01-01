@@ -449,3 +449,21 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   clear downgrade distance + ticket cost in state (ticket cost is
   downgrade-only), and evidence re-read never revives a previous
   delayHours when the parsed disruption is not delayed. No rules change.
+
+- P0-5 SentinelTrace consent gate (1 Jan 2027): server injects only
+  public origin/site-id meta config, NEVER the external sentinel.js
+  script tag (a script tag fetches before consent). Client
+  sentinelConsent.tsx owns the banner and loads the SDK once only
+  after explicit Accept; undecided/reject/revoke = no script fetch and
+  no event, across navigation/reload. Stored choice reuses the SDK
+  per-site key ws_sentinel_consent_<siteId> (granted/declined); SDK
+  banner disabled (data-consent-banner=false); revoke calls
+  Sentinel.declineConsent() and removes the script element. Payload:
+  behaviour timing/positions, page path (no query/hash), browser
+  signals, visitor/journey IDs — never typed text/passwords/PNR/name/
+  email/phone/evidence/case details. Privacy page + docs/PRIVACY.md
+  state this; never reintroduce "nothing collected in the background".
+  Tests: tests/consent.test.ts + e2e-browser/sentinel-consent.spec.ts
+  (fake sentinel.example.test origin route-intercepted in Playwright;
+  main spec defaults to declined). Deploy checks must grep the meta
+  config, not a sentinel.js script tag, in server HTML.

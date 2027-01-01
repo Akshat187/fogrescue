@@ -52,6 +52,11 @@ export default defineConfig({
       // Deterministic fallback extraction in tests: no AI spend, no keys.
       INFERENCE_API_KEY: "",
       INFERENCE_MODEL: "",
+      // P0-5 consent gate: a fake SentinelTrace origin the consent spec
+      // route-intercepts, so script/event requests are countable and no
+      // real telemetry endpoint is ever contacted by tests.
+      SENTINELTRACE_ORIGIN: "https://sentinel.example.test",
+      SENTINELTRACE_SITE_ID: "site_playwright_test",
     },
   },
 });

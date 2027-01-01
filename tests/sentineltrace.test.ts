@@ -50,19 +50,21 @@ test("SentinelTrace origin: absent or invalid fails closed, no script", () => {
   }
 });
 
-test("SentinelTrace origin: valid HTTPS origin drives script URL", () => {
+test("SentinelTrace origin: valid HTTPS origin injects config only, no script fetch", () => {
   clearEnv();
   process.env.SENTINELTRACE_ORIGIN = "https://sentineltrace.example.com";
   process.env.SENTINELTRACE_SITE_ID = "site_test123";
   try {
     assert.equal(sentinelOrigin(), "https://sentineltrace.example.com");
     const html = injectSentinel(HTML);
+    // P0-5: server HTML must never fetch sentinel.js before consent.
+    assert.ok(!html.includes("sentinel.js"), "no sentinel.js URL in server HTML");
+    assert.ok(!html.includes("<script"), "no script tag injected");
     assert.ok(
-      html.includes('<script src="https://sentineltrace.example.com/sentinel.js?v=1.4.1"'),
-      "script src uses the env origin, versioned SDK URL cache-busts stale pre-banner SDK",
+      html.includes('<meta name="fogrescue-sentinel-origin" content="https://sentineltrace.example.com" />'),
+      "public origin config for the consent-gated client loader",
     );
-    assert.ok(html.includes('data-site-id="site_test123"'));
-    assert.ok(html.includes('data-require-consent="true"'));
+    assert.ok(html.includes('<meta name="fogrescue-sentinel-site-id" content="site_test123" />'));
 
     // Trailing slash normalises to the bare origin.
     process.env.SENTINELTRACE_ORIGIN = "https://sentineltrace.example.com/";
