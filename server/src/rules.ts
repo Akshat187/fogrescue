@@ -40,6 +40,20 @@ export type Facts = {
   // fareInr (one-way basic fare + fuel charge, the compensation cap base).
   ticketCostInr?: number | null;
   preferredOption?: "alternate" | "refund" | "undecided";
+  // Task 3 exact edge-case facts (all optional; absent = previous
+  // bucket/generic behaviour, never guessed). Minutes avoid float
+  // boundary errors at -1/at/+1 minute thresholds.
+  noticeMinutesBeforeDeparture?: number | null;
+  missedConnectionSameTicket?: boolean | null;
+  alternateOffered?: boolean | null;
+  alternateDepartureAfterOriginalMinutes?: number | null;
+  passengerAcceptsAlternate?: boolean | null;
+  volunteer?: boolean | null;
+  confirmedTicket?: boolean | null;
+  reportedOnTime?: boolean | null;
+  finalArrivalDelayMinutes?: number | null;
+  sectorType?: "domestic" | "international" | null;
+  downgradeDistanceKm?: number | null;
 };
 
 export type VerdictItem = {
@@ -87,8 +101,8 @@ export type Verdict = {
 // Versioned rules: bump RULES_VERSION whenever the table below changes, and
 // re-verify against the official CAR text. Shown on every verdict so a user
 // (or an airline officer) can see exactly which rules produced the answer.
-export const RULES_VERSION = "FogRescue rules v1.4 · DGCA CAR Part IV Rev. 4 (25 Jan 2023) · CAR Part II Rev. 3 (2026) · MoCA fog memo 19 Dec 2025";
-export const RULES_VERIFIED_ON = "13 Dec 2026";
+export const RULES_VERSION = "FogRescue rules v1.5 · DGCA CAR Part IV Rev. 4 (25 Jan 2023) · CAR Part II Rev. 3 (2026) · MoCA fog memo 19 Dec 2025";
+export const RULES_VERIFIED_ON = "1 Jan 2027";
 
 // Printed on every result, claim letter, AirSewa pack, and shareable
 // report. FogRescue's credibility rule: the reader must always be able to
@@ -244,7 +258,7 @@ export function hindiVerdict(f: Facts, v: Omit<Verdict, "hindi">): Verdict["hind
     if(item(/Full refund, if/i)) add("दूसरी उड़ान न लें तो पूरे टिकट का रिफंड आपका चुनाव है; क्रेडिट शेल/वाउचर आपकी सहमति के बिना नहीं (para 3.3.1)।",true);
     if(item(/Cash compensation on top/i)) add("समय पर सूचना न मिलने पर पूरे रिफंड के ऊपर नकद मुआवज़ा भी देय है (para 3.3.2)।",true);
   } else {
-    if(item(/Compensation: 200%/i)) add("बिना आपकी इच्छा के बोर्डिंग से इनकार पर एक-तरफ़ा मूल किराया + ईंधन शुल्क का 200% या 400% मुआवज़ा (सीमा सहित) देय हो सकता है (para 3.2)।",true);
+    if(item(/Compensation:/i)) add("बिना आपकी इच्छा के बोर्डिंग से इनकार पर एक-तरफ़ा मूल किराया + ईंधन शुल्क का 200% या 400% मुआवज़ा (सीमा सहित) देय हो सकता है (para 3.2)।",true);
     if(item(/Volunteers/i)) add("एयरलाइन को पहले स्वयंसेवक माँगने चाहिए थे (para 3.2)।");
   }
   if(v.extraordinary && f.disruptionType!=="delayed") add("सिद्ध कोहरे/मौसम के कारण नकद मुआवज़ा नहीं मिलता (para 1.5 और 3.3.4)। एयरलाइन से लिखित में दर्ज कारण माँगें।",true);
@@ -253,7 +267,7 @@ export function hindiVerdict(f: Facts, v: Omit<Verdict, "hindi">): Verdict["hind
   if(item(/Meals not yet due|Meals after 2/i)) add("भोजन का समय उड़ान की लंबाई के अनुसार 2/3/4 घंटे की प्रतीक्षा पर आता है (para 3.4.1)।");
   const hotel=item(/Hotel accommodation|Hotel on overnight/i);
   if(hotel) add(uncertain(hotel)?"रात भर की देरी पर होटल और स्थानांतरण माँगें — कोहरे में पक्का नहीं है (para 3.4.3, 3.4.4)। रसीदें रखें।":"रात भर की देरी पर होटल और स्थानांतरण देय है (para 3.4.3)।",true);
-  if(item(/Involuntary downgrade/i) && f.disruptionType!=="denied_boarding") add(`बिना आपकी पसंद के निचली श्रेणी में बैठाया गया तो टिकट लागत (कर सहित) का घरेलू उड़ान पर 75% वापस मिलेगा${f.ticketCostInr ? ` — लगभग ${inr(Math.round(f.ticketCostInr * 0.75))}` : ""} (para 3.5.1)।`,true);
+  if(item(/Involuntary downgrade/i) && f.disruptionType!=="denied_boarding") add(`बिना आपकी पसंद के निचली श्रेणी में बैठाया गया तो टिकट लागत (कर सहित) का हिस्सा वापस मिलेगा — घरेलू 75%, अंतरराष्ट्रीय दूरी के अनुसार 30%/50%/75%${f.sectorType==="domestic"&&f.ticketCostInr?` — लगभग ${inr(Math.round(f.ticketCostInr*0.75))}`:""} (para 3.5.1)।`,true);
   if(item(/MoCA memo/i)) add("कोहरे के मौसम में MoCA के 19 Dec 2025 आदेश के तहत सुविधा माँगें — भोजन, दूसरी उड़ान, ज़रूरत पर होटल; यह पक्का अधिकार नहीं, अनिश्चित है। इससे नकद मुआवज़ा नहीं बनता।",true);
   lines.push(hindiRefundLine(f));
   lines.push("अगला कदम: एयरलाइन को लिखित शिकायत भेजें, शिकायत संदर्भ संख्या लें, फिर Nodal Officer और ज़रूरत पड़े तो AirSewa (airsewa.gov.in) पर शिकायत करें।");
@@ -339,7 +353,12 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
       status: "entitled",
     });
 
-    const lateNotice = f.noticeTiming === "under_24h" || f.noticeTiming === "at_airport";
+    // Para 3.3.1: >=14 days and [24h,14d) are informed-in-time bands;
+    // <24h (or at airport) is not. Exact minutes win over the bucket.
+    // Para 3.3.2 also applies to a missed connection on the same ticket.
+    const exactNotice = f.noticeMinutesBeforeDeparture;
+    const lateNotice = f.missedConnectionSameTicket === true
+      || (exactNotice != null ? exactNotice < 24 * 60 : f.noticeTiming === "under_24h" || f.noticeTiming === "at_airport");
     if (extraordinary) {
       items.push({
         title: "Cash compensation: not payable IF fog/weather is the proven cause — still unverified",
@@ -459,9 +478,9 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
       if (delay >= mealThreshold) {
         items.push({
           title: "Free meals and refreshments",
-          detail: `Your expected delay (${delay}h) crosses the ${mealThreshold}h threshold for your flight's block time. If you checked in on time, meals/refreshments appropriate to the waiting time are free of charge.${extraordinary ? " Note: in extraordinary circumstances (fog/ATC) the airline is not strictly obliged under para 3.4.4 — ask anyway, and keep receipts." : reasonUnknown ? " Note: the cause is not confirmed — if it turns out to be an extraordinary circumstance (weather/ATC/security), para 3.4.4 softens this duty, so ask and keep receipts." : ""}`,
+          detail: `Your expected delay (${delay}h) crosses the ${mealThreshold}h threshold for your flight's block time.${f.checkedIn === false ? " Para 3.4.1 requires that you checked in on time, so this facility is not owed on these facts." : " If you checked in on time, meals/refreshments appropriate to the waiting time are free of charge."}${extraordinary ? " Note: in extraordinary circumstances (fog/ATC) the airline is not strictly obliged under para 3.4.4 — ask anyway, and keep receipts." : reasonUnknown ? " Note: the cause is not confirmed — if it turns out to be an extraordinary circumstance (weather/ATC/security), para 3.4.4 softens this duty, so ask and keep receipts." : ""}`,
           clause: "CAR Part IV, para 3.4.1 and 3.8.1(a)",
-          status: extraordinary || reasonUnknown ? "uncertain" : f.checkedIn === false ? "uncertain" : "entitled",
+          status: f.checkedIn === false ? "not_entitled" : extraordinary || reasonUnknown ? "uncertain" : "entitled",
         });
       } else {
         items.push({
@@ -481,13 +500,21 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
       });
     }
 
-    if (delay != null && delay > 6) {
+    if (delay != null && delay > 6 && f.sectorType === "international") {
+      items.push({
+        title: "No para 3.4.2 alternate/refund choice on an international sector",
+        detail:
+          "Para 3.4.2 (alternate flight within 6 hours or full refund past 6 hours) is written for domestic flights only. Meals/hotel facilities above still apply on their own thresholds; other laws may apply to an international sector and are not decided here.",
+        clause: "CAR Part IV, para 3.4.2",
+        status: "not_entitled",
+      });
+    } else if (delay != null && delay > 6) {
       items.push({
         title: "Alternate flight within 6 hours OR full refund",
         detail:
-          "A domestic flight expected to be delayed more than 6 hours from the published departure time: the airline must offer either an alternate flight within 6 hours or a full refund of the ticket. The choice is yours.",
+          `A domestic flight expected to be delayed more than 6 hours from the published departure time: the airline must offer either an alternate flight within 6 hours or a full refund of the ticket. The choice is yours.${f.sectorType == null ? " Confirm this is a domestic sector — para 3.4.2 does not apply to international sectors." : ""}`,
         clause: "CAR Part IV, para 3.4.2",
-        status: "entitled",
+        status: f.sectorType === "domestic" ? "entitled" : "uncertain",
       });
     } else {
       items.push({
@@ -502,8 +529,8 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
     const nightDeparture = (() => {
       const m = /^(\d{1,2}):(\d{2})/.exec(f.departureTime.trim());
       if (!m) return null;
-      const h = Number(m[1]);
-      return h >= 20 || h < 3;
+      const mins = Number(m[1]) * 60 + Number(m[2]);
+      return mins >= 20 * 60 || mins < 3 * 60;
     })();
     if (delay != null && (delay > 24 || (delay > 6 && nightDeparture === true))) {
       items.push({
@@ -551,27 +578,111 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
       clause: "CAR Part IV, para 3.2.1",
       status: futureDenied || incompatibleDeniedCause ? "uncertain" : "entitled",
     });
-    items.push({
-      title: "Compensation: 200% or 400% of one-way basic fare + fuel charge",
-      detail:
-        "No compensation if an alternate flight departs within 1 hour of the original. Otherwise: 200% (max ₹10,000) if the alternate departs within 24 hours; 400% (max ₹20,000) if it departs after 24 hours; or full ticket refund + 400% (max ₹20,000) if you do not take the alternate.",
-      clause: "CAR Part IV, para 3.2.2",
-      status: futureDenied || incompatibleDeniedCause ? "uncertain" : "entitled",
-    });
-    items.push({
-      title: "Missed connection on the same ticket",
-      detail:
-        "If denied boarding on the first leg makes you arrive at your final destination 3+ hours late, the first airline compensates you under the same provisions.",
-      clause: "CAR Part IV, para 3.2.3",
-      status: "ask",
-    });
+    // Exact para 3.2.2 decision when the deciding facts are supplied.
+    // Absent facts keep the generic band summary + human review.
+    const altMins = f.alternateDepartureAfterOriginalMinutes;
+    const exactDenied = f.volunteer != null || f.confirmedTicket != null || f.reportedOnTime != null
+      || altMins != null || f.passengerAcceptsAlternate != null || f.alternateOffered != null
+      || f.finalArrivalDelayMinutes != null;
+    const deniedAmount = (pct: number, cap: number) =>
+      f.fareInr != null ? `${inr(Math.min(cap, Math.round(f.fareInr * pct / 100)))} (${pct}% of one-way basic fare + fuel charge, capped at ${inr(cap)})`
+        : `${pct}% of booked one-way basic fare plus airline fuel charge, subject to maximum of ${inr(cap)}`;
+    if (!exactDenied) {
+      items.push({
+        title: "Compensation: 200% or 400% of one-way basic fare + fuel charge",
+        detail:
+          "No compensation if an alternate flight departs within 1 hour of the original. Otherwise: 200% (max ₹10,000) if the alternate departs within 24 hours; 400% (max ₹20,000) if it departs after 24 hours; or full ticket refund + 400% (max ₹20,000) if you do not take the alternate.",
+        clause: "CAR Part IV, para 3.2.2",
+        status: futureDenied || incompatibleDeniedCause ? "uncertain" : "entitled",
+      });
+    } else if (f.volunteer === true) {
+      items.push({
+        title: "Volunteer: agreed benefits, no fixed para 3.2.2 compensation",
+        detail: "A volunteer who surrenders their reservation gets the benefits/facilities the airline offered in exchange (para 3.2.1). The fixed 200%/400% compensation in para 3.2.2 is for passengers denied boarding against their will.",
+        clause: "CAR Part IV, para 2.7, 3.2.1 and 3.2.2",
+        status: "not_entitled",
+      });
+    } else if (f.confirmedTicket === false || f.reportedOnTime === false) {
+      items.push({
+        title: "Not denied boarding under para 2.6 on these facts",
+        detail: "Denied boarding means refusal to carry a passenger holding a confirmed ticket who presented for boarding within the time specified by the airline (reasonable health/safety/security/documentation grounds excepted). Without a confirmed ticket or timely reporting, para 3.2.2 compensation is not owed.",
+        clause: "CAR Part IV, para 2.6 and 3.2.2",
+        status: "not_entitled",
+      });
+    } else if (f.passengerAcceptsAlternate === false || f.alternateOffered === false) {
+      items.push({
+        title: "Compensation: full refund plus 400% (max ₹20,000)",
+        detail: `You do not opt for the alternate flight, so the airline must refund the full value of the ticket and pay compensation of ${deniedAmount(400, 20000)}. Paid in cash, bank transfer, or vouchers only with your signed agreement (para 3.7.1).`,
+        clause: "CAR Part IV, para 3.2.2(c) and 3.7.1",
+        status: futureDenied || incompatibleDeniedCause ? "uncertain" : "entitled",
+      });
+    } else if (altMins != null && altMins <= 60) {
+      items.push({
+        title: "No denied-boarding compensation: alternate within 1 hour",
+        detail: "The airline is not liable for compensation where the alternate flight arranged is scheduled to depart within one hour of the original scheduled departure time.",
+        clause: "CAR Part IV, para 3.2.2",
+        status: "not_entitled",
+      });
+    } else if (altMins != null && altMins <= 24 * 60) {
+      items.push({
+        title: "Compensation: 200% (max ₹10,000)",
+        detail: `The alternate flight is scheduled to depart within 24 hours of the booked departure, so compensation of ${deniedAmount(200, 10000)} is payable. Paid in cash, bank transfer, or vouchers only with your signed agreement (para 3.7.1).`,
+        clause: "CAR Part IV, para 3.2.2(a) and 3.7.1",
+        status: futureDenied || incompatibleDeniedCause ? "uncertain" : "entitled",
+      });
+    } else if (altMins != null) {
+      items.push({
+        title: "Compensation: 400% (max ₹20,000)",
+        detail: `The alternate flight is scheduled to depart more than 24 hours after the booked departure, so compensation of ${deniedAmount(400, 20000)} is payable. Paid in cash, bank transfer, or vouchers only with your signed agreement (para 3.7.1).`,
+        clause: "CAR Part IV, para 3.2.2(b) and 3.7.1",
+        status: futureDenied || incompatibleDeniedCause ? "uncertain" : "entitled",
+      });
+    } else {
+      items.push({
+        title: "Compensation: 200% or 400% of one-way basic fare + fuel charge",
+        detail:
+          "No compensation if an alternate flight departs within 1 hour of the original. Otherwise: 200% (max ₹10,000) if the alternate departs within 24 hours; 400% (max ₹20,000) if it departs after 24 hours; or full ticket refund + 400% (max ₹20,000) if you do not take the alternate. Record the alternate departure time to decide the band.",
+        clause: "CAR Part IV, para 3.2.2",
+        status: "uncertain",
+      });
+    }
+    if (f.finalArrivalDelayMinutes != null) {
+      items.push(f.finalArrivalDelayMinutes >= 180 ? {
+        title: "Missed connection: first airline compensates (3+ hours late)",
+        detail: "A passenger booked on connecting flights who was denied boarding on the first leg and arrives at the final destination at least three hours later than the scheduled arrival time is compensated by the airline of the first flight under para 3.2.2.",
+        clause: "CAR Part IV, para 3.2.3",
+        status: "entitled" as const,
+      } : {
+        title: "Missed connection under 3 hours late: no para 3.2.3 compensation",
+        detail: "Para 3.2.3 compensation for a denied-boarding missed connection requires arrival at the final destination at least three hours later than the scheduled arrival time.",
+        clause: "CAR Part IV, para 3.2.3",
+        status: "not_entitled" as const,
+      });
+    } else {
+      items.push({
+        title: "Missed connection on the same ticket",
+        detail:
+          "If denied boarding on the first leg makes you arrive at your final destination 3+ hours late, the first airline compensates you under the same provisions.",
+        clause: "CAR Part IV, para 3.2.3",
+        status: "ask",
+      });
+    }
   }
 
   if (f.downgraded === true) {
-    const domestic75 = f.ticketCostInr != null ? ` On a domestic sector that is 75% of your ticket cost including taxes${f.ticketCostInr ? ` — about ${inr(Math.round(f.ticketCostInr * 0.75))} on a ${inr(f.ticketCostInr)} ticket` : ""}.` : " On a domestic sector that is 75% of the ticket cost including taxes — add your full ticket cost for the rupee figure.";
+    // Para 3.5.1: domestic 75%; international 30% (<=1500km),
+    // 50% (1500-3500km), 75% (>3500km) of ticket cost incl. taxes.
+    const dgPct = f.sectorType === "domestic" ? 75
+      : f.sectorType === "international" && f.downgradeDistanceKm != null
+        ? f.downgradeDistanceKm <= 1500 ? 30 : f.downgradeDistanceKm <= 3500 ? 50 : 75
+        : null;
+    const dgAmount = dgPct != null && f.ticketCostInr != null
+      ? ` That is ${dgPct}% of your ticket cost including taxes — ${inr(Math.round(f.ticketCostInr * dgPct / 100))} on a ${inr(f.ticketCostInr)} ticket.`
+      : dgPct != null ? ` That is ${dgPct}% of the ticket cost including taxes — add your full ticket cost for the rupee figure.`
+      : " On a domestic sector that is 75% of the ticket cost including taxes. International sectors pay 30% (1,500 km or less), 50% (1,500–3,500 km) or 75% (over 3,500 km) — record sector and distance for the exact band.";
     items.push({
       title: "Involuntary downgrade reimbursement",
-      detail: `${f.disruptionType === "denied_boarding" ? "Mutually exclusive check: you cannot both be denied boarding and be carried downgraded on the same flight — confirm which actually happened before claiming either. " : ""}If the airline carried you in a lower class than the ticket you bought, without you choosing it, it must reimburse part of the ticket cost including taxes.${domestic75} International sectors pay 30% (1,500 km or less), 50% (1,500–3,500 km) or 75% (over 3,500 km). Keep the original ticket and the boarding pass showing the class you actually flew, and ask the airline to record the downgrade in writing.`,
+      detail: `${f.disruptionType === "denied_boarding" ? "Mutually exclusive check: you cannot both be denied boarding and be carried downgraded on the same flight — confirm which actually happened before claiming either. " : ""}If the airline carried you in a lower class than the ticket you bought, without you choosing it, it must reimburse part of the ticket cost including taxes.${dgAmount} Keep the original ticket and the boarding pass showing the class you actually flew, and ask the airline to record the downgrade in writing.`,
       clause: "CAR Part IV, para 3.5.1",
       status: f.disruptionType === "denied_boarding" ? "uncertain" : "entitled",
     });

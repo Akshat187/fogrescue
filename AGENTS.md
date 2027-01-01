@@ -428,3 +428,11 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   watermark is not clipped. Tests tests/bug12.test.ts.
 
 - Recheck round (16 Dec 2026): mobile hero 112px + tighter frame keeps panic input <900px; DEMO SMS date dynamic (today+2 IST); date chips dynamic via istToday; assistant panel bottom offset clears mobile nav.
+
+- Task 3 DGCA edge matrix (1 Jan 2027): CAR Part IV Rev.4 (25 Jan 2023,
+  eff. 15 Feb 2023) re-verified; tests/dgca-edge-matrix.test.ts 51
+  boundary cases + docs/DGCA_EDGE_MATRIX.md (ambiguities explicit).
+  Exact optional Facts (notice minutes, alternate timing, volunteer/
+  confirmed/reported, sector, downgrade km) decide denied-boarding/
+  downgrade/delay bands; absent = generic/uncertain, never guessed.
+  UI does not collect exact fields yet. Rules v1.5, verified 1 Jan 2027.

@@ -396,6 +396,17 @@ const factsShape = {
   downgraded: z.boolean().nullable().default(null),
   ticketCostInr: z.number().int().min(0).max(10000000).nullable().default(null),
   preferredOption: z.enum(["alternate","refund","undecided"]).default("undecided"),
+  noticeMinutesBeforeDeparture: z.number().int().min(-10080).max(525600).nullable().optional(),
+  missedConnectionSameTicket: z.boolean().nullable().optional(),
+  alternateOffered: z.boolean().nullable().optional(),
+  alternateDepartureAfterOriginalMinutes: z.number().int().min(-1440).max(10080).nullable().optional(),
+  passengerAcceptsAlternate: z.boolean().nullable().optional(),
+  volunteer: z.boolean().nullable().optional(),
+  confirmedTicket: z.boolean().nullable().optional(),
+  reportedOnTime: z.boolean().nullable().optional(),
+  finalArrivalDelayMinutes: z.number().int().min(-1440).max(10080).nullable().optional(),
+  sectorType: z.enum(["domestic","international"]).nullable().optional(),
+  downgradeDistanceKm: z.number().min(0).max(20000).nullable().optional(),
 };
 
 const verdictItem = z.object({

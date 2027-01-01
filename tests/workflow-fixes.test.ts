@@ -23,7 +23,7 @@ test("dashboard next step is not stale after reply check", () => {
 });
 
 test("english follow-up is specific: flight, route, date, choice, fare, clauses", () => {
-  const v = decide({ airline: "IndiGo", flightNumber: "6E-1234", origin: "DEL", destination: "HYD", flightDate: "2026-12-16", departureTime: "06:15", disruptionType: "delayed", reasonCategory: "fog_weather", reasonText: "fog", noticeTiming: "unknown", blockTimeHours: 2.2, delayHours: 7.5, fareInr: 4500, bookingChannel: "airline_direct", paymentMethod: "credit_card", checkedIn: true, contactProvided: true, downgraded: false, ticketCostInr: null, preferredOption: "refund" } as never);
+  const v = decide({ airline: "IndiGo", flightNumber: "6E-1234", origin: "DEL", destination: "HYD", flightDate: "2026-12-16", departureTime: "06:15", disruptionType: "delayed", reasonCategory: "fog_weather", reasonText: "fog", noticeTiming: "unknown", blockTimeHours: 2.2, delayHours: 7.5, fareInr: 4500, bookingChannel: "airline_direct", paymentMethod: "credit_card", checkedIn: true, contactProvided: true, downgraded: false, ticketCostInr: null, preferredOption: "refund", sectorType: "domestic" } as never);
   const r = analyseReplyFallback("Due to fog no compensation is payable. As per policy we regret the inconvenience.", v, "Test Passenger",
     { airline: "IndiGo", flightNumber: "6E-1234", origin: "DEL", destination: "HYD", flightDate: "2026-12-16", disruptionType: "delayed", preferredOption: "refund", fareInr: 4500 });
   assert.match(r.followUpDraft, /Subject: Follow-up/);

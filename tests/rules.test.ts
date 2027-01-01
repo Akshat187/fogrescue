@@ -119,7 +119,7 @@ describe("delays", () => {
     expect(item(fogDelay, "Free meals")?.status).toBe("uncertain");
   });
   test("domestic delay over 6h: alternate within 6h or full refund", () => {
-    expect(item({ ...delayed, delayHours: 7 }, "Alternate flight within 6 hours")?.status).toBe("entitled");
+    expect(item({ ...delayed, delayHours: 7, sectorType: "domestic" }, "Alternate flight within 6 hours")?.status).toBe("entitled");
   });
   test("hotel for >6h delay on a 20:00-03:00 departure", () => {
     const night: Facts = { ...delayed, delayHours: 7, departureTime: "21:40" };
