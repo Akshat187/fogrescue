@@ -1828,11 +1828,11 @@ export const Actions = {
 
 
   getPublicConfig: defineAction({
-    description: "Public client configuration: the Turnstile site key when (and only when) Turnstile is fully configured server-side, else null. Never exposes any secret.",
+    description: "Public client configuration: the Turnstile site key when (and only when) Turnstile is fully configured server-side, else null, plus mailConfigured as a boolean only (no sender, missing-variable, provider, or secret detail). Never exposes any secret.",
     request: z.object({}),
-    response: z.object({ turnstileSiteKey: z.string().nullable() }),
+    response: z.object({ turnstileSiteKey: z.string().nullable(), mailConfigured: z.boolean() }),
     async handler() {
-      return { turnstileSiteKey: turnstileSiteKey() };
+      return { turnstileSiteKey: turnstileSiteKey(), mailConfigured: mailerConfigFromEnv().status === "configured" };
     },
   }),
 

@@ -53,6 +53,12 @@ export function mailerConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Maile
   };
 }
 
+/** Public-safe boolean only: true iff mail is fully configured. Never
+ * expose which variables are missing, the sender, or any secret. */
+export function mailConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  return mailerConfigFromEnv(env).status === "configured";
+}
+
 export interface SendResetDeps {
   env?: NodeJS.ProcessEnv;
   fetchFn?: typeof fetch;

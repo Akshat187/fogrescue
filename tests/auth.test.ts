@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { Actions } from "../server/src/actions.js";
+import { requestReset } from "../server/src/auth.js";
 import { createFogRescueServer } from "../server/src/index.js";
 import { createActionContext, createDatabase, dispatchAction } from "../server/src/runtime.js";
 const facts={airline:"IndiGo",flightNumber:"6E-1",origin:"DEL",destination:"HYD",flightDate:"2026-12-18",departureTime:"",disruptionType:"cancelled",reasonCategory:"fog_weather",reasonText:"fog",noticeTiming:"under_24h",blockTimeHours:2,delayHours:null,checkedIn:null,contactProvided:null,bookingChannel:"airline_direct",paymentMethod:"credit_card",fareInr:5000};
@@ -73,4 +74,92 @@ test("auth: register/login cookie, ownership isolation, guest cannot save, forgo
     assert.equal(h.headers.get("x-frame-options"),"DENY");
     assert.match(h.headers.get("content-security-policy")??"",/frame-ancestors 'none'/);
   }finally{await new Promise<void>((res,rej)=>server.close(e=>e?rej(e):res()));rmSync(dir,{recursive:true,force:true});}
+});
+
+test("auth mail gate: production unconfigured/partial fail closed, configured honest, existing token redeemable", async () => {
+  const dir=mkdtempSync(join(tmpdir(),"fr-auth-mail-")); const db=createDatabase(join(dir,"t.db"));
+  const server=createFogRescueServer(db); await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+  const base=`http://127.0.0.1:${(server.address() as any).port}`;
+  const post=async(path:string,body:any)=>{const r=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});return{r,j:await r.json() as any};};
+  const mailKeys=["NODE_ENV","FOGRESCUE_RESEND_API_KEY","FOGRESCUE_MAIL_FROM","FOGRESCUE_PUBLIC_URL"] as const;
+  const saved=Object.fromEntries(mailKeys.map(k=>[k,process.env[k]]));
+  const setEnv=(env:Record<string,string|undefined>)=>{for(const k of mailKeys){if(env[k]===undefined)delete process.env[k];else process.env[k]=env[k];}};
+  const resetRows=()=>(db.sqlite.prepare("SELECT COUNT(*) AS n FROM password_resets").get() as any).n as number;
+  try{
+    // Dev (non-production): register + dev reset token preserved.
+    setEnv({});
+    assert.equal((await post("/auth/register",{name:"A",email:"a@test.in",password:"password123"})).r.status,200);
+    const devForgot=await post("/auth/forgot",{email:"a@test.in"});
+    assert.ok(devForgot.j.devResetToken); assert.match(devForgot.j.message,/will try to email/);
+    assert.equal(resetRows(),1);
+    // Production, mail unconfigured: public config boolean only.
+    setEnv({NODE_ENV:"production"});
+    const cfg:any=await dispatchAction(Actions,createActionContext(db),"getPublicConfig",{});
+    assert.deepEqual(Object.keys(cfg).sort(),["mailConfigured","turnstileSiteKey"]);
+    assert.equal(cfg.mailConfigured,false);
+    // Register rejected at API, no user created; login still works.
+    const reg=await post("/auth/register",{name:"B",email:"b@test.in",password:"password123"});
+    assert.equal(reg.r.status,503); assert.match(reg.j.error,/New accounts are paused/);
+    assert.equal((db.sqlite.prepare("SELECT COUNT(*) AS n FROM users WHERE email='b@test.in'").get() as any).n,0);
+    assert.equal((await post("/auth/login",{email:"a@test.in",password:"password123"})).r.status,200);
+    // Forgot: enumeration-safe identical response, no new token rows.
+    const forgotExisting=await post("/auth/forgot",{email:"a@test.in"});
+    const forgotMissing=await post("/auth/forgot",{email:"nobody@test.in"});
+    assert.equal(forgotExisting.r.status,200); assert.deepEqual(forgotExisting.j,forgotMissing.j);
+    assert.match(forgotExisting.j.message,/not available right now/);
+    assert.equal(forgotExisting.j.devResetToken,undefined);
+    assert.equal(resetRows(),1);
+    // Existing valid token still redeemable; single-use + sessions invalidated.
+    assert.equal((await post("/auth/reset",{token:devForgot.j.devResetToken,password:"newpassword123"})).r.status,200);
+    assert.equal((await post("/auth/reset",{token:devForgot.j.devResetToken,password:"anotherpassword123"})).r.status,400);
+    assert.equal((await post("/auth/login",{email:"a@test.in",password:"newpassword123"})).r.status,200);
+    // Partial config is also fail-closed.
+    setEnv({NODE_ENV:"production",FOGRESCUE_MAIL_FROM:"FogRescue <reset@example.in>"});
+    const cfgPartial:any=await dispatchAction(Actions,createActionContext(db),"getPublicConfig",{});
+    assert.equal(cfgPartial.mailConfigured,false);
+    assert.equal((await post("/auth/register",{name:"B",email:"b@test.in",password:"password123"})).r.status,503);
+    assert.match((await post("/auth/forgot",{email:"a@test.in"})).j.message,/not available right now/);
+    assert.equal(resetRows(),1);
+    // Configured: registration enabled again in production.
+    const configuredEnv={NODE_ENV:"production",FOGRESCUE_RESEND_API_KEY:"test-key",FOGRESCUE_MAIL_FROM:"FogRescue <reset@example.in>",FOGRESCUE_PUBLIC_URL:"https://fogrescue.example.in"};
+    setEnv(configuredEnv);
+    const cfgOn:any=await dispatchAction(Actions,createActionContext(db),"getPublicConfig",{});
+    assert.equal(cfgOn.mailConfigured,true);
+    assert.equal((await post("/auth/register",{name:"B",email:"b@test.in",password:"password123"})).r.status,200);
+    // Configured forgot (mocked provider): honest delayed/fail wording,
+    // token row created, never disclosed in production — on success or failure.
+    const sent=await requestReset(db.sqlite,{email:"a@test.in"},{env:configuredEnv as NodeJS.ProcessEnv,fetchFn:async()=>new Response("{}",{status:200}),warn:()=>{}});
+    assert.match(sent.message,/will try to email/); assert.match(sent.message,/delayed or fail/);
+    assert.equal(sent.devResetToken,undefined); assert.equal(resetRows(),2);
+    const failed=await requestReset(db.sqlite,{email:"a@test.in"},{env:configuredEnv as NodeJS.ProcessEnv,fetchFn:async()=>new Response("no",{status:500}),warn:()=>{}});
+    assert.equal(failed.message,sent.message); assert.equal(failed.devResetToken,undefined);
+    const missing=await requestReset(db.sqlite,{email:"nobody@test.in"},{env:configuredEnv as NodeJS.ProcessEnv,fetchFn:async()=>new Response("{}",{status:200}),warn:()=>{}});
+    assert.equal(missing.message,sent.message);
+  }finally{
+    setEnv(saved as Record<string,string|undefined>);
+    await new Promise<void>((res,rej)=>server.close(e=>e?rej(e):res()));rmSync(dir,{recursive:true,force:true});
+  }
+});
+test("auth mail gate: production unconfigured 503s still consume register_ip limit (10x503 then 429, no account)", async () => {
+  const dir=mkdtempSync(join(tmpdir(),"fr-auth-mail-rl-")); const db=createDatabase(join(dir,"t.db"));
+  const server=createFogRescueServer(db); await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+  const base=`http://127.0.0.1:${(server.address() as any).port}`;
+  const mailKeys=["NODE_ENV","FOGRESCUE_RESEND_API_KEY","FOGRESCUE_MAIL_FROM","FOGRESCUE_PUBLIC_URL"] as const;
+  const saved=Object.fromEntries(mailKeys.map(k=>[k,process.env[k]]));
+  try{
+    for(const k of mailKeys) delete process.env[k];
+    process.env.NODE_ENV="production";
+    // registerPerIp limit is 10/hour (server/src/ratelimit.ts): the first
+    // 10 attempts from this IP get the honest 503, the 11th is limited.
+    for(let i=0;i<10;i++){
+      const r=await fetch(base+"/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:"B",email:"b@test.in",password:"password123"})});
+      assert.equal(r.status,503,`attempt ${i+1}`); await r.json();
+    }
+    const limited=await fetch(base+"/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:"B",email:"b@test.in",password:"password123"})});
+    assert.equal(limited.status,429); await limited.json();
+    assert.equal((db.sqlite.prepare("SELECT COUNT(*) AS n FROM users").get() as any).n,0);
+  }finally{
+    for(const k of mailKeys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}
+    await new Promise<void>((res,rej)=>server.close(e=>e?rej(e):res()));rmSync(dir,{recursive:true,force:true});
+  }
 });

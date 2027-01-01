@@ -158,9 +158,17 @@ function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" 
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const title = { login: "Welcome back", register: "Create your account", forgot: "Forgot password", reset: "Reset password" }[mode];
+  // Fail closed: registration / new reset requests stay hidden until the
+  // server positively reports mailConfigured. Loading or a failed config
+  // request is treated the same as unconfigured; login and redeeming an
+  // existing reset link always stay available.
+  const publicConfig = useQuery({ queryKey: ["public-config"], queryFn: () => api.getPublicConfig({}), staleTime: 300_000, retry: false });
+  const mailConfigured = publicConfig.data?.mailConfigured === true;
+  const mailUnavailable = (mode === "register" || mode === "forgot") && !mailConfigured;
   // Validation state must never leak across auth routes (register -> forgot).
   useEffect(() => { setErr(""); setMsg(""); setBusy(false); }, [mode]);
   const submit = async () => {
+    if (mailUnavailable) { setErr("Password-reset email is not available right now."); return; }
     // Validate on this page first: an empty submit must say what is
     // missing, never flash "Please wait…" and silently reset.
     const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
@@ -176,6 +184,25 @@ function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" 
       else { await authCall(mode === "register" ? "/auth/register" : "/auth/login", { name, email, password: pw }); onDone(); }
     } catch (e) { setErr(e instanceof Error ? e.message : "Failed."); } finally { setBusy(false); }
   };
+  if (mailUnavailable) {
+    return (
+      <main className="mx-auto w-full max-w-md px-4 py-10">
+        <div className="rounded-[28px] border border-[var(--border)] bg-white p-6 shadow-xl sm:p-8">
+          <p className="text-xs font-extrabold tracking-widest text-[var(--accent)] uppercase">FogRescue account</p>
+          <h1 className="font-display mt-2 text-3xl font-semibold">{title}</h1>
+          {publicConfig.isPending
+            ? <p className="mt-4 text-sm text-[var(--dim)]">Checking whether account email is available…</p>
+            : <p role="note" className="mt-4 rounded-xl bg-[var(--surface-2)] px-3 py-2 text-sm font-semibold text-[var(--text)]">{mode === "register"
+              ? "New accounts are paused because password-reset email is not available yet. You can still check your rights without an account, and existing accounts can still log in."
+              : "Password-reset email is not available right now, so no new reset link can be sent. If you already have a reset link, it can still be used before it expires."}</p>}
+          <div className="mt-6 flex flex-wrap gap-4 text-sm font-semibold">
+            <button onClick={() => go("login")} className="text-[var(--accent)]">Log in</button>
+            <button onClick={() => go("check")} className="text-[var(--accent)]">Check my rights</button>
+          </div>
+        </div>
+      </main>
+    );
+  }
   return (
     <main className="mx-auto w-full max-w-md px-4 py-10">
       <div className="rounded-[28px] border border-[var(--border)] bg-white p-6 shadow-xl sm:p-8">
@@ -190,7 +217,7 @@ function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" 
         <div className="mt-6 grid gap-4">
           {mode === "register" ? <Field label="Your name"><input aria-label="Your name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Your name" /></Field> : null}
           {mode !== "reset"
-            ? <Field label="Email" hint={mode === "register" ? "We will use this email for your account and password reset." : mode === "forgot" ? "The email you registered with — we send the reset link there." : "The email you registered with."}><input aria-label="Email" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" /></Field>
+            ? <Field label="Email" hint={mode === "register" ? "We will use this email for your account and password reset. Reset email can be delayed or fail to arrive." : mode === "forgot" ? "The email you registered with. If an account exists, we will try to email a reset link; delivery can be delayed or fail." : "The email you registered with."}><input aria-label="Email" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" /></Field>
             : <Field label="Reset token"><input aria-label="Reset token" className={inputCls} value={token} onChange={(e) => setToken(e.target.value)} /></Field>}
           {mode !== "forgot" ? (
             <Field label="Password" hint={mode === "register" ? "At least 8 characters. Never share it with anyone." : "Your FogRescue password."}>
@@ -205,10 +232,10 @@ function AuthPage({ mode, go, onDone }: { mode: "login" | "register" | "forgot" 
           <button type="button" disabled={busy} onClick={submit} className={btnPrimary}>{busy ? "Please wait…" : mode === "login" ? "Log in" : mode === "register" ? "Create account" : mode === "forgot" ? "Send reset link" : "Reset password"}</button>
           <div className="flex flex-wrap gap-4 text-sm font-semibold">
             {mode !== "login" ? <button onClick={() => go("login")} className="text-[var(--accent)]">Log in</button> : null}
-            {mode !== "register" ? <button onClick={() => go("register")} className="text-[var(--accent)]">Create account</button> : null}
-            {mode !== "forgot" ? <button onClick={() => go("forgot")} className="text-[var(--accent)]">Forgot password?</button> : null}
+            {mailConfigured && mode !== "register" ? <button onClick={() => go("register")} className="text-[var(--accent)]">Create account</button> : null}
+            {mailConfigured && mode !== "forgot" ? <button onClick={() => go("forgot")} className="text-[var(--accent)]">Forgot password?</button> : null}
           </div>
-          <p className="text-xs leading-relaxed text-[var(--dim)]">No account is needed to check rights. Saving a case needs an account, so it stays available if you change phones. Older guest cases stay in this browser with a private access key and cannot be recovered if that key is lost. Passwords are hashed — FogRescue cannot see your password. Use “Forgot password?” above if reset email is switched on for this site.</p>
+          <p className="text-xs leading-relaxed text-[var(--dim)]">No account is needed to check rights. Saving a case needs an account, so it stays available if you change phones. Older guest cases stay in this browser with a private access key and cannot be recovered if that key is lost. Passwords are hashed — FogRescue cannot see your password. {mailConfigured ? "Password-reset email can be delayed or fail to arrive; check your spam folder." : "Password-reset email is not available right now, so new accounts are paused. Existing accounts can still log in."}</p>
         </div>
       </div>
     </main>
