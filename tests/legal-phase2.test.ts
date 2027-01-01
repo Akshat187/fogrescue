@@ -12,7 +12,7 @@ describe("Phase2 legal 50 scenarios",()=>{
     assert.ok(v.items.some(i=>/Full refund/.test(i.title)));
     if(["fog_weather","atc","security"].includes(r)) assert.ok(!v.items.some(i=>i.status==="entitled"&&/Cash compensation on top/.test(i.title)),"no fog cash");
     if(r==="unknown") assert.ok(v.humanReview);
-    assert.match(v.rulesVersion,/v1\.4/); assert.equal(v.verifiedOn,"13 Dec 2026");
+    assert.match(v.rulesVersion,/v1\.5/); assert.equal(v.verifiedOn,"1 Jan 2027");
   });
   // 10 delay/refund scenarios = 50 total
   const delays:[number,number,string][]=[[1,2,"Meals not yet"],[2,2,"Free meals"],[2.9,3,"Meals not yet"],[3,3,"Free meals"],[4,6,"Free meals"],[6.1,2,"Alternate flight within"],[7,2,"Hotel"],[25,2,"Hotel"],[2,2,"No fixed cash"],[8,2,"burden"]];

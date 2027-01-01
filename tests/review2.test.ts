@@ -11,9 +11,10 @@ test("future denied boarding is preview, no entitled stacking", () => {
   const letter = claimLetter(base, v, {passengerName:"A",pnr:"X",contactEmail:"",evidenceText:""});
   assert.ok(!/200%|75%/.test(letter.split("I request")[1] ?? ""));
 });
-test("past overbooking denied boarding still entitled, downgrade mutually exclusive", () => {
+test("past overbooking denied boarding, zero exact facts: compensation uncertain, downgrade mutually exclusive", () => {
   const v = decide({...base, flightDate:"2026-12-10", reasonCategory:"overbooking"}, "2026-12-15");
-  assert.equal(v.items.find(i=>/Compensation: 200/.test(i.title))?.status, "entitled");
+  assert.equal(v.items.find(i=>/confirm eligibility facts first/.test(i.title))?.status, "uncertain");
+  assert.ok(!v.items.some(i=>i.status==="entitled" && /compensation/i.test(i.title)));
   assert.equal(v.items.find(i=>/downgrade/i.test(i.title))?.status, "uncertain");
 });
 test("raw METAR metres win over mile conversion", () => {

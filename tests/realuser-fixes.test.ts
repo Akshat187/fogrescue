@@ -6,7 +6,7 @@ import { claimLetter, decide, type Facts } from "../server/src/rules.ts";
 import { scrubEvidence } from "../server/src/pii.ts";
 import { analyseReplyFallback } from "../server/src/fallbacks.ts";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
-const base:Facts={airline:"IndiGo",flightNumber:"6E-2341",origin:"DEL",destination:"HYD",flightDate:"2026-12-16",departureTime:"06:15",disruptionType:"delayed",reasonCategory:"fog_weather",reasonText:"fog",noticeTiming:"unknown",blockTimeHours:2,delayHours:7,checkedIn:true,contactProvided:true,bookingChannel:"airline_direct",paymentMethod:"credit_card",fareInr:4500,downgraded:null,ticketCostInr:null,preferredOption:"refund"};
+const base:Facts={airline:"IndiGo",flightNumber:"6E-2341",origin:"DEL",destination:"HYD",flightDate:"2026-12-16",departureTime:"06:15",disruptionType:"delayed",reasonCategory:"fog_weather",reasonText:"fog",noticeTiming:"unknown",blockTimeHours:2,delayHours:7,checkedIn:true,contactProvided:true,bookingChannel:"airline_direct",paymentMethod:"credit_card",fareInr:4500,downgraded:null,ticketCostInr:null,preferredOption:"refund",sectorType:"domestic"};
 
 test("realuser: SMS name/PNR/email/phone scrubbed client and server evidence",()=>{
  const sms="Dear Akshat Bhatnagar, your IndiGo flight 6E-2341 DEL to HYD delayed due fog. PNR is X7K2PQ. Email a@example.in phone 9876543210. Basic fare + fuel charge ₹4,500.";

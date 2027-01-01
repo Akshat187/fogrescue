@@ -119,7 +119,7 @@ describe("delays", () => {
     expect(item(fogDelay, "Free meals")?.status).toBe("uncertain");
   });
   test("domestic delay over 6h: alternate within 6h or full refund", () => {
-    expect(item({ ...delayed, delayHours: 7 }, "Alternate flight within 6 hours")?.status).toBe("entitled");
+    expect(item({ ...delayed, delayHours: 7, sectorType: "domestic" }, "Alternate flight within 6 hours")?.status).toBe("entitled");
   });
   test("hotel for >6h delay on a 20:00-03:00 departure", () => {
     const night: Facts = { ...delayed, delayHours: 7, departureTime: "21:40" };
@@ -138,9 +138,17 @@ describe("delays", () => {
 
 describe("denied boarding", () => {
   const db: Facts = { ...base, flightDate: "2026-12-10", disruptionType: "denied_boarding", reasonCategory: "overbooking" };
-  test("volunteers first, then 200%/400% compensation", () => {
-    expect(item(db, "Volunteers must be asked first")?.status).toBe("entitled");
-    expect(item(db, "200% or 400%")?.status).toBe("entitled");
+  test("volunteers first conditional; zero exact facts = compensation uncertain, bands explained only", () => {
+    const vol = item(db, "Volunteers should be asked first");
+    expect(vol?.status).toBe("ask");
+    expect(vol?.detail).toContain("dedicated check-in facilities/gate areas which make it practical");
+    const comp = item(db, "confirm eligibility facts first");
+    expect(comp?.status).toBe("uncertain");
+    expect(comp?.detail).toContain("a confirmed ticket");
+    expect(comp?.detail).toContain("timely reporting");
+    expect(comp?.detail).toContain("involuntary denial");
+    expect(comp?.detail).toContain("For explanation only");
+    expect(decide(db).items.some((i) => i.status === "entitled" && /compensation/i.test(i.title))).toBe(false);
     expect(decide(db).extraordinary).toBe(false);
   });
 });

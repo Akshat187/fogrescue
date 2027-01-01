@@ -40,12 +40,12 @@ test("Hindi claim letter cites clauses, keeps PNR only in letter, no fog cash cl
 });
 
 test("downgrade: 75% domestic of ticket cost incl taxes, human review, missing cost flagged", () => {
-  const v = decide({ ...base, downgraded: true, ticketCostInr: 20000 });
+  const v = decide({ ...base, downgraded: true, ticketCostInr: 20000, sectorType: "domestic" });
   const item = v.items.find((i) => /downgrade/i.test(i.title));
   assert.equal(item?.status, "entitled");
   assert.match(item!.clause, /3\.5\.1/);
   assert.match(item!.detail, /₹15,000/);
-  assert.match(item!.detail, /30%.*50%.*75%/s);
+  assert.match(item!.detail, /75% of your ticket cost/);
   assert.match(v.humanReview ?? "", /Downgrade reimbursement/);
   assert.ok(v.hindi.lines.some((l) => /75%/.test(l) && /₹15,000/.test(l)));
   assert.ok(missingEvidence({ ...base, downgraded: true, ticketCostInr: null, evidenceText: "x", pnr: "X7K2PQ" })
