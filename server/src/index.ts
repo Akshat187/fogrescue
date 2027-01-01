@@ -127,9 +127,8 @@ function sentinelSiteId(): string | null {
 }
 // SRI pin for the verified live SDK (v1.4.6, 50,610 bytes, sha256
 // 49eef020c5b8f9d1514b0e24c46ccade9a15b10b18ccb4434073af3d30eacb18,
-// re-fetched 1 Jan 2027; live response sends
-// Access-Control-Allow-Origin: *, so crossOrigin="anonymous" SRI is
-// enforceable). The pin is emitted ONLY for the exact production
+// re-fetched 1 Jan 2027; SentinelTrace serves this SDK with exact-origin CORS for the
+// FogRescue production origin, so crossOrigin="anonymous" SRI is enforceable). The pin is emitted ONLY for the exact production
 // origin and cannot be overridden by env. A non-production origin
 // (Playwright fixture) may inject a test hash via
 // SENTINELTRACE_TEST_SCRIPT_INTEGRITY; absent/invalid = no integrity
