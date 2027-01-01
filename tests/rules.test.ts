@@ -138,8 +138,10 @@ describe("delays", () => {
 
 describe("denied boarding", () => {
   const db: Facts = { ...base, flightDate: "2026-12-10", disruptionType: "denied_boarding", reasonCategory: "overbooking" };
-  test("volunteers first; zero exact facts = compensation uncertain, bands explained only", () => {
-    expect(item(db, "Volunteers must be asked first")?.status).toBe("entitled");
+  test("volunteers first conditional; zero exact facts = compensation uncertain, bands explained only", () => {
+    const vol = item(db, "Volunteers should be asked first");
+    expect(vol?.status).toBe("ask");
+    expect(vol?.detail).toContain("dedicated check-in facilities/gate areas which make it practical");
     const comp = item(db, "confirm eligibility facts first");
     expect(comp?.status).toBe("uncertain");
     expect(comp?.detail).toContain("a confirmed ticket");

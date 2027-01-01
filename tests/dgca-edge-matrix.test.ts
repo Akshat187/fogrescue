@@ -8,6 +8,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { decide, evidenceStrength, missingEvidence, type Facts, type VerdictItem } from "../server/src/rules.js";
+import { Actions } from "../server/src/actions.js";
+import { createActionContext, createDatabase, dispatchAction } from "../server/src/runtime.js";
 
 const base: Facts = {
   airline: "IndiGo", flightNumber: "6E-2134", origin: "Delhi (DEL)",
@@ -189,6 +191,7 @@ describe("denied boarding boundaries (para 2.6, 2.7, 3.2.1-3.2.3)", () => {
   const db: Facts = { ...base, disruptionType: "denied_boarding",
     reasonCategory: "overbooking", reasonText: "overbooked", fareInr: 3000,
     volunteer: false, confirmedTicket: true, reportedOnTime: true,
+    deniedDueOvercapacity: true, bookedConnectingFlights: true, deniedFirstLeg: true,
     alternateOffered: true, passengerAcceptsAlternate: true };
   const rows: Array<[number, string, string]> = [
     [59, "not_entitled", "within one hour"], [60, "not_entitled", "within one hour"],
@@ -220,8 +223,42 @@ describe("denied boarding boundaries (para 2.6, 2.7, 3.2.1-3.2.3)", () => {
     check({ ...db, confirmedTicket: false }, /Not denied boarding/, "not_entitled", "2.6");
     check({ ...db, reportedOnTime: false }, /Not denied boarding/, "not_entitled", "2.6");
   });
-  test("volunteers-first item always cited (3.2.1)", () => {
-    check(db, /Volunteers must be asked first/, "entitled", "3.2.1");
+  test("volunteers-first is conditional on airport facilities/practicality (3.2.1), never unconditional entitled", () => {
+    const i = check(db, /Volunteers should be asked first/, "ask", "3.2.1", "dedicated check-in facilities/gate areas which make it practical");
+    assert.ok(i.detail.includes("at its discretion"));
+    // Over-capacity not established (unknown cause, no exact fact):
+    // uncertain, and the proviso is named.
+    check({ ...db, reasonCategory: "unknown", reasonText: "", deniedDueOvercapacity: null },
+      /Volunteers should be asked first/, "uncertain", "3.2.1", "not an unconditional entitlement");
+    // Explicitly not over-capacity: no 3.2.1 volunteers step.
+    check({ ...db, deniedDueOvercapacity: false },
+      /Volunteers should be asked first/, "not_entitled", "3.2.1", "over-capacity condition is recorded as not met");
+  });
+  test("unknown cause: no firm compensation even with confirmed+timely+involuntary (3.2.1/3.2.2)", () => {
+    const unknown: Facts = { ...db, reasonCategory: "unknown", reasonText: "",
+      deniedDueOvercapacity: null, alternateDepartureAfterOriginalMinutes: 61 };
+    const i = check(unknown, /confirm eligibility facts first/, "uncertain", "3.2.1", "over-capacity condition");
+    assert.ok(i.detail.includes("an unknown stated cause does not establish over-capacity"));
+    assert.ok(!items(unknown).some((x) => x.status === "entitled" && /compensation/i.test(x.title)),
+      "unknown cause: no entitled compensation item");
+    // Decline / no-alternate paths are not firm either.
+    for (const extra of [{ passengerAcceptsAlternate: false }, { alternateOffered: false, passengerAcceptsAlternate: null }] as Array<Partial<Facts>>) {
+      const f = { ...unknown, ...extra };
+      check(f, /confirm eligibility facts first/, "uncertain", "3.2.2");
+      assert.ok(!items(f).some((x) => x.status === "entitled" && /compensation/i.test(x.title)));
+    }
+    // Explicit over-capacity fact establishes it despite unknown label.
+    check({ ...unknown, deniedDueOvercapacity: true },
+      /Compensation: 200%/, "entitled", "3.2.2(a)", "₹6,000");
+    // Explicit false: not entitled under 3.2.2, other rules undecided.
+    check({ ...unknown, deniedDueOvercapacity: false },
+      /No para 3.2.2 compensation/, "not_entitled", "3.2.2", "does not decide rights under the cancellation or delay rules");
+    // Explicit false overrides an overbooking stated cause.
+    check({ ...db, deniedDueOvercapacity: false, alternateDepartureAfterOriginalMinutes: 61 },
+      /No para 3.2.2 compensation/, "not_entitled", "3.2.2");
+    // Overbooking stated cause alone (exact fact absent) establishes it.
+    check({ ...db, deniedDueOvercapacity: null, alternateDepartureAfterOriginalMinutes: 61 },
+      /Compensation: 200%/, "entitled", "3.2.2(a)", "₹6,000");
   });
   test("zero exact denied facts: compensation uncertain, bands explanation only, zero entitled compensation", () => {
     const zero: Facts = { ...base, disruptionType: "denied_boarding",
@@ -258,11 +295,12 @@ describe("denied boarding boundaries (para 2.6, 2.7, 3.2.1-3.2.3)", () => {
       reasonCategory: "overbooking", reasonText: "overbooked", fareInr: 3000 };
     for (const m of [180, 181]) {
       const f = { ...partial, finalArrivalDelayMinutes: m };
-      check(f, /Missed connection/, "uncertain", "3.2.3", "Confirm those eligibility facts");
+      check(f, /Missed connection/, "uncertain", "3.2.3", "Still to confirm");
       assert.ok(!items(f).some((i) => i.status === "entitled" && /compensation/i.test(i.title)));
     }
     check({ ...partial, finalArrivalDelayMinutes: 179 }, /Missed connection/, "not_entitled", "3.2.3");
-    for (const extra of [{ volunteer: true }, { confirmedTicket: false }, { reportedOnTime: false }] as Array<Partial<Facts>>) {
+    for (const extra of [{ volunteer: true }, { confirmedTicket: false }, { reportedOnTime: false },
+      { deniedDueOvercapacity: false }, { bookedConnectingFlights: false }, { deniedFirstLeg: false }] as Array<Partial<Facts>>) {
       const f = { ...partial, ...extra, alternateOffered: false, finalArrivalDelayMinutes: 180 };
       assert.ok(!items(f).some((i) => i.status === "entitled" && /compensation/i.test(i.title)));
       check(f, /Missed connection/, "not_entitled", "3.2.3");
@@ -275,6 +313,31 @@ describe("denied boarding boundaries (para 2.6, 2.7, 3.2.1-3.2.3)", () => {
     for (const [m, status] of [[179, "not_entitled"], [180, "entitled"], [181, "entitled"]] as const)
       check({ ...db, alternateDepartureAfterOriginalMinutes: 61, finalArrivalDelayMinutes: m },
         /Missed connection/, status, "3.2.3");
+  });
+  test("3.2.3 needs booked-connecting + denied-first-leg facts, not timing/prereqs alone", () => {
+    const at180 = { alternateDepartureAfterOriginalMinutes: 61, finalArrivalDelayMinutes: 180 };
+    // Eligibility established, both connection facts missing.
+    let f: Facts = { ...db, ...at180, bookedConnectingFlights: null, deniedFirstLeg: null };
+    let i = check(f, /Missed connection/, "uncertain", "3.2.3", "booked on connecting flights");
+    assert.ok(i.detail.includes("denied boarding on the first leg"));
+    assert.ok(!items(f).some((x) => x.status === "entitled" && /Missed connection/.test(x.title)));
+    // Only one connection fact established, the other missing.
+    for (const extra of [{ bookedConnectingFlights: true, deniedFirstLeg: null },
+      { bookedConnectingFlights: null, deniedFirstLeg: true }] as Array<Partial<Facts>>) {
+      f = { ...db, ...at180, ...extra };
+      check(f, /Missed connection/, "uncertain", "3.2.3", "Still to confirm");
+    }
+    // Explicit false on either, everything else established.
+    for (const extra of [{ bookedConnectingFlights: false }, { deniedFirstLeg: false }] as Array<Partial<Facts>>) {
+      f = { ...db, ...at180, ...extra };
+      check(f, /Missed connection/, "not_entitled", "3.2.3", "not owed on these facts");
+    }
+    // Unknown cause + connection facts + 180: still uncertain until
+    // over-capacity is explicitly established, then entitled.
+    f = { ...db, ...at180, reasonCategory: "unknown", reasonText: "", deniedDueOvercapacity: null };
+    check(f, /Missed connection/, "uncertain", "3.2.3", "over-capacity condition");
+    check({ ...f, deniedDueOvercapacity: true }, /Missed connection/, "entitled", "3.2.3");
+    check({ ...f, deniedDueOvercapacity: false }, /Missed connection/, "not_entitled", "3.2.3");
   });
 });
 
@@ -296,5 +359,27 @@ describe("downgrading bands (para 3.5.1)", () => {
     const i = check({ ...dg, sectorType: "international", downgradeDistanceKm: null },
       /Involuntary downgrade/, "entitled", "3.5.1", "30%");
     assert.ok(!/₹7,500 on a/.test(i.detail));
+  });
+});
+
+describe("exact denied facts API validation (factsShape)", () => {
+  test("checkRights accepts boolean/null new facts, rejects non-boolean", async () => {
+    const ctx = createActionContext(createDatabase(":memory:"));
+    const facts = { ...base, disruptionType: "denied_boarding", reasonCategory: "unknown",
+      reasonText: "", volunteer: false, confirmedTicket: true, reportedOnTime: true,
+      alternateDepartureAfterOriginalMinutes: 61 };
+    const unknown = (await dispatchAction(Actions, ctx, "checkRights",
+      { ...facts, deniedDueOvercapacity: null, bookedConnectingFlights: null, deniedFirstLeg: null })) as any;
+    assert.ok(!unknown.verdict.items.some((i: any) => i.status === "entitled" && /compensation/i.test(i.title)));
+    const established = (await dispatchAction(Actions, ctx, "checkRights",
+      { ...facts, deniedDueOvercapacity: true, bookedConnectingFlights: true, deniedFirstLeg: true,
+        finalArrivalDelayMinutes: 180 })) as any;
+    assert.equal(established.verdict.items.find((i: any) => /Missed connection/.test(i.title))?.status, "entitled");
+    await assert.rejects(() => dispatchAction(Actions, ctx, "checkRights",
+      { ...facts, deniedDueOvercapacity: "yes" }));
+    await assert.rejects(() => dispatchAction(Actions, ctx, "checkRights",
+      { ...facts, bookedConnectingFlights: 1 }));
+    await assert.rejects(() => dispatchAction(Actions, ctx, "checkRights",
+      { ...facts, deniedFirstLeg: "first" }));
   });
 });

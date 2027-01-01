@@ -10,7 +10,7 @@ own portal also hosts the Dec 2022 draft of the same revision).
 No newer Part IV revision was found. This is an independent summary;
 the official CAR text prevails and no outcome is guaranteed.
 
-Tests: `tests/dgca-edge-matrix.test.ts` (51 table-driven cases,
+Tests: `tests/dgca-edge-matrix.test.ts` (58 table-driven cases,
 -1/at/+1 minute or km at every threshold, asserting exact status,
 CAR clause, amount and explanation).
 
@@ -30,13 +30,14 @@ CAR clause, amount and explanation).
 | Delay alternate/refund | 3.4.2 | domestic, **more than** 6h (361m) | alternate within 6h OR full refund; international = no 3.4.2 right; unknown sector = uncertain |
 | Delay hotel | 3.4.3, 3.8.1(b) | **more than** 24h, or >6h for 20:00–03:00 departures | hotel + transfers when necessary |
 | Delay facilities, extraordinary | 3.4.4 | fog claimed | meals/hotel uncertain (MoCA 19 Dec 2025 memo kept uncertain, never guaranteed) |
-| Denied boarding definition | 2.6 | confirmed ticket + reported on time + involuntary | explicit false = not denied boarding / volunteer benefits only; any prerequisite missing with partial exact facts = compensation uncertain, never a firm band |
+| Denied boarding definition | 2.6, 3.2.1–3.2.2 | confirmed ticket + reported on time + involuntary + denied due to over-capacity (confirmed timely passengers exceeding seats) | explicit false = not denied boarding / volunteer benefits only / no 3.2.2 bands; any prerequisite missing = compensation uncertain, never a firm band; **unknown stated cause never establishes over-capacity** (explicit `deniedDueOvercapacity: true`, or overbooking stated cause with the exact fact absent, does; explicit false overrides an overbooking label) |
+| Volunteers first | 3.2.1 | over-capacity condition | airline must first ask for volunteers **provided** the airports concerned have dedicated check-in facilities/gate areas which make it practical — shown as `ask` (conditional), never unconditional entitled; over-capacity unestablished = uncertain, explicitly not over-capacity = not entitled |
 | Volunteer | 2.7, 3.2.1 | surrendered seat | agreed benefits only, no fixed compensation |
 | Denied, alternate ≤1h | 3.2.2 | 60m incl. | no compensation |
 | Denied, alternate ≤24h | 3.2.2(a) | 61–1440m | 200% basic+fuel, cap ₹10,000 |
 | Denied, alternate >24h | 3.2.2(b) | 1441m+ | 400%, cap ₹20,000 |
 | Denied, declines alternate | 3.2.2(c) | — | full refund + 400%, cap ₹20,000 |
-| Denied, missed connection | 3.2.3 | final arrival ≥3h late (180m incl.) | first airline compensates under 3.2.2 |
+| Denied, missed connection | 3.2.3 | booked on connecting flights + denied boarding on first leg + final arrival ≥3h late (180m incl.) + 2.6/3.2.1 eligibility | first airline compensates under 3.2.2; timing alone or eligibility alone = uncertain naming missing facts; any explicit false = not entitled; <180m = not entitled |
 | Downgrade domestic | 3.5.1(a) | — | 75% of ticket cost incl. taxes |
 | Downgrade international | 3.5.1(b) | ≤1500km / ≤3500km / >3500km | 30% / 50% / 75% of ticket cost incl. taxes |
 | Mode of payment | 3.7.1 | — | cash / bank transfer / vouchers only with signed agreement |
@@ -44,13 +45,16 @@ CAR clause, amount and explanation).
 Exact facts are optional `Facts` fields (`noticeMinutesBeforeDeparture`,
 `missedConnectionSameTicket`, `alternateDepartureAfterOriginalMinutes`,
 `passengerAcceptsAlternate`, `volunteer`, `confirmedTicket`,
-`reportedOnTime`, `finalArrivalDelayMinutes`, `sectorType`,
+`reportedOnTime`, `deniedDueOvercapacity`, `bookedConnectingFlights`,
+`deniedFirstLeg`, `finalArrivalDelayMinutes`, `sectorType`,
 `downgradeDistanceKm`), accepted by the API `factsShape`. Exact notice minutes override the legacy notice bucket (including
 `unknown`). Absent facts are never guessed; zero or partial
 denied-boarding facts never produce firm compensation — the item
 stays uncertain naming the missing prerequisites (confirmed ticket,
-timely reporting, involuntary denial) with the 200%/400% bands as
-explanation only, until all three are established.
+timely reporting, involuntary denial, denial due to the para 3.2.1
+over-capacity condition) with the 200%/400% bands as
+explanation only, until all are established. Para 3.2.3 additionally
+needs the connecting-booking and first-leg-denial facts.
 The web UI does not collect these exact fields yet (follow-up task).
 
 ## Mismatches fixed by this matrix
@@ -68,6 +72,19 @@ The web UI does not collect these exact fields yet (follow-up task).
 5. Cancellation notice buckets could not decide exact 24h/14d
    boundaries or missed-connection-same-ticket — exact minutes now win.
 6. Night-hotel window used whole hours — now exact 20:00/03:00 minutes.
+7. Unknown-cause denied boarding could still reach a firm 200%/400%
+   band from confirmed+timely+involuntary alone — para 3.2.2 needs
+   denial due to the para 3.2.1 over-capacity condition, now an
+   explicit fact; unknown/missing = uncertain, explicit false =
+   no 3.2.2 bands (cancellation/delay rights not decided by that).
+8. Para 3.2.3 entitled on final-arrival ≥180m + eligibility alone —
+   now also requires booked-on-connecting-flights and
+   denied-on-first-leg facts; missing = uncertain, explicit false =
+   not entitled.
+9. Volunteers-first shown as unconditional entitled — para 3.2.1
+   conditions it on dedicated check-in/gate facilities making it
+   practical; now `ask`/uncertain with the proviso named (Hindi
+   verdict wording likewise conditional).
 
 ## Ambiguities (explicit, not guessed)
 

@@ -51,6 +51,16 @@ export type Facts = {
   volunteer?: boolean | null;
   confirmedTicket?: boolean | null;
   reportedOnTime?: boolean | null;
+  // Para 3.2.2 applies only when boarding was denied due to the
+  // para 3.2.1 over-capacity condition (confirmed, timely-reported
+  // passengers exceeding available seats). Null/absent = not
+  // established; reasonCategory "overbooking" also establishes it
+  // unless this explicit fact says false.
+  deniedDueOvercapacity?: boolean | null;
+  // Para 3.2.3 connecting-flight facts: booked on connecting
+  // flights and denied boarding on the first leg.
+  bookedConnectingFlights?: boolean | null;
+  deniedFirstLeg?: boolean | null;
   finalArrivalDelayMinutes?: number | null;
   sectorType?: "domestic" | "international" | null;
   downgradeDistanceKm?: number | null;
@@ -258,8 +268,10 @@ export function hindiVerdict(f: Facts, v: Omit<Verdict, "hindi">): Verdict["hind
     if(item(/Full refund, if/i)) add("दूसरी उड़ान न लें तो पूरे टिकट का रिफंड आपका चुनाव है; क्रेडिट शेल/वाउचर आपकी सहमति के बिना नहीं (para 3.3.1)।",true);
     if(item(/Cash compensation on top/i)) add("समय पर सूचना न मिलने पर पूरे रिफंड के ऊपर नकद मुआवज़ा भी देय है (para 3.3.2)।",true);
   } else {
-    if(item(/Compensation:/i)) add("बिना आपकी इच्छा के बोर्डिंग से इनकार पर एक-तरफ़ा मूल किराया + ईंधन शुल्क का 200% या 400% मुआवज़ा (सीमा सहित) देय हो सकता है (para 3.2)।",true);
-    if(item(/Volunteers/i)) add("एयरलाइन को पहले स्वयंसेवक माँगने चाहिए थे (para 3.2)।");
+    const comp=item(/Compensation:/i);
+    if(comp && comp.status!=="not_entitled") add("बिना आपकी इच्छा के, सीटों से अधिक पुष्ट यात्रियों के कारण बोर्डिंग से इनकार पर एक-तरफ़ा मूल किराया + ईंधन शुल्क का 200% या 400% मुआवज़ा (सीमा सहित) देय हो सकता है (para 3.2.2)।",true);
+    const vol=item(/Volunteers/i);
+    if(vol && vol.status!=="not_entitled") add("सीटों से अधिक पुष्ट यात्री हों और हवाई अड्डे की सुविधा से संभव हो, तो एयरलाइन को पहले स्वयंसेवक माँगने चाहिए (para 3.2.1)।");
   }
   if(v.extraordinary && f.disruptionType!=="delayed") add("सिद्ध कोहरे/मौसम के कारण नकद मुआवज़ा नहीं मिलता (para 1.5 और 3.3.4)। एयरलाइन से लिखित में दर्ज कारण माँगें।",true);
   const meals=item(/Free meals|Meals\/refreshments|Meals \/ hotel/i);
@@ -568,31 +580,51 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
   const futureDenied = f.disruptionType === "denied_boarding" && /^\d{4}-\d{2}-\d{2}$/.test(f.flightDate) && f.flightDate > todayIst;
   const incompatibleDeniedCause = f.disruptionType === "denied_boarding" && f.reasonCategory !== "overbooking" && f.reasonCategory !== "unknown";
   if (f.disruptionType === "denied_boarding") {
-    headline = futureDenied ? "Preview only: denied boarding has not happened yet" : "Denied boarding: compensation is real here";
-    summary =
-      "If you held a confirmed ticket, reported on time, and were still refused a seat because the flight was overbooked, the airline must first seek volunteers — and involuntary denied boarding carries fixed compensation.";
-
-    items.push({
-      title: "Volunteers must be asked first",
-      detail: "When confirmed passengers who reported on time exceed available seats, the airline must first ask for volunteers to give up seats in exchange for benefits.",
-      clause: "CAR Part IV, para 3.2.1",
-      status: futureDenied || incompatibleDeniedCause ? "uncertain" : "entitled",
-    });
-    // Para 3.2.2 decision from the deciding facts. Absent facts are
-    // NOT an entitlement: with zero or partial exact facts the
-    // compensation item stays uncertain (bands explained only) until
-    // the prerequisites below are established.
-    const altMins = f.alternateDepartureAfterOriginalMinutes;
+    // Para 3.2.1 over-capacity condition: confirmed, timely-reported
+    // passengers exceed available seats. Established only by the
+    // explicit fact, or by an overbooking stated cause when the
+    // explicit fact is absent. An unknown cause never establishes
+    // it; an explicit false overrides an overbooking label.
+    const overcapacityEstablished = f.deniedDueOvercapacity === true
+      || (f.deniedDueOvercapacity == null && f.reasonCategory === "overbooking");
+    const overcapacityMissing = !overcapacityEstablished && f.deniedDueOvercapacity !== false;
     // Para 2.6/3.2.2 prerequisites: confirmed ticket, reported on
-    // time, involuntary (not a volunteer). Missing any of the three
-    // = uncertain, never a firm band. Explicit false eligibility
-    // below stays not_entitled.
-    const deniedPrereqsEstablished = f.confirmedTicket === true && f.reportedOnTime === true && f.volunteer === false;
+    // time, involuntary (not a volunteer), and denial due to the
+    // para 3.2.1 over-capacity condition. Missing any = uncertain,
+    // never a firm band. Explicit false eligibility below stays
+    // not_entitled under para 3.2.2.
+    const deniedPrereqsEstablished = f.confirmedTicket === true && f.reportedOnTime === true
+      && f.volunteer === false && overcapacityEstablished;
     const deniedMissing = [
       ...(f.confirmedTicket == null ? ["a confirmed ticket"] : []),
       ...(f.reportedOnTime == null ? ["timely reporting/presenting for boarding"] : []),
       ...(f.volunteer == null ? ["involuntary denial (you did not volunteer to give up your seat)"] : []),
+      ...(overcapacityMissing ? ["denial due to the para 3.2.1 over-capacity condition (confirmed, timely-reported passengers exceeding available seats)"] : []),
     ];
+    const deniedExplicitFalse = f.volunteer === true || f.confirmedTicket === false
+      || f.reportedOnTime === false || f.deniedDueOvercapacity === false;
+    headline = futureDenied ? "Preview only: denied boarding has not happened yet"
+      : deniedPrereqsEstablished && !incompatibleDeniedCause ? "Denied boarding: compensation is real here"
+      : "Denied boarding: compensation depends on the eligibility facts";
+    summary =
+      "If you held a confirmed ticket, reported on time, and were still refused a seat because confirmed passengers exceeded the available seats, the airline should first seek volunteers where airport facilities make that practical — and involuntary denied boarding then carries fixed compensation.";
+
+    items.push({
+      title: "Volunteers should be asked first where airport facilities make it practical",
+      detail: f.deniedDueOvercapacity === false
+        ? "Para 3.2.1 asks for volunteers only when confirmed, timely-reported passengers exceed the available seats, and only provided the airports concerned have dedicated check-in facilities/gate areas which make it practical to do so. On these facts the over-capacity condition is recorded as not met, so that volunteers-first step is not established."
+        : overcapacityEstablished
+          ? "When confirmed passengers who reported on time exceed available seats, the airline must first ask for volunteers to give up seats in exchange for benefits/facilities it may offer at its discretion — provided the airports concerned have dedicated check-in facilities/gate areas which make it practical to do so. Ask the airline whether volunteers were sought and, if not, why that proviso applied."
+          : "Para 3.2.1 asks for volunteers only when confirmed, timely-reported passengers exceed the available seats, and only provided the airports concerned have dedicated check-in facilities/gate areas which make it practical to do so. Neither the over-capacity condition nor that facilities/practicality proviso is established on these facts, so this is not an unconditional entitlement.",
+      clause: "CAR Part IV, para 3.2.1",
+      status: f.deniedDueOvercapacity === false ? "not_entitled"
+        : futureDenied || incompatibleDeniedCause || !overcapacityEstablished ? "uncertain" : "ask",
+    });
+    // Para 3.2.2 decision from the deciding facts. Absent facts are
+    // NOT an entitlement: with zero or partial exact facts the
+    // compensation item stays uncertain (bands explained only) until
+    // every prerequisite above is established.
+    const altMins = f.alternateDepartureAfterOriginalMinutes;
     const deniedAmount = (pct: number, cap: number) =>
       f.fareInr != null ? `${inr(Math.min(cap, Math.round(f.fareInr * pct / 100)))} (${pct}% of one-way basic fare + fuel charge, capped at ${inr(cap)})`
         : `${pct}% of booked one-way basic fare plus airline fuel charge, subject to maximum of ${inr(cap)}`;
@@ -610,11 +642,18 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
         clause: "CAR Part IV, para 2.6 and 3.2.2",
         status: "not_entitled",
       });
+    } else if (f.deniedDueOvercapacity === false) {
+      items.push({
+        title: "No para 3.2.2 compensation: not denied due to over-capacity",
+        detail: "Para 3.2.2 compensation applies only if boarding was denied due to the para 3.2.1 condition — confirmed, timely-reported passengers exceeding the available seats. That condition is recorded as not met on these facts, so the fixed 200%/400% bands are not owed under para 3.2.2. This does not decide rights under the cancellation or delay rules if the real disruption was one of those; get the airline's recorded cause in writing.",
+        clause: "CAR Part IV, para 3.2.1 and 3.2.2",
+        status: "not_entitled",
+      });
     } else if (!deniedPrereqsEstablished) {
       items.push({
         title: "Denied-boarding compensation: confirm eligibility facts first",
-        detail: `Para 3.2.2 compensation requires a confirmed ticket, timely reporting/presenting for boarding, and involuntary denial — being denied boarding against your will (para 2.6). Still to confirm: ${deniedMissing.join("; ")}. Until those are established, compensation is not decided. For explanation only, the para 3.2.2 bands are: no compensation if an alternate flight departs within 1 hour of the original; otherwise 200% of one-way basic fare + fuel charge (max ₹10,000) if the alternate departs within 24 hours, 400% (max ₹20,000) if it departs after 24 hours, or full ticket refund + 400% (max ₹20,000) if you do not take the alternate. Record the eligibility facts, plus the alternate flight timing, before claiming.`,
-        clause: "CAR Part IV, para 2.6 and 3.2.2",
+        detail: `Para 3.2.2 compensation requires a confirmed ticket, timely reporting/presenting for boarding, involuntary denial — being denied boarding against your will (para 2.6) — and denial due to the para 3.2.1 over-capacity condition. Still to confirm: ${deniedMissing.join("; ")}. Until those are established, compensation is not decided${f.reasonCategory === "unknown" ? " — an unknown stated cause does not establish over-capacity" : ""}. For explanation only, the para 3.2.2 bands are: no compensation if an alternate flight departs within 1 hour of the original; otherwise 200% of one-way basic fare + fuel charge (max ₹10,000) if the alternate departs within 24 hours, 400% (max ₹20,000) if it departs after 24 hours, or full ticket refund + 400% (max ₹20,000) if you do not take the alternate. Record the eligibility facts, plus the alternate flight timing, before claiming.`,
+        clause: "CAR Part IV, para 2.6, 3.2.1 and 3.2.2",
         status: "uncertain",
       });
     } else if (f.passengerAcceptsAlternate === false || f.alternateOffered === false) {
@@ -629,7 +668,7 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
         title: "No denied-boarding compensation: alternate within 1 hour",
         detail: "The airline is not liable for compensation where the alternate flight arranged is scheduled to depart within one hour of the original scheduled departure time.",
         clause: "CAR Part IV, para 3.2.2",
-        status: "not_entitled",
+        status: futureDenied || incompatibleDeniedCause ? "uncertain" : "not_entitled",
       });
     } else if (altMins != null && altMins <= 24 * 60) {
       items.push({
@@ -654,16 +693,30 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
         status: "uncertain",
       });
     }
+    // Para 3.2.3: booked on connecting flights AND denied boarding
+    // on the first leg AND final arrival at least 3 hours late, on
+    // top of the para 2.6/3.2.1 eligibility facts. Arrival timing
+    // alone, or eligibility alone, never makes it entitled.
+    const connectionEstablished = f.bookedConnectingFlights === true && f.deniedFirstLeg === true;
+    const connectionExplicitFalse = f.bookedConnectingFlights === false || f.deniedFirstLeg === false;
+    const connectionMissing = [
+      ...(f.bookedConnectingFlights == null ? ["booked on connecting flights"] : []),
+      ...(f.deniedFirstLeg == null ? ["denied boarding on the first leg"] : []),
+      ...deniedMissing,
+    ];
     if (f.finalArrivalDelayMinutes != null) {
       items.push(f.finalArrivalDelayMinutes >= 180 ? {
         title: "Missed connection: first airline compensates (3+ hours late)",
-        detail: deniedPrereqsEstablished
+        detail: deniedPrereqsEstablished && connectionEstablished && !futureDenied && !incompatibleDeniedCause
           ? "A passenger booked on connecting flights who was denied boarding on the first leg and arrives at the final destination at least three hours later than the scheduled arrival time is compensated by the airline of the first flight under para 3.2.2."
-          : f.volunteer === true || f.confirmedTicket === false || f.reportedOnTime === false
-            ? "Arrival 3+ hours late meets the para 3.2.3 timing test, but para 3.2.3 compensation requires involuntary denied boarding under para 2.6 (confirmed ticket, reported on time, not a volunteer), which these facts do not establish as denied boarding."
-            : "Arrival 3+ hours late meets the para 3.2.3 timing test, but compensation also requires denied boarding under para 2.6: a confirmed ticket, reporting/presenting on time, and not volunteering. Confirm those eligibility facts before treating para 3.2.3 compensation as owed.",
+          : deniedExplicitFalse || connectionExplicitFalse
+            ? "Arrival 3+ hours late meets the para 3.2.3 timing test, but para 3.2.3 compensation requires a passenger booked on connecting flights who was denied boarding on the first leg, with involuntary denied boarding due to the para 3.2.1 over-capacity condition (confirmed ticket, reported on time, not a volunteer). These facts record at least one of those requirements as not met, so para 3.2.3 compensation is not owed on these facts."
+            : connectionMissing.length
+              ? `Arrival 3+ hours late meets the para 3.2.3 timing test, but compensation also requires: booked on connecting flights, denied boarding on the first leg, and involuntary denied boarding due to the para 3.2.1 over-capacity condition (confirmed ticket, reported on time, not a volunteer). Still to confirm: ${connectionMissing.join("; ")}. Confirm those facts before treating para 3.2.3 compensation as owed.`
+              : "Arrival 3+ hours late meets the para 3.2.3 timing test and the connecting-flight facts are recorded, but the recorded cause or flight date contradicts a completed over-capacity denied boarding, so para 3.2.3 compensation is not decided until that contradiction is resolved in writing.",
         clause: "CAR Part IV, para 3.2.3",
-        status: deniedPrereqsEstablished ? "entitled" as const : f.volunteer === true || f.confirmedTicket === false || f.reportedOnTime === false ? "not_entitled" as const : "uncertain" as const,
+        status: deniedPrereqsEstablished && connectionEstablished && !futureDenied && !incompatibleDeniedCause ? "entitled" as const
+          : deniedExplicitFalse || connectionExplicitFalse ? "not_entitled" as const : "uncertain" as const,
       } : {
         title: "Missed connection under 3 hours late: no para 3.2.3 compensation",
         detail: "Para 3.2.3 compensation for a denied-boarding missed connection requires arrival at the final destination at least three hours later than the scheduled arrival time.",
@@ -672,9 +725,9 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
       });
     } else {
       items.push({
-        title: "Missed connection on the same ticket",
+        title: "Missed connection on connecting flights",
         detail:
-          "If denied boarding on the first leg makes you arrive at your final destination 3+ hours late, the first airline compensates you under the same provisions.",
+          "If you were booked on connecting flights, denied boarding on the first leg, and arrive at your final destination 3+ hours late, the first airline compensates you under para 3.2.2 — provided the denied-boarding eligibility facts are established. Record the connecting booking, first-leg denial and final arrival time to decide.",
         clause: "CAR Part IV, para 3.2.3",
         status: "ask",
       });
@@ -730,7 +783,7 @@ export function decide(f: Facts, todayIst: string = istToday()): Verdict {
   if (incompatibleDeniedCause) humanNotes.push("The recorded cause is not overbooking. Denied-boarding compensation under para 3.2.2 is for involuntary denied boarding; confirm in writing that you held a confirmed ticket, reported on time, and were refused a seat — a fog/operational cancellation is assessed under the cancellation rules instead.");
   if (f.disruptionType === "denied_boarding")
     humanNotes.push(
-      "Denied boarding compensation turns on facts this check doesn't capture — the exact departure time of the alternate flight you were offered, and whether you first volunteered. If the airline disputes your claim, get a human to review it (the airline's Nodal Officer, then AirSewa) before accepting any offer.",
+      "Denied boarding compensation turns on eligibility facts — confirmed ticket, timely reporting, involuntary denial due to over-capacity, the exact departure time of the alternate flight you were offered, and for connections the connecting booking and first-leg denial. If the airline disputes your claim, get a human to review it (the airline's Nodal Officer, then AirSewa) before accepting any offer.",
     );
   if (f.bookingChannel === "agent_portal")
     humanNotes.push(
