@@ -1018,3 +1018,59 @@ test("exact facts: cancellation to delay to cancellation clears notified time", 
   expect(args.notifiedAt).toBeNull();
   expect(args.noticeMinutesBeforeDeparture).toBeNull();
 });
+
+test("exact facts: downgrade distance/cost clear in state, no silent revival", async ({ page }) => {
+  const { tap, yesNo, submit } = await exactBase(page, "Flight cancelled", "Technical");
+  const sector = (name: string) =>
+    tap(page.getByRole("group", { name: "Domestic or international sector?" }).getByRole("button", { name, exact: true }));
+  await tap(page.getByRole("button", { name: /Add optional details/ }));
+  await yesNo("Downgraded to a lower class without your choice?", "Yes, downgraded");
+  await sector("International");
+  await page.getByLabel("Full ticket cost including taxes in rupees").fill("20000");
+  await page.getByLabel("Flight distance in kilometres").fill("4500");
+  // International -> Domestic -> International: distance stays blank.
+  await sector("Domestic (within India)");
+  await sector("International");
+  await expect(page.getByLabel("Flight distance in kilometres")).toHaveValue("");
+  // International -> Not sure -> International: distance stays blank.
+  await page.getByLabel("Flight distance in kilometres").fill("4500");
+  await sector("Not sure");
+  await sector("International");
+  await expect(page.getByLabel("Flight distance in kilometres")).toHaveValue("");
+  // Downgraded Yes -> No -> Yes: distance and ticket cost stay blank.
+  await page.getByLabel("Flight distance in kilometres").fill("4500");
+  await yesNo("Downgraded to a lower class without your choice?", "No");
+  await yesNo("Downgraded to a lower class without your choice?", "Yes, downgraded");
+  await expect(page.getByLabel("Full ticket cost including taxes in rupees")).toHaveValue("");
+  await sector("International");
+  await expect(page.getByLabel("Flight distance in kilometres")).toHaveValue("");
+  // Downgraded Yes -> Not sure -> Yes: same clearing.
+  await page.getByLabel("Full ticket cost including taxes in rupees").fill("20000");
+  await page.getByLabel("Flight distance in kilometres").fill("4500");
+  await yesNo("Downgraded to a lower class without your choice?", "Not sure");
+  await yesNo("Downgraded to a lower class without your choice?", "Yes, downgraded");
+  await expect(page.getByLabel("Full ticket cost including taxes in rupees")).toHaveValue("");
+  await sector("International");
+  await expect(page.getByLabel("Flight distance in kilometres")).toHaveValue("");
+  const args = await submit();
+  expect(args.downgradeDistanceKm).toBeNull();
+  expect(args.ticketCostInr).toBeNull();
+});
+
+test("exact facts: re-read evidence to cancellation does not revive old delay", async ({ page }) => {
+  const { tap, submit } = await exactBase(page, "Flight delayed", "Technical");
+  await page.getByLabel("Expected delay in hours").fill("7");
+  await page.getByLabel("Revised departure date and time").fill("2026-12-18T17:00");
+  await page.getByLabel("Airline message evidence").fill(
+    "IndiGo 6E-2134 Delhi (DEL) to Hyderabad (HYD) flight cancelled due to a technical snag.",
+  );
+  await tap(page.getByRole("button", { name: "Re-read this evidence on my device" }));
+  await expect(page.getByLabel("Exact date and time the airline first informed you")).toBeVisible();
+  await tap(page.getByRole("button", { name: "Flight delayed", exact: true }));
+  await expect(page.getByLabel("Expected delay in hours")).toHaveValue("");
+  await expect(page.getByLabel("Revised departure date and time")).toHaveValue("");
+  const args = await submit();
+  expect(args.disruptionType).toBe("delayed");
+  expect(args.delayHours).toBeNull();
+  expect(args.revisedDepartureAt).toBeNull();
+});

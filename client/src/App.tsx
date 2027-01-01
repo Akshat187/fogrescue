@@ -753,6 +753,10 @@ export function factsForDisruption(facts: Facts, disruptionType: Facts["disrupti
   }
   if (disruptionType !== "delayed" && next.downgraded !== true) next.sectorType = null;
   if (next.downgraded !== true || next.sectorType !== "international") next.downgradeDistanceKm = null;
+  // Full ticket cost is a downgrade-only fact (para 3.5.1 base); it is
+  // not shared with fare/compensation caps, so it must not ride along
+  // hidden after downgrade becomes No/Not sure.
+  if (next.downgraded !== true) next.ticketCostInr = null;
   return next;
 }
 
@@ -2343,7 +2347,7 @@ function CheckRights({
             <Segmented
               label="Domestic or international sector?"
               value={facts.sectorType ?? "unknown"}
-              onChange={(v) => set("sectorType", v === "unknown" ? null : v)}
+              onChange={(v) => setFacts({ ...facts, sectorType: v === "unknown" ? null : v, ...(v === "international" ? {} : { downgradeDistanceKm: null }) })}
               options={[
                 { value: "domestic", label: "Domestic (within India)" },
                 { value: "international", label: "International" },
@@ -2450,7 +2454,7 @@ function CheckRights({
             <Segmented
               label="Downgraded to a lower class without your choice?"
               value={facts.downgraded == null ? "unknown" : facts.downgraded ? "yes" : "no"}
-              onChange={(v) => set("downgraded", v === "unknown" ? null : v === "yes")}
+              onChange={(v) => setFacts({ ...facts, downgraded: v === "unknown" ? null : v === "yes", ...(v === "yes" ? {} : { downgradeDistanceKm: null, ticketCostInr: null, ...(facts.disruptionType === "delayed" ? {} : { sectorType: null }) }) })}
               options={[
                 { value: "yes", label: "Yes, downgraded" },
                 { value: "no", label: "No" },
@@ -2483,8 +2487,13 @@ function CheckRights({
                 airline: p.airline || facts.airline, flightNumber: p.flightNumber || facts.flightNumber,
                 origin: p.origin || facts.origin, destination: p.destination || facts.destination,
                 flightDate: p.flightDate || facts.flightDate, departureTime: p.departureTime || facts.departureTime,
-                disruptionType: p.disruptionType ?? facts.disruptionType, ...(() => { const c = factsForDisruption(facts, p.disruptionType ?? facts.disruptionType); return { noticeMinutesBeforeDeparture: c.noticeMinutesBeforeDeparture, missedConnectionSameTicket: c.missedConnectionSameTicket, alternateOffered: c.alternateOffered, alternateDepartureAfterOriginalMinutes: c.alternateDepartureAfterOriginalMinutes, passengerAcceptsAlternate: c.passengerAcceptsAlternate, volunteer: c.volunteer, confirmedTicket: c.confirmedTicket, reportedOnTime: c.reportedOnTime, deniedDueOvercapacity: c.deniedDueOvercapacity, bookedConnectingFlights: c.bookedConnectingFlights, deniedFirstLeg: c.deniedFirstLeg, finalArrivalDelayMinutes: c.finalArrivalDelayMinutes, sectorType: c.sectorType, downgradeDistanceKm: c.downgradeDistanceKm, notifiedAt: c.notifiedAt, revisedDepartureAt: c.revisedDepartureAt, revisedCommunicatedAt: c.revisedCommunicatedAt, alternateDepartureAt: c.alternateDepartureAt, finalArrivalScheduledAt: c.finalArrivalScheduledAt, finalArrivalActualAt: c.finalArrivalActualAt }; })(),
-                delayHours: p.disruptionType === "delayed" ? (p.delayHours ?? facts.delayHours) : facts.delayHours,
+                disruptionType: p.disruptionType ?? facts.disruptionType, ...(() => { const c = factsForDisruption(facts, p.disruptionType ?? facts.disruptionType); return { noticeMinutesBeforeDeparture: c.noticeMinutesBeforeDeparture, missedConnectionSameTicket: c.missedConnectionSameTicket, alternateOffered: c.alternateOffered, alternateDepartureAfterOriginalMinutes: c.alternateDepartureAfterOriginalMinutes, passengerAcceptsAlternate: c.passengerAcceptsAlternate, volunteer: c.volunteer, confirmedTicket: c.confirmedTicket, reportedOnTime: c.reportedOnTime, deniedDueOvercapacity: c.deniedDueOvercapacity, bookedConnectingFlights: c.bookedConnectingFlights, deniedFirstLeg: c.deniedFirstLeg, finalArrivalDelayMinutes: c.finalArrivalDelayMinutes, sectorType: c.sectorType, downgradeDistanceKm: c.downgradeDistanceKm, ticketCostInr: c.ticketCostInr, notifiedAt: c.notifiedAt, revisedDepartureAt: c.revisedDepartureAt, revisedCommunicatedAt: c.revisedCommunicatedAt, alternateDepartureAt: c.alternateDepartureAt, finalArrivalScheduledAt: c.finalArrivalScheduledAt, finalArrivalActualAt: c.finalArrivalActualAt }; })(),
+                // A parsed delay only counts for a delayed scenario.
+                // Never revive the previous delayHours when re-reading
+                // changes the disruption away from delayed (the
+                // normaliser's null must stand), and only keep the
+                // entered estimate when we were already delayed.
+                delayHours: p.disruptionType === "delayed" ? (p.delayHours ?? (facts.disruptionType === "delayed" ? facts.delayHours : null)) : null,
                 reasonCategory: p.reasonCategory !== "unknown" ? p.reasonCategory : facts.reasonCategory,
                 reasonText: p.reasonText || facts.reasonText, fareInr: p.fareInr ?? facts.fareInr });
                 setEvidence(scrubPanicText(evidence)); setScenarioChosen(true); }}>

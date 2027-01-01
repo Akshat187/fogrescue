@@ -445,4 +445,7 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   (schema/insert/rowToFacts/export; draft autosave carries them in
   facts, parent No/Not sure and scenario switch clear them);
   pre-0016 cases reopen with nulls. Switching scenario strips stale
-  hidden exact facts (factsForDisruption). No rules change.
+  hidden exact facts (factsForDisruption); sector/downgrade toggles
+  clear downgrade distance + ticket cost in state (ticket cost is
+  downgrade-only), and evidence re-read never revives a previous
+  delayHours when the parsed disruption is not delayed. No rules change.

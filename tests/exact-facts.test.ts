@@ -200,6 +200,11 @@ test("wall-clock maths ignores browser timezone; stale facts stripped on switch"
   const noDowngrade = factsForDisruption({ ...base, downgraded: false } as any, "cancelled");
   assert.equal(noDowngrade.sectorType, null);
   assert.equal(noDowngrade.downgradeDistanceKm, null);
+  assert.equal(noDowngrade.ticketCostInr, null);
+  const unsureDowngrade = factsForDisruption({ ...base, downgraded: null } as any, "delayed");
+  assert.equal(unsureDowngrade.downgradeDistanceKm, null);
+  assert.equal(unsureDowngrade.ticketCostInr, null);
+  assert.equal(unsureDowngrade.sectorType, "international");
 });
 
 test("wall-clock strict validation: no normalisation of impossible times", () => {
@@ -255,10 +260,12 @@ test("API rejects impossible source timestamps, accepts valid ones", async () =>
         bad,
       );
     }
-    const ok = (await dispatchAction(Actions, guest, "checkRights", {
-      ...base, notifiedAt: "2026-12-18T23:59", evidenceText: "", pnr: "", passengerName: "", contactEmail: "",
-    })) as any;
-    assert.ok(ok.verdict.headline);
+    for (const good of ["2026-12-18T00:00", "2026-12-18T23:59"]) {
+      const ok = (await dispatchAction(Actions, guest, "checkRights", {
+        ...base, notifiedAt: good, evidenceText: "", pnr: "", passengerName: "", contactEmail: "",
+      })) as any;
+      assert.ok(ok.verdict.headline, good);
+    }
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });
