@@ -445,16 +445,10 @@ test("consent: real PNR, name, email and password fields send no value or field 
     { locator: page.getByLabel("Your email or phone"), value: "private.email@example.test" },
     { locator: page.getByLabel("PNR"), value: "PRIVATEPNR123" },
   ];
-  await page.goto("/login");
-  const password = page.getByLabel("Password");
-  await expect(password).toBeVisible();
-  fields.push({ locator: password, value: "PRIVATE_PASSWORD_123" });
-
   for (const item of fields) await expect(item.locator).toHaveAttribute("data-private", "true");
   await expect.poll(() => eventRequests(requests).length).toBeGreaterThan(0);
-  const before = eventBodies(requests);
   const counts = (body: string) => ["keyboard", "input", "paste"].map((type) => body.split(`"type":"${type}"`).length - 1);
-  const beforeCounts = counts(before);
+  const beforeCounts = counts(eventBodies(requests));
 
   for (const item of fields) {
     await item.locator.click({ force: true });
@@ -473,4 +467,25 @@ test("consent: real PNR, name, email and password fields send no value or field 
     expect(after).not.toContain(item.value + "_PROGRAMMATIC");
   }
   expect(counts(after)).toEqual(beforeCounts);
+
+  // Password is tested on its actual login page after navigation so the
+  // prior PNR/name/email locators remain attached during their assertions.
+  await page.goto("/login");
+  const password = page.getByLabel("Password");
+  await expect(password).toBeVisible();
+  await expect(password).toHaveAttribute("data-private", "true");
+  const passwordBefore = counts(eventBodies(requests));
+  await password.click({ force: true });
+  await password.pressSequentially("PRIVATE_PASSWORD_123");
+  await password.evaluate((element) => {
+    const target = element as HTMLInputElement;
+    target.value = "PRIVATE_PASSWORD_123_PROGRAMMATIC";
+    target.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste", data: "PRIVATE_PASSWORD_123" }));
+    target.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(900);
+  const passwordAfter = eventBodies(requests);
+  expect(passwordAfter).not.toContain("PRIVATE_PASSWORD_123");
+  expect(passwordAfter).not.toContain("PRIVATE_PASSWORD_123_PROGRAMMATIC");
+  expect(counts(passwordAfter)).toEqual(passwordBefore);
 });
