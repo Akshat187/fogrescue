@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 // the SDK was redeployed the same day. SRI IS pinned: the server
 // emits integrity meta only for the exact production origin (verified
 // sha256 base64 Se7wIMW4+dFRSw4kxGzK3poVsQsYzLRDQHOvPTDqyxg=; live
-// CORS Access-Control-Allow-Origin: * allows crossOrigin="anonymous")
+// CORS exact-origin allowlist includes the FogRescue production origin, allowing crossOrigin="anonymous")
 // or an injected test-fixture hash for a non-production origin. No
 // valid integrity meta = this loader fails closed and loads nothing,
 // so a future SDK deploy cannot silently change collected code: it
