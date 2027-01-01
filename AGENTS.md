@@ -467,7 +467,7 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   origin https://sentineltrace.4.188.117.135.sslip.io (env cannot
   override); non-prod fixture origin needs injected
   SENTINELTRACE_TEST_SCRIPT_INTEGRITY, absent/invalid = client fails
-  closed. Cache-bust v=1.4.6. Payload: tab/session/page-visit/
+  closed. The v=1.4.6 query is only a cache-buster; SRI SHA-256 is the content pin. Payload: tab/session/page-visit/
   previous-visit/pending-previous-visit/visitor/journey/site IDs,
   hostname/origin, page+referrer paths (no query/hash), visibility,
   timing/duration, behaviour positions/categories/trusted flags,
