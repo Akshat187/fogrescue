@@ -23,7 +23,7 @@ import { useEffect, useRef, useState } from "react";
 // valid integrity meta = this loader fails closed and loads nothing,
 // so a future SDK deploy cannot silently change collected code: it
 // stops telemetry until version+length+hash are re-verified and the
-// pin updated. Cache-bust pins v=1.4.6.
+// pin updated. The v=1.4.6 query is only a cache-buster; the SRI SHA-256 integrity attribute is the content pin.
 // Payload audit (served SDK v1.4.6): tab, session/page-visit,
 // previous-visit, pending-previous-visit, visitor, journey and site IDs; hostname/origin, page
 // and referrer paths (no query/hash), visibility and timing/duration;
