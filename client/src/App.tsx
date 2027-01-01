@@ -3463,11 +3463,11 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
     privacy: {
       title: "Privacy policy",
       intro:
-        "FogRescue is a personal casework tool. This page says exactly what is stored, why, and how you stay in control of it. Last updated 12 December 2026.",
+        "FogRescue is a personal casework tool. This page says exactly what is stored, why, and how you stay in control of it. Last updated 1 January 2027.",
       blocks: [
         [
           "What is stored",
-          "When you save a case, FogRescue stores the details you entered: flight facts (airline, flight, route, date), the airline message you pasted as evidence, your verdict and claim letter, timeline notes, and — only if you type them — your PNR, name, and email/phone for the letter signature. Nothing is collected in the background, and the rights check itself can be used without saving anything.",
+          "When you save a case, FogRescue stores the details you entered: flight facts (airline, flight, route, date), the airline message you pasted as evidence, your verdict and claim letter, timeline notes, and — only if you type them — your PNR, name, and email/phone for the letter signature. The rights check itself can be used without saving anything. Optional bot-detection telemetry is off unless you accept it (see below).",
         ],
         [
           "How your cases are protected",
@@ -3486,8 +3486,12 @@ function LegalPage({ section }: { section: "privacy" | "terms" | "disclaimer" })
           "Cases marked resolved or closed are automatically deleted after the retention period (180 days by default; the operator may set 90 days) from their last update, together with their PNR, evidence, and timeline. Open cases are kept while you are still working on them. The case page shows the exact deletion date for a finished case, and you can delete any case yourself at any time.",
         ],
         [
+          "Optional bot-detection telemetry (SentinelTrace)",
+          "FogRescue does not load the SentinelTrace script or send any telemetry unless you press Accept on the telemetry banner. If you accept, SentinelTrace records mouse, scroll and click positions, keyboard timing and input-length changes (never what you type, and never passwords), the page path without query or hash, browser/device signals, and visitor/journey IDs, so the site owner can tell people from bots and AI agents. It never receives your PNR, name, email, phone, evidence text, or case details. If you reject, nothing is loaded or sent. You can change your mind at any time with the Bot-detection telemetry button: turning it off stops later collection and clears the visitor/journey identifiers in your browser; telemetry already sent before you turned it off is not recalled.",
+        ],
+        [
           "Usage counts",
-          "FogRescue counts product events — for example how many rights checks ran or cases were created — so the site owner can see usage and keep the AI safety caps tuned. These counts store only the event type and time: never your PNR, name, message text, or which case an event belonged to. There are no advertising trackers.",
+          "FogRescue counts product events — for example how many rights checks ran or cases were created — so the site owner can see usage and keep the AI safety caps tuned. These counts store only the event type and time: never your PNR, name, message text, or which case an event belonged to. There are no advertising trackers; the only optional telemetry is the consent-gated SentinelTrace described above.",
         ],
         [
           "AI processing",
