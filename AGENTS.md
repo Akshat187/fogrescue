@@ -462,7 +462,7 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   evidence re-fetched 1 Jan 2027: served SDK v1.4.6, 50,610 bytes,
   sha256 49eef020c5b8f9d1514b0e24c46ccade9a15b10b18ccb4434073af3d30eacb18
   (SRI sha256-Se7wIMW4+dFRSw4kxGzK3poVsQsYzLRDQHOvPTDqyxg=), CORS
-  Access-Control-Allow-Origin: * so loader sets integrity +
+  exact-origin CORS allowlist includes FogRescue production origin, so loader sets integrity +
   crossOrigin="anonymous". Server emits that pin ONLY for exact prod
   origin https://sentineltrace.4.188.117.135.sslip.io (env cannot
   override); non-prod fixture origin needs injected
