@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { SENTINEL_FIXTURE_BODY, SENTINEL_TEST_KEY } from "./sentinel-fixture";
 
 // P0-5 consent gate: the external sentinel.js script must not be
 // fetched, and no telemetry event sent, before explicit opt-in.
@@ -8,13 +9,16 @@ import { test, expect, type Page } from "@playwright/test";
 // mouse/scroll/click/keyboard/input/paste metadata, a periodic flush
 // posts queued metadata (never field values), pagehide queues a final
 // sendBeacon only while granted, decline clears pending events and
-// stored visitor/tab/journey IDs and blocks later flushes/beacons but
-// keeps the page-visit/session and journey IDs in memory (same-page
-// re-grant reuses those two and mints new visitor/tab IDs), and
+// stored visitor/tab/journey/previous/pending IDs and blocks later
+// flushes/beacons but keeps page-visit/session, journey,
+// previous-visit and pending-previous-visit IDs in memory (same-page
+// re-grant reuses/sends those and mints new visitor/tab IDs), and
+// password/data-private fields are excluded from keyboard/input/paste
+// metadata, and
 // re-grant reuses the already-loaded SDK instead of fetching it again.
 // The flush interval is shortened for tests; no real endpoint is
 // contacted.
-const KEY = "ws_sentinel_consent_site_playwright_test";
+const KEY = SENTINEL_TEST_KEY;
 
 type CapturedRequest = { url: string; body: string };
 
@@ -29,141 +33,8 @@ async function interceptSentinel(page: Page, opts: { scriptDelayMs?: number } = 
       if (opts.scriptDelayMs && ++scriptFetches === 1) await new Promise((r) => setTimeout(r, opts.scriptDelayMs));
       await route.fulfill({
         contentType: "text/javascript",
-        body: `
-          (function () {
-            var key = "${KEY}";
-            var stub = {
-              granted: (function(){ try { return localStorage.getItem(key) === "granted"; } catch(e){ return false; } })(),
-              grants: 0,
-              declines: 0,
-              listenersAttached: false,
-              pending: [],
-              visitorId: "visitor-fixture-1",
-              journeyId: "journey-fixture",
-              tabId: "tab-fixture-1",
-              sessionId: "session-fixture",
-              idCounter: 1,
-              beacons: 0,
-            };
-            window.__sentinelStub = stub;
-            function queue(type, metadata) {
-              if (!stub.granted) return;
-              stub.pending.push(Object.assign({ type: type, t: Date.now() }, metadata || {}));
-            }
-            function flush() {
-              if (!stub.granted || stub.pending.length === 0) return;
-              var events = stub.pending.splice(0, stub.pending.length);
-              fetch("https://sentinel.example.test/api/v1/sessions", {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify({
-                  site_id: "site_playwright_test",
-                  visitor_id: stub.visitorId,
-                  journey_id: stub.journeyId,
-                  tab_id: stub.tabId,
-                  session_id: stub.sessionId,
-                  page_path: location.pathname,
-                  page_url: location.origin + location.pathname,
-                  referrer_path: document.referrer ? new URL(document.referrer).pathname : "",
-                  visibility_state: document.visibilityState,
-                  browser_signals: { pointer_type: "mouse", device_pixel_ratio: window.devicePixelRatio || 1 },
-                  events: events,
-                }),
-              }).catch(function () {});
-            }
-            function attachListeners() {
-              if (stub.listenersAttached) return;
-              stub.listenersAttached = true;
-              window.addEventListener("mousemove", function (e) {
-                queue("mouse", { x: e.clientX, y: e.clientY, is_trusted: Boolean(e.isTrusted) });
-              }, { passive: true });
-              window.addEventListener("scroll", function () {
-                queue("scroll", { scroll_y: Math.round(window.scrollY) });
-              }, { passive: true });
-              window.addEventListener("click", function (e) {
-                queue("click", {
-                  x: e.clientX,
-                  y: e.clientY,
-                  target_category: e.target && e.target.closest && e.target.closest("button") ? "button" : "general",
-                  is_trusted: Boolean(e.isTrusted),
-                });
-              }, { passive: true, capture: true });
-              window.addEventListener("keydown", function (e) {
-                queue("keyboard", { phase: "down", is_trusted: Boolean(e.isTrusted), is_paste: false });
-              }, { passive: true, capture: true });
-              window.addEventListener("keyup", function (e) {
-                queue("keyboard", { phase: "up", is_trusted: Boolean(e.isTrusted), is_paste: false });
-              }, { passive: true, capture: true });
-              document.addEventListener("beforeinput", function (e) {
-                queue("input", {
-                  input_type: e.inputType || "",
-                  is_paste: Boolean(e.inputType && e.inputType.toLowerCase().includes("paste")),
-                  is_trusted: Boolean(e.isTrusted),
-                  length_delta: typeof e.data === "string" ? e.data.length : 0,
-                });
-              }, { passive: true, capture: true });
-              document.addEventListener("input", function (e) {
-                queue("input", {
-                  input_type: e.inputType || "synthetic_value_set",
-                  is_paste: Boolean(e.inputType && e.inputType.toLowerCase().includes("paste")),
-                  is_trusted: Boolean(e.isTrusted),
-                  is_programmatic: !e.isTrusted,
-                  length_delta: e.target && typeof e.target.value === "string" ? e.target.value.length : 0,
-                });
-              }, { passive: true, capture: true });
-              window.addEventListener("paste", function (e) {
-                queue("paste", { is_paste: true, is_trusted: Boolean(e.isTrusted) });
-              }, { passive: true, capture: true });
-              window.addEventListener("popstate", function () {
-                queue("page_view", { page_path: location.pathname });
-              });
-              setInterval(flush, 250);
-            }
-            window.addEventListener("pagehide", function () {
-              if (!stub.granted) return;
-              var events = stub.pending.splice(0, stub.pending.length);
-              stub.beacons++;
-              var body = JSON.stringify({
-                transport: "beacon", final: true,
-                site_id: "site_playwright_test",
-                visitor_id: stub.visitorId, journey_id: stub.journeyId,
-                tab_id: stub.tabId, session_id: stub.sessionId,
-                page_path: location.pathname, events: events,
-              });
-              if (navigator.sendBeacon) navigator.sendBeacon("https://sentinel.example.test/api/v1/sessions", new Blob([body], { type: "application/json" }));
-            });
-            window.Sentinel = {
-              grantConsent: function () {
-                stub.granted = true;
-                stub.grants++;
-                if (!stub.visitorId) { stub.idCounter++; stub.visitorId = "visitor-fixture-" + stub.idCounter; }
-                if (!stub.tabId) stub.tabId = "tab-fixture-" + stub.idCounter;
-                try { localStorage.setItem(key, "granted"); } catch(e) {}
-                attachListeners();
-                queue("page_view", { page_path: location.pathname });
-                flush();
-              },
-              declineConsent: function () {
-                // Actual SDK: stored visitor/tab/journey IDs removed,
-                // visitor/tab memory cleared, pending cleared; the
-                // page-visit/session and journey IDs stay in memory.
-                stub.granted = false;
-                stub.declines++;
-                stub.pending = [];
-                stub.visitorId = "";
-                stub.tabId = "";
-                try {
-                  localStorage.setItem(key, "declined");
-                  localStorage.removeItem("ws_visitor_id");
-                  sessionStorage.removeItem("ws_tab_id");
-                  sessionStorage.removeItem("ws_journey_id");
-                } catch(e) {}
-              },
-              flush: flush,
-            };
-            if (stub.granted) window.Sentinel.grantConsent();
-          })();
-        `,
+        headers: { "access-control-allow-origin": "*" },
+        body: SENTINEL_FIXTURE_BODY,
       });
     } else {
       await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
@@ -187,11 +58,11 @@ async function interact(page: Page) {
     window.dispatchEvent(new Event("scroll"));
   });
   await page.getByRole("heading").first().click({ position: { x: 20, y: 10 }, force: true });
-  const field = page.locator("textarea").first();
+  const field = page.locator('input:not([data-private="true"])').first();
   await field.click({ force: true });
   await field.pressSequentially("DO_NOT_SEND_123");
   await field.evaluate((element) => {
-    const target = element as HTMLTextAreaElement;
+    const target = element as HTMLInputElement;
     target.value = "DO_NOT_SEND_123456";
     target.dispatchEvent(
       new InputEvent("input", {
@@ -223,7 +94,7 @@ async function stubState(page: Page) {
           grants: number;
           declines: number;
           pending: unknown[];
-          visitorId: string; journeyId: string; tabId: string; sessionId: string; beacons: number;
+          visitorId: string; journeyId: string; tabId: string; sessionId: string; previousVisitId: string; pendingPreviousVisitId: string; beacons: number;
         };
       }
     ).__sentinelStub;
@@ -234,7 +105,7 @@ async function stubState(page: Page) {
           declines: stub.declines,
           pending: stub.pending.length,
           visitorId: stub.visitorId, journeyId: stub.journeyId,
-          tabId: stub.tabId, sessionId: stub.sessionId, beacons: stub.beacons,
+          tabId: stub.tabId, sessionId: stub.sessionId, previousVisitId: stub.previousVisitId, pendingPreviousVisitId: stub.pendingPreviousVisitId, beacons: stub.beacons,
         }
       : null;
   });
@@ -246,7 +117,7 @@ test("consent: fresh visitor fetches no script and sends no event", async ({ pag
   await expect(
     page.getByRole("dialog", { name: /Optional bot-detection telemetry consent/ }),
   ).toBeVisible();
-  await expect(page.getByText(/tab, session\/page-visit, previous-visit/)).toBeVisible();
+  await expect(page.getByText(/tab, session\/page-visit, previous-visit, pending-previous-visit/)).toBeVisible();
   await expect(page.getByText(/beacon already queued, may still arrive/)).toBeVisible();
   await interact(page);
   await page.waitForTimeout(800);
@@ -299,6 +170,8 @@ test("consent: seeded old granted choice loads once and sends interaction teleme
     expect(bodies).toContain(`"type":"${type}"`);
   }
   expect(bodies).not.toContain("DO_NOT_SEND");
+  expect(bodies).toContain('"previous_visit_id":"previous-visit-fixture"');
+  expect(bodies).toContain('"pending_previous_visit_id":"pending-previous-visit-fixture"');
 });
 
 test("consent: accept loads once, SPA navigation does not refetch, reload loads once", async ({ page }) => {
@@ -348,6 +221,9 @@ test("consent: revoke without reload stops flushes; same-page re-accept does not
   expect(revoked?.tabId).toBe("");
   expect(revoked?.journeyId).toBe("journey-fixture");
   expect(revoked?.sessionId).toBe("session-fixture");
+  expect(revoked?.previousVisitId).toBe("previous-visit-fixture");
+  expect(revoked?.pendingPreviousVisitId).toBe("pending-previous-visit-fixture");
+  expect(await page.evaluate(() => [sessionStorage.getItem("ws_prev_visit_id"), sessionStorage.getItem("ws_pending_prev_visit_id")])).toEqual([null, null]);
   // Pagehide after revoke queues no beacon.
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await page.waitForTimeout(500);
@@ -371,9 +247,13 @@ test("consent: revoke without reload stops flushes; same-page re-accept does not
   expect(scriptRequests(requests)).toHaveLength(1);
   const regranted = await stubState(page);
   expect(regranted?.grants).toBeGreaterThanOrEqual(2);
-  // Same-page re-accept: journey/session reused, visitor/tab newly minted.
+  // Same-page re-accept: journey/session/previous/pending reused and
+  // sent again, visitor/tab newly minted.
   expect(regranted?.journeyId).toBe("journey-fixture");
   expect(regranted?.sessionId).toBe("session-fixture");
+  expect(regranted?.previousVisitId).toBe("previous-visit-fixture");
+  expect(regranted?.pendingPreviousVisitId).toBe("pending-previous-visit-fixture");
+  await expect.poll(() => eventBodies(requests).split("pending-previous-visit-fixture").length).toBeGreaterThan(2);
   expect(regranted?.visitorId).toBe("visitor-fixture-2");
   expect(regranted?.tabId).toBe("tab-fixture-2");
   await interact(page);
@@ -499,4 +379,29 @@ test("consent: storage unavailable honours accept/reject in memory only", async 
   await expect(page.getByRole("dialog", { name: /Optional bot-detection/ })).toBeVisible();
   await page.waitForTimeout(600);
   expect(requests).toHaveLength(before);
+});
+
+test("consent: private PNR/evidence field sends no value or field metadata", async ({ page }) => {
+  const requests = await interceptSentinel(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Accept telemetry" }).click();
+  await expect.poll(() => scriptRequests(requests).length).toBe(1);
+  await expect.poll(() => eventRequests(requests).length).toBeGreaterThanOrEqual(1);
+  const field = page.locator("#sms-input");
+  await expect(field).toHaveAttribute("data-private", "true");
+  const before = eventBodies(requests);
+  const counts = (body: string) => ["keyboard", "input", "paste"].map((type) => body.split(`"type":"${type}"`).length - 1);
+  const beforeCounts = counts(before);
+  await field.click({ force: true });
+  await field.pressSequentially("PNRSECRET123");
+  await field.evaluate((element) => {
+    const target = element as HTMLTextAreaElement;
+    target.value = "PNRSECRET123456";
+    target.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste", data: "456" }));
+    target.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(800);
+  const after = eventBodies(requests);
+  expect(after).not.toContain("PNRSECRET");
+  expect(counts(after)).toEqual(beforeCounts);
 });

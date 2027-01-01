@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { buildSha, createFogRescueServer, injectSentinel, sentinelOrigin } from "../server/src/index.js";
+import { buildSha, createFogRescueServer, injectSentinel, sentinelIntegrity, sentinelOrigin, SENTINEL_PROD_INTEGRITY, SENTINEL_PROD_ORIGIN } from "../server/src/index.js";
 import { createDatabase } from "../server/src/runtime.js";
 
 const HTML = "<html><head></head><body></body></html>";
@@ -10,6 +10,7 @@ const ENV_KEYS = [
   "SENTINELTRACE_ORIGIN",
   "SENTINELTRACE_SITE_ID",
   "SENTINELTRACE_VERIFICATION_TOKEN",
+  "SENTINELTRACE_TEST_SCRIPT_INTEGRITY",
   "FOGRESCUE_BUILD_SHA",
 ] as const;
 
@@ -54,6 +55,7 @@ test("SentinelTrace origin: valid HTTPS origin injects config only, no script fe
   clearEnv();
   process.env.SENTINELTRACE_ORIGIN = "https://sentineltrace.example.com";
   process.env.SENTINELTRACE_SITE_ID = "site_test123";
+  process.env.SENTINELTRACE_TEST_SCRIPT_INTEGRITY = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
   try {
     assert.equal(sentinelOrigin(), "https://sentineltrace.example.com");
     const html = injectSentinel(HTML);
@@ -147,5 +149,38 @@ test("build SHA: /healthz exposes validated FOGRESCUE_BUILD_SHA only", async () 
     server.close();
     clearEnv();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("SentinelTrace SRI: exact prod origin pinned, test hash only off-prod", () => {
+  clearEnv();
+  process.env.SENTINELTRACE_SITE_ID = "site_test123";
+  try {
+    // Exact production origin always gets the verified pin, even if a
+    // test-hash env tries to override it.
+    process.env.SENTINELTRACE_ORIGIN = SENTINEL_PROD_ORIGIN;
+    process.env.SENTINELTRACE_TEST_SCRIPT_INTEGRITY = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    assert.equal(sentinelIntegrity(SENTINEL_PROD_ORIGIN), SENTINEL_PROD_INTEGRITY);
+    assert.ok(injectSentinel(HTML).includes(`<meta name="fogrescue-sentinel-integrity" content="${SENTINEL_PROD_INTEGRITY}" />`));
+
+    // Non-prod origin without injected test hash: no config at all
+    // (client fails closed), never an unpinned load.
+    process.env.SENTINELTRACE_ORIGIN = "https://sentinel.example.test";
+    delete process.env.SENTINELTRACE_TEST_SCRIPT_INTEGRITY;
+    assert.equal(sentinelIntegrity("https://sentinel.example.test"), null);
+    assert.ok(!injectSentinel(HTML).includes("fogrescue-sentinel-origin"));
+
+    // Injected valid test hash is honoured only off-prod.
+    const testHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    process.env.SENTINELTRACE_TEST_SCRIPT_INTEGRITY = testHash;
+    assert.equal(sentinelIntegrity("https://sentinel.example.test"), testHash);
+    assert.ok(injectSentinel(HTML).includes(`content="${testHash}"`));
+
+    // Invalid test hash fails closed.
+    process.env.SENTINELTRACE_TEST_SCRIPT_INTEGRITY = "sha256-not-valid";
+    assert.equal(sentinelIntegrity("https://sentinel.example.test"), null);
+    assert.ok(!injectSentinel(HTML).includes("fogrescue-sentinel-integrity"));
+  } finally {
+    clearEnv();
   }
 });

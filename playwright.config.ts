@@ -8,6 +8,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { SENTINEL_FIXTURE_INTEGRITY } from "./e2e-browser/sentinel-fixture";
 
 const PORT = 18788;
 const dbPath = join(process.env.TMPDIR ?? tmpdir(), `fogrescue-playwright-${process.pid}.db`);
@@ -57,6 +58,9 @@ export default defineConfig({
       // real telemetry endpoint is ever contacted by tests.
       SENTINELTRACE_ORIGIN: "https://sentinel.example.test",
       SENTINELTRACE_SITE_ID: "site_playwright_test",
+      // Test-only SRI hash of the exact route-intercepted fixture bytes.
+      // Server ignores this for the exact production origin.
+      SENTINELTRACE_TEST_SCRIPT_INTEGRITY: SENTINEL_FIXTURE_INTEGRITY,
     },
   },
 });

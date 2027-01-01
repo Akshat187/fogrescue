@@ -15,18 +15,25 @@ import { useEffect, useRef, useState } from "react";
 // byte-identical to apps/web/public/sentinel.js at SentinelTrace main
 // 8257265. It is NOT the earlier 25c9f55 build (v1.4.5, sha256
 // c30a644cfffc505f1c64e333613a0374470222c05edfc8c7854ccbcc00a11db3):
-// the SDK was redeployed the same day, which is exactly why no SRI
-// hash pin is used — /sentinel.js is a mutable URL on a separate
-// deploy cadence, so a hash pin would silently break telemetry on
-// the next SDK deploy (and the test fixture origin could never match
-// it). The cache-bust pins v=1.4.6; re-verify served version+hash and
-// update this audit before deploying against a newer SDK.
+// the SDK was redeployed the same day. SRI IS pinned: the server
+// emits integrity meta only for the exact production origin (verified
+// sha256 base64 Se7wIMW4+dFRSw4kxGzK3poVsQsYzLRDQHOvPTDqyxg=; live
+// CORS Access-Control-Allow-Origin: * allows crossOrigin="anonymous")
+// or an injected test-fixture hash for a non-production origin. No
+// valid integrity meta = this loader fails closed and loads nothing,
+// so a future SDK deploy cannot silently change collected code: it
+// stops telemetry until version+length+hash are re-verified and the
+// pin updated. Cache-bust pins v=1.4.6.
 // Payload audit (served SDK v1.4.6): tab, session/page-visit,
-// previous-visit, visitor, journey and site IDs; hostname/origin, page
+// previous-visit, pending-previous-visit, visitor, journey and site IDs; hostname/origin, page
 // and referrer paths (no query/hash), visibility and timing/duration;
 // mouse/scroll/click positions, click category and trusted flags;
 // keyboard timing/hold/interval; input metadata (type, paste,
-// trusted/programmatic flags and length change); browser/device signals
+// trusted/programmatic flags and length change) for ordinary fields
+// only — password and data-private="true" fields (PNR/name/email/
+// phone/evidence) are excluded from keyboard/input/paste metadata
+// too, while general mouse/scroll/click position/category may still
+// be sent; field values are never sent for any field; browser/device signals
 // (user agent, platform, language, screen/viewport, touch, hardware
 // concurrency, timezone offset, webdriver, pointer type and device
 // pixel ratio); the receiving server also sees the request IP address,
@@ -34,9 +41,11 @@ import { useEffect, useRef, useState } from "react";
 // sendBeacon payload. Never typed characters or field values,
 // passwords, form text, PNR, name, email, phone, evidence text or case
 // details. declineConsent clears pending events, removes the stored
-// visitor/tab/journey IDs and blocks later sends, but the current
-// page-visit/session and journey IDs stay in memory (re-accepting on
-// the same page may reuse them, with new visitor/tab IDs), and it
+// visitor/tab/journey/previous-visit/pending-previous-visit IDs and
+// blocks later sends, but the current page-visit/session, journey,
+// previous-visit and pending-previous-visit IDs stay in memory
+// (re-accepting on the same page may reuse/send them again, with new
+// visitor/tab IDs), and it
 // cannot recall a request already in flight or a beacon already
 // queued.
 type Choice = "granted" | "declined" | null;
@@ -50,21 +59,24 @@ declare global {
   }
 }
 
-function readConfig(): { origin: string; siteId: string } | null {
+function readConfig(): { origin: string; siteId: string; integrity: string } | null {
   const origin = document
     .querySelector('meta[name="fogrescue-sentinel-origin"]')
     ?.getAttribute("content");
   const siteId = document
     .querySelector('meta[name="fogrescue-sentinel-site-id"]')
     ?.getAttribute("content");
-  if (!origin || !siteId) return null;
+  const integrity = document
+    .querySelector('meta[name="fogrescue-sentinel-integrity"]')
+    ?.getAttribute("content");
+  if (!origin || !siteId || !integrity || !/^sha256-[A-Za-z0-9+/]{43}=$/.test(integrity)) return null;
   try {
     const url = new URL(origin);
     if (url.protocol !== "https:" || url.origin !== origin) return null;
   } catch {
     return null;
   }
-  return { origin, siteId };
+  return { origin, siteId, integrity };
 }
 
 function readChoice(key: string): Choice {
@@ -105,6 +117,8 @@ export function SentinelConsent() {
     // and never issue a second request.
     script.src = `${config.origin}/sentinel.js?v=1.4.6${loadAttempt.current ? `&retry=${loadAttempt.current}` : ""}`;
     script.async = true;
+    script.integrity = config.integrity;
+    script.crossOrigin = "anonymous";
     script.dataset.fogrescueSentinel = "true";
     script.dataset.siteId = config.siteId;
     script.dataset.task = "general";
@@ -200,26 +214,33 @@ export function SentinelConsent() {
           <p className="mt-1">
             FogRescue will not load SentinelTrace or send any telemetry
             unless you accept. If you accept, SentinelTrace sends tab,
-            session/page-visit, previous-visit, visitor, journey and site
+            session/page-visit, previous-visit, pending-previous-visit, visitor, journey and site
             IDs; this site&apos;s hostname/origin, page and referrer paths
             (without query or hash), tab visibility and timing/duration;
             mouse, scroll and click positions, click category and whether
             events were trusted; keyboard timing; and input metadata such
             as input type, paste/trusted/programmatic flags and length
-            changes. It also sends browser/device signals such as user
+            changes for ordinary fields. Field values are never sent.
+            Password fields and fields marked private for PNR, name,
+            email, phone or evidence are excluded from keyboard, input
+            and paste metadata too; general mouse, scroll and click
+            position/category may still be sent. It also sends browser/device signals such as user
             agent, platform, language, screen/viewport size, touch,
             hardware concurrency, timezone offset, webdriver status,
             pointer type (mouse, touch or pen) and device pixel ratio.
             The receiving server also sees your IP address, as with any
             web request, and closing or leaving the page may queue a
-            final beacon payload. Field values are not sent: never what
-            you type, and never passwords. It never receives your PNR,
+            final beacon payload — never what you type, and never
+            passwords. It never receives your PNR,
             name, email, phone, evidence text or case details. Turning
             telemetry off clears pending events, removes the stored
-            visitor, tab and journey identifiers and stops later
-            collection; the current page-visit and journey identifiers
-            remain in memory only and may be reused if you turn it back
-            on on this page. A request already in flight, or a beacon
+            visitor, tab, journey, previous-visit and
+            pending-previous-visit identifiers and stops later
+            collection; the current page-visit, journey,
+            previous-visit and pending-previous-visit identifiers
+            remain in memory only and may be reused and sent again if
+            you turn it back on on this page (with new visitor and tab
+            identifiers). A request already in flight, or a beacon
             already queued, may still arrive. Rejecting
             does not affect FogRescue.{" "}
             <a href="/privacy" className="font-semibold underline">

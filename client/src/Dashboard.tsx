@@ -201,6 +201,7 @@ export function DocumentsPanel({ caseId, accessToken }: { caseId: number; access
       </p>
       <label className="mt-4 block text-sm font-bold" htmlFor={`doc-upload-${caseId}`}>Add evidence file</label>
       <input
+        data-private="true"
         id={`doc-upload-${caseId}`}
         type="file"
         accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,application/pdf,image/png,image/jpeg,image/webp,text/plain"
