@@ -2544,10 +2544,10 @@ function CheckRights({
                     <input {...FIELDS.createCase.passengerName} aria-label="Full name as on ticket" data-private="true" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name — this signs your letter" />
                   </Field>
                   <Field label="Your email / phone">
-                    <input data-private="true" {...FIELDS.createCase.contactEmail} aria-label="Your email or phone" data-private="true" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Example only: you@example.com or phone" />
+                    <input {...FIELDS.createCase.contactEmail} aria-label="Your email or phone" data-private="true" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Example only: you@example.com or phone" />
                   </Field>
                   <Field label="PNR">
-                    <input data-private="true" {...FIELDS.createCase.pnr} aria-label="PNR" data-private="true" className={inputCls} value={pnr} onChange={(e) => setPnr(e.target.value.toUpperCase())} placeholder="Example only: X7K2PQ" />
+                    <input {...FIELDS.createCase.pnr} aria-label="PNR" data-private="true" className={inputCls} value={pnr} onChange={(e) => setPnr(e.target.value.toUpperCase())} placeholder="Example only: X7K2PQ" />
                   </Field>
                 </div>
                 <button type="button" disabled={save.isPending || flightDateInvalid || stale || isDemo} onClick={() => save.mutate()} className={cx(btnPrimary, "mt-5")}>
