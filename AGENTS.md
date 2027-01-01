@@ -436,3 +436,16 @@ It must remain buildable from a fresh clone with public npm dependencies only.
   confirmed/reported, sector, downgrade km) decide denied-boarding/
   downgrade/delay bands; absent = generic/uncertain, never guessed.
   UI does not collect exact fields yet. Rules v1.5, verified 1 Jan 2027.
+- Task 4 exact-facts UI (1 Jan 2027): /check collects all 14 exact
+  facts in conditional sections (Yes/No/Not sure = null, never false;
+  date/time inputs derive minutes on airport-local wall-clock values,
+  never browser timezone or passenger maths; revised-communicated time
+  is evidence only, CAR 3.4.2 ambiguity unresolved). Migration 0016
+  nullable columns persist them plus the six source date/times
+  (schema/insert/rowToFacts/export; draft autosave carries them in
+  facts, parent No/Not sure and scenario switch clear them);
+  pre-0016 cases reopen with nulls. Switching scenario strips stale
+  hidden exact facts (factsForDisruption); sector/downgrade toggles
+  clear downgrade distance + ticket cost in state (ticket cost is
+  downgrade-only), and evidence re-read never revives a previous
+  delayHours when the parsed disruption is not delayed. No rules change.

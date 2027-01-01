@@ -37,7 +37,7 @@ test("english follow-up is specific: flight, route, date, choice, fare, clauses"
 });
 
 test("name/PNR/email do not stale verdict; Hindi copy refreshes identity", () => {
-  assert.match(app, /const fingerprint = JSON\.stringify\(\{ facts, evidence \}\)/);
+  assert.match(app, /const fingerprint = JSON\.stringify\(\{ facts: submitFacts, evidence: submitEvidence \}\)/);
   assert.doesNotMatch(app, /fingerprint = JSON\.stringify\(\{ facts, evidence, pnr/);
   assert.match(app, /result\.identity !== identity/);
   assert.match(app, /fresh\.hindiLetter/);

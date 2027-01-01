@@ -837,3 +837,240 @@ test("honest email: mail configured enables register/forgot with delayed-deliver
   await expect(page.getByLabel("Your name")).toBeVisible();
   await expect(page.locator("main")).toContainText(/Reset email can be delayed or fail/);
 });
+
+// Task 4 exact facts (1 Jan 2027): conditional sections, date/time
+// derivation, unknown = null, stale facts stripped on scenario switch.
+async function exactBase(page: any, scenario: string, reason: string) {
+  const tap = async (loc: any) => { await loc.evaluate((e: any) => e.scrollIntoView({ block: "center" })); await loc.click(); };
+  const payloads: any[] = [];
+  page.on("request", (r: any) => {
+    if (r.url().includes("/actions") && r.method() === "POST") {
+      try { const b = JSON.parse(r.postData() ?? "{}"); if (b.action === "checkRights") payloads.push(b.args); } catch { /* ignore */ }
+    }
+  });
+  await page.goto("/check");
+  await tap(page.getByRole("button", { name: scenario, exact: true }));
+  await tap(page.getByRole("button", { name: reason, exact: true }));
+  await page.getByLabel("Airline", { exact: true }).fill("IndiGo");
+  await page.getByLabel("Flight number", { exact: true }).fill("6E-2134");
+  await page.getByLabel("From airport or city").fill("Delhi (DEL)");
+  await page.getByLabel("To airport or city").fill("Hyderabad (HYD)");
+  await page.getByLabel(/Flight date/).fill("18/12/2026");
+  await page.getByLabel("Scheduled departure time").fill("10:00");
+  await page.getByLabel("Flight duration in hours").fill("2.2");
+  const yesNo = async (label: string, answer: string) =>
+    tap(page.getByRole("group", { name: label }).getByRole("button", { name: answer, exact: true }));
+  const submit = async () => {
+    await tap(page.getByRole("button", { name: /Show my rights/ }));
+    await expect(page.locator("main")).toContainText("Entitlement ladder", { timeout: 15_000 });
+    return payloads[payloads.length - 1];
+  };
+  return { tap, yesNo, submit, payloads };
+}
+
+test("exact facts: cancellation notification datetime derives 1440, missed connection", async ({ page }) => {
+  const { yesNo, submit } = await exactBase(page, "Flight cancelled", "Technical");
+  await page.getByLabel("Exact date and time the airline first informed you").fill("2026-12-17T10:00");
+  await yesNo("Did you miss a connecting flight booked on the same ticket?", "Yes");
+  await expect(page.getByLabel("Did you have a confirmed ticket for this flight?")).toHaveCount(0);
+  const args = await submit();
+  expect(args.noticeMinutesBeforeDeparture).toBe(1440);
+  expect(args.missedConnectionSameTicket).toBe(true);
+  expect(args.confirmedTicket).toBeNull();
+  await expect(page.locator("main")).toContainText(/Cash compensation on top of full refund/);
+});
+
+test("exact facts: delay sector, check-in, revised + communicated times", async ({ page }) => {
+  const { tap, yesNo, submit } = await exactBase(page, "Flight delayed", "Technical");
+  await tap(page.getByRole("group", { name: "Domestic or international sector?" }).getByRole("button", { name: /Domestic/ }));
+  await yesNo("Did you check in on time?", "Yes");
+  await page.getByLabel("Revised departure date and time").fill("2026-12-18T17:00");
+  await page.getByLabel("When was the revised time communicated to you").fill("2026-12-18T08:30");
+  const args = await submit();
+  expect(args.sectorType).toBe("domestic");
+  expect(args.checkedIn).toBe(true);
+  expect(args.delayHours).toBe(7);
+  expect(args.evidenceText).toContain("Revised departure communicated to passenger at 2026-12-18 08:30");
+  await expect(page.locator("main")).toContainText(/3\.4\.2/);
+});
+
+test("exact facts: denied boarding eligibility, alternate +61, connection +180", async ({ page }) => {
+  const { yesNo, submit } = await exactBase(page, "Denied boarding", "Overbooking");
+  await page.getByLabel(/One-way basic fare/).fill("3000");
+  await yesNo("Did you have a confirmed ticket for this flight?", "Yes");
+  await yesNo("Did you report at the airport on time?", "Yes");
+  await yesNo("Did you volunteer to give up your seat?", "No");
+  await yesNo("Were you denied because the flight was over capacity / overbooked?", "Yes");
+  await yesNo("Did the airline offer you an alternate flight?", "Yes");
+  await page.getByLabel("Alternate flight departure date and time").fill("2026-12-18T11:01");
+  await yesNo("Did you accept the alternate flight?", "Yes");
+  await yesNo("Were you booked on connecting flights?", "Yes");
+  await yesNo("Were you denied boarding on the first leg?", "Yes");
+  await page.getByLabel("Scheduled final arrival date and time").fill("2026-12-18T15:00");
+  await page.getByLabel("Actual final arrival date and time").fill("2026-12-18T18:00");
+  const args = await submit();
+  expect(args.alternateDepartureAfterOriginalMinutes).toBe(61);
+  expect(args.finalArrivalDelayMinutes).toBe(180);
+  expect(args.deniedDueOvercapacity).toBe(true);
+  expect(args.volunteer).toBe(false);
+  await expect(page.locator("main")).toContainText(/Compensation: 200%/);
+  await expect(page.locator("main")).toContainText(/Missed connection/);
+});
+
+test("exact facts: international downgrade sector, cost and distance", async ({ page }) => {
+  const { tap, yesNo, submit } = await exactBase(page, "Flight cancelled", "Technical");
+  await tap(page.getByRole("button", { name: /Add optional details/ }));
+  await yesNo("Downgraded to a lower class without your choice?", "Yes, downgraded");
+  await tap(page.getByRole("group", { name: "Domestic or international sector?" }).getByRole("button", { name: "International", exact: true }));
+  await page.getByLabel("Full ticket cost including taxes in rupees").fill("20000");
+  await page.getByLabel("Flight distance in kilometres").fill("4500");
+  const args = await submit();
+  expect(args.sectorType).toBe("international");
+  expect(args.downgradeDistanceKm).toBe(4500);
+  expect(args.ticketCostInr).toBe(20000);
+  await expect(page.locator("main")).toContainText(/75%/);
+});
+
+test("exact facts: unknown stays null and switching scenario strips stale answers", async ({ page }) => {
+  const { tap, yesNo, submit } = await exactBase(page, "Denied boarding", "Not told");
+  const group = page.getByRole("group", { name: "Did you have a confirmed ticket for this flight?" });
+  await expect(group.getByRole("button", { name: "Not sure", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await yesNo("Did you have a confirmed ticket for this flight?", "Yes");
+  await yesNo("Were you denied because the flight was over capacity / overbooked?", "Yes");
+  await tap(page.getByRole("button", { name: "Flight cancelled", exact: true }));
+  await expect(page.getByLabel("Exact date and time the airline first informed you")).toBeVisible();
+  const args = await submit();
+  expect(args.disruptionType).toBe("cancelled");
+  expect(args.confirmedTicket).toBeNull();
+  expect(args.deniedDueOvercapacity).toBeNull();
+  expect(args.noticeMinutesBeforeDeparture).toBeNull();
+  expect(args.sectorType).toBeNull();
+});
+
+test("exact facts: draft refresh keeps cancellation, delay and denied date/times", async ({ page }) => {
+  // Cancellation: notified time survives reload and still derives 1440.
+  let ctx = await exactBase(page, "Flight cancelled", "Technical");
+  await page.getByLabel("Exact date and time the airline first informed you").fill("2026-12-17T10:00");
+  await page.reload();
+  await expect(page.getByLabel("Exact date and time the airline first informed you")).toHaveValue("2026-12-17T10:00");
+  let args = await ctx.submit();
+  expect(args.notifiedAt).toBe("2026-12-17T10:00");
+  expect(args.noticeMinutesBeforeDeparture).toBe(1440);
+  // Delay: revised + communicated times survive reload.
+  await page.evaluate(() => localStorage.removeItem("fogrescue-check-draft"));
+  ctx = await exactBase(page, "Flight delayed", "Technical");
+  await page.getByLabel("Revised departure date and time").fill("2026-12-18T17:00");
+  await page.getByLabel("When was the revised time communicated to you").fill("2026-12-18T08:30");
+  await page.reload();
+  await expect(page.getByLabel("Revised departure date and time")).toHaveValue("2026-12-18T17:00");
+  await expect(page.getByLabel("When was the revised time communicated to you")).toHaveValue("2026-12-18T08:30");
+  args = await ctx.submit();
+  expect(args.revisedDepartureAt).toBe("2026-12-18T17:00");
+  expect(args.revisedCommunicatedAt).toBe("2026-12-18T08:30");
+  expect(args.delayHours).toBe(7);
+  // Denied: alternate + final-arrival times survive reload.
+  await page.evaluate(() => localStorage.removeItem("fogrescue-check-draft"));
+  ctx = await exactBase(page, "Denied boarding", "Overbooking");
+  await ctx.yesNo("Did the airline offer you an alternate flight?", "Yes");
+  await page.getByLabel("Alternate flight departure date and time").fill("2026-12-18T11:01");
+  await ctx.yesNo("Were you booked on connecting flights?", "Yes");
+  await page.getByLabel("Scheduled final arrival date and time").fill("2026-12-18T15:00");
+  await page.getByLabel("Actual final arrival date and time").fill("2026-12-18T18:00");
+  await page.reload();
+  await expect(page.getByLabel("Alternate flight departure date and time")).toHaveValue("2026-12-18T11:01");
+  await expect(page.getByLabel("Scheduled final arrival date and time")).toHaveValue("2026-12-18T15:00");
+  await expect(page.getByLabel("Actual final arrival date and time")).toHaveValue("2026-12-18T18:00");
+  args = await ctx.submit();
+  expect(args.alternateDepartureAt).toBe("2026-12-18T11:01");
+  expect(args.alternateDepartureAfterOriginalMinutes).toBe(61);
+  expect(args.finalArrivalDelayMinutes).toBe(180);
+});
+
+test("exact facts: parent No/Not sure clears hidden date/times, no silent revival", async ({ page }) => {
+  const { tap, yesNo, submit } = await exactBase(page, "Denied boarding", "Overbooking");
+  await yesNo("Did the airline offer you an alternate flight?", "Yes");
+  await page.getByLabel("Alternate flight departure date and time").fill("2026-12-18T11:01");
+  await yesNo("Did the airline offer you an alternate flight?", "No");
+  await yesNo("Did the airline offer you an alternate flight?", "Yes");
+  await expect(page.getByLabel("Alternate flight departure date and time")).toHaveValue("");
+  await yesNo("Were you booked on connecting flights?", "Yes");
+  await page.getByLabel("Scheduled final arrival date and time").fill("2026-12-18T15:00");
+  await page.getByLabel("Actual final arrival date and time").fill("2026-12-18T18:00");
+  await yesNo("Were you booked on connecting flights?", "Not sure");
+  await yesNo("Were you booked on connecting flights?", "Yes");
+  await expect(page.getByLabel("Scheduled final arrival date and time")).toHaveValue("");
+  await expect(page.getByLabel("Actual final arrival date and time")).toHaveValue("");
+  const args = await submit();
+  expect(args.alternateDepartureAt).toBeNull();
+  expect(args.alternateDepartureAfterOriginalMinutes).toBeNull();
+  expect(args.finalArrivalScheduledAt).toBeNull();
+  expect(args.finalArrivalDelayMinutes).toBeNull();
+  void tap;
+});
+
+test("exact facts: cancellation to delay to cancellation clears notified time", async ({ page }) => {
+  const { tap, submit } = await exactBase(page, "Flight cancelled", "Technical");
+  await page.getByLabel("Exact date and time the airline first informed you").fill("2026-12-17T10:00");
+  await tap(page.getByRole("button", { name: "Flight delayed", exact: true }));
+  await tap(page.getByRole("button", { name: "Flight cancelled", exact: true }));
+  await expect(page.getByLabel("Exact date and time the airline first informed you")).toHaveValue("");
+  const args = await submit();
+  expect(args.notifiedAt).toBeNull();
+  expect(args.noticeMinutesBeforeDeparture).toBeNull();
+});
+
+test("exact facts: downgrade distance/cost clear in state, no silent revival", async ({ page }) => {
+  const { tap, yesNo, submit } = await exactBase(page, "Flight cancelled", "Technical");
+  const sector = (name: string) =>
+    tap(page.getByRole("group", { name: "Domestic or international sector?" }).getByRole("button", { name, exact: true }));
+  await tap(page.getByRole("button", { name: /Add optional details/ }));
+  await yesNo("Downgraded to a lower class without your choice?", "Yes, downgraded");
+  await sector("International");
+  await page.getByLabel("Full ticket cost including taxes in rupees").fill("20000");
+  await page.getByLabel("Flight distance in kilometres").fill("4500");
+  // International -> Domestic -> International: distance stays blank.
+  await sector("Domestic (within India)");
+  await sector("International");
+  await expect(page.getByLabel("Flight distance in kilometres")).toHaveValue("");
+  // International -> Not sure -> International: distance stays blank.
+  await page.getByLabel("Flight distance in kilometres").fill("4500");
+  await sector("Not sure");
+  await sector("International");
+  await expect(page.getByLabel("Flight distance in kilometres")).toHaveValue("");
+  // Downgraded Yes -> No -> Yes: distance and ticket cost stay blank.
+  await page.getByLabel("Flight distance in kilometres").fill("4500");
+  await yesNo("Downgraded to a lower class without your choice?", "No");
+  await yesNo("Downgraded to a lower class without your choice?", "Yes, downgraded");
+  await expect(page.getByLabel("Full ticket cost including taxes in rupees")).toHaveValue("");
+  await sector("International");
+  await expect(page.getByLabel("Flight distance in kilometres")).toHaveValue("");
+  // Downgraded Yes -> Not sure -> Yes: same clearing.
+  await page.getByLabel("Full ticket cost including taxes in rupees").fill("20000");
+  await page.getByLabel("Flight distance in kilometres").fill("4500");
+  await yesNo("Downgraded to a lower class without your choice?", "Not sure");
+  await yesNo("Downgraded to a lower class without your choice?", "Yes, downgraded");
+  await expect(page.getByLabel("Full ticket cost including taxes in rupees")).toHaveValue("");
+  await sector("International");
+  await expect(page.getByLabel("Flight distance in kilometres")).toHaveValue("");
+  const args = await submit();
+  expect(args.downgradeDistanceKm).toBeNull();
+  expect(args.ticketCostInr).toBeNull();
+});
+
+test("exact facts: re-read evidence to cancellation does not revive old delay", async ({ page }) => {
+  const { tap, submit } = await exactBase(page, "Flight delayed", "Technical");
+  await page.getByLabel("Expected delay in hours").fill("7");
+  await page.getByLabel("Revised departure date and time").fill("2026-12-18T17:00");
+  await page.getByLabel("Airline message evidence").fill(
+    "IndiGo 6E-2134 Delhi (DEL) to Hyderabad (HYD) flight cancelled due to a technical snag.",
+  );
+  await tap(page.getByRole("button", { name: "Re-read this evidence on my device" }));
+  await expect(page.getByLabel("Exact date and time the airline first informed you")).toBeVisible();
+  await tap(page.getByRole("button", { name: "Flight delayed", exact: true }));
+  await expect(page.getByLabel("Expected delay in hours")).toHaveValue("");
+  await expect(page.getByLabel("Revised departure date and time")).toHaveValue("");
+  const args = await submit();
+  expect(args.disruptionType).toBe("delayed");
+  expect(args.delayHours).toBeNull();
+  expect(args.revisedDepartureAt).toBeNull();
+});

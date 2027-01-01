@@ -613,6 +613,30 @@ type Facts = {
   downgraded: boolean | null;
   ticketCostInr: number | null;
   preferredOption: "alternate" | "refund" | "undecided";
+  // Task 4 exact facts: null = not asked / not sure, never assumed.
+  noticeMinutesBeforeDeparture: number | null;
+  missedConnectionSameTicket: boolean | null;
+  alternateOffered: boolean | null;
+  alternateDepartureAfterOriginalMinutes: number | null;
+  passengerAcceptsAlternate: boolean | null;
+  volunteer: boolean | null;
+  confirmedTicket: boolean | null;
+  reportedOnTime: boolean | null;
+  deniedDueOvercapacity: boolean | null;
+  bookedConnectingFlights: boolean | null;
+  deniedFirstLeg: boolean | null;
+  finalArrivalDelayMinutes: number | null;
+  sectorType: "domestic" | "international" | null;
+  downgradeDistanceKm: number | null;
+  // Source date/times entered by the passenger (airport-local wall
+  // clock). Kept inside Facts so the draft autosave, check, save and
+  // reopened case all carry them; null = blank/unknown.
+  notifiedAt: string | null;
+  revisedDepartureAt: string | null;
+  revisedCommunicatedAt: string | null;
+  alternateDepartureAt: string | null;
+  finalArrivalScheduledAt: string | null;
+  finalArrivalActualAt: string | null;
 };
 
 const EMPTY_FACTS: Facts = {
@@ -639,7 +663,102 @@ const EMPTY_FACTS: Facts = {
   downgraded: null,
   ticketCostInr: null,
   preferredOption: "undecided",
+  noticeMinutesBeforeDeparture: null,
+  missedConnectionSameTicket: null,
+  alternateOffered: null,
+  alternateDepartureAfterOriginalMinutes: null,
+  passengerAcceptsAlternate: null,
+  volunteer: null,
+  confirmedTicket: null,
+  reportedOnTime: null,
+  deniedDueOvercapacity: null,
+  bookedConnectingFlights: null,
+  deniedFirstLeg: null,
+  finalArrivalDelayMinutes: null,
+  sectorType: null,
+  downgradeDistanceKm: null,
+  notifiedAt: null,
+  revisedDepartureAt: null,
+  revisedCommunicatedAt: null,
+  alternateDepartureAt: null,
+  finalArrivalScheduledAt: null,
+  finalArrivalActualAt: null,
 };
+
+// Exact-fact time maths (Task 4): passengers enter date/times as shown
+// on their ticket/message (airport-local wall clock). Differences are
+// computed on the wall-clock values themselves, never through the
+// browser timezone, so a phone set to another timezone cannot shift a
+// 24-hour / 1-hour boundary. Passengers never calculate minutes.
+export function wallClockMinutes(value: string): number | null {
+  // Strict, fully anchored: hour 00-23, minute 00-59, real calendar
+  // date, no trailing garbage. "10:60" must never normalise to 11:00
+  // and silently move a legal boundary.
+  const m = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)$/.exec(value.trim());
+  if (!m) return null;
+  const [, y, mo, d, h, mi] = m.map(Number) as unknown as number[];
+  const dt = new Date(Date.UTC(y!, mo! - 1, d!, h!, mi!));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo! - 1 || dt.getUTCDate() !== d) return null;
+  return dt.getTime() / 60000;
+}
+export function scheduledDepartureWall(facts: Pick<Facts, "flightDate" | "departureTime">): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(facts.flightDate) || !/^\d{2}:\d{2}$/.test(facts.departureTime)) return null;
+  return wallClockMinutes(`${facts.flightDate}T${facts.departureTime}`);
+}
+export function minutesBetweenWall(from: string, to: string): number | null {
+  const a = wallClockMinutes(from), b = wallClockMinutes(to);
+  return a == null || b == null ? null : Math.round(b - a);
+}
+// Switching what happened must never submit stale hidden exact facts
+// from the previous scenario (e.g. denied-boarding answers riding
+// along on a cancellation). Sector/distance survive only while a
+// downgrade or delay still makes them relevant.
+export function factsForDisruption(facts: Facts, disruptionType: Facts["disruptionType"]): Facts {
+  const next: Facts = { ...facts, disruptionType };
+  if (disruptionType !== "cancelled") {
+    next.noticeMinutesBeforeDeparture = null;
+    next.missedConnectionSameTicket = null;
+    next.noticeTiming = "unknown";
+    next.notifiedAt = null;
+  }
+  if (disruptionType !== "delayed") {
+    next.delayHours = null;
+    next.revisedDepartureAt = null;
+    next.revisedCommunicatedAt = null;
+  }
+  if (disruptionType !== "denied_boarding") {
+    next.alternateOffered = null;
+    next.alternateDepartureAfterOriginalMinutes = null;
+    next.passengerAcceptsAlternate = null;
+    next.volunteer = null;
+    next.confirmedTicket = null;
+    next.reportedOnTime = null;
+    next.deniedDueOvercapacity = null;
+    next.bookedConnectingFlights = null;
+    next.deniedFirstLeg = null;
+    next.finalArrivalDelayMinutes = null;
+    next.alternateDepartureAt = null;
+    next.finalArrivalScheduledAt = null;
+    next.finalArrivalActualAt = null;
+  }
+  if (next.alternateOffered !== true) {
+    next.alternateDepartureAfterOriginalMinutes = null;
+    next.passengerAcceptsAlternate = null;
+    next.alternateDepartureAt = null;
+  }
+  if (next.bookedConnectingFlights !== true) {
+    next.finalArrivalDelayMinutes = null;
+    next.finalArrivalScheduledAt = null;
+    next.finalArrivalActualAt = null;
+  }
+  if (disruptionType !== "delayed" && next.downgraded !== true) next.sectorType = null;
+  if (next.downgraded !== true || next.sectorType !== "international") next.downgradeDistanceKm = null;
+  // Full ticket cost is a downgrade-only fact (para 3.5.1 base); it is
+  // not shared with fare/compensation caps, so it must not ride along
+  // hidden after downgrade becomes No/Not sure.
+  if (next.downgraded !== true) next.ticketCostInr = null;
+  return next;
+}
 
 // DEMO date is dynamic (today + 2 days IST) so it never goes stale.
 function sampleSms(): string {
@@ -1413,7 +1532,7 @@ export function App() {
             try { localStorage.removeItem("fogrescue-check-draft"); } catch { /* private mode */ }
             go("check");
           }}
-          onProblem={(t) => { setFacts((f) => ({ ...f, disruptionType: t })); setScenarioPreset(true); setExtractionNotes([]); setPanicAutoCheck(false); go("check"); }}
+          onProblem={(t) => { setFacts((f) => factsForDisruption({ ...EMPTY_FACTS, ...f }, t)); setScenarioPreset(true); setExtractionNotes([]); setPanicAutoCheck(false); go("check"); }}
           onBaggage={() => { setRightsAnchor("baggage-guide"); go("rights"); }}
           onDelayed={() => go("delayed")}
           onWeather={() => go("weather")}
@@ -1944,6 +2063,24 @@ function Segmented<T extends string>({
   );
 }
 
+// Every exact yes/no fact offers Not sure, which maps to null — never
+// silently to false. Only the passenger confirms these; AI/OCR never
+// infers overcapacity, check-in, volunteering or connections.
+function YesNoNotSure({ label, value, onChange }: { label: string; value: boolean | null; onChange: (v: boolean | null) => void }) {
+  return (
+    <Segmented
+      label={label}
+      value={value == null ? "unknown" : value ? "yes" : "no"}
+      onChange={(v) => onChange(v === "unknown" ? null : v === "yes")}
+      options={[
+        { value: "yes", label: "Yes" },
+        { value: "no", label: "No" },
+        { value: "unknown", label: "Not sure" },
+      ]}
+    />
+  );
+}
+
 function CheckRights({
   facts,
   setFacts,
@@ -1984,9 +2121,7 @@ function CheckRights({
   const [flightDateInvalid, setFlightDateInvalid] = useState(false);
   // Name/PNR/email sign the letter; they do not change entitlements, so
   // typing them after a verdict must not stale it or block Hindi copy/save.
-  const fingerprint = JSON.stringify({ facts, evidence });
   const identity = JSON.stringify({ pnr, name, email });
-  const stale = !!result && (result.fingerprint !== fingerprint || flightDateInvalid);
   const [showOptional, setShowOptional] = useState(extractionNotes.length > 0);
   // Draft autosave (facts + evidence only, never PNR/name/email) so a
   // stressed passenger on a weak airport network loses nothing.
@@ -2009,11 +2144,44 @@ function CheckRights({
     setBannerDismissed(false);
   }, [extractionNotes]);
   const set = <K extends keyof Facts>(k: K, v: Facts[K]) => setFacts({ ...facts, [k]: v });
+  // Exact-fact date/time inputs (Task 4). The passenger picks the
+  // date/time shown on the message/ticket; minutes are derived here
+  // on wall-clock values (see wallClockMinutes). Blank = unknown.
+  // Source date/times live in facts (not component state) so the
+  // draft autosave below persists them across a refresh and the
+  // saved case reopens with them visible.
+  const { notifiedAt, revisedDepartureAt, revisedCommunicatedAt, alternateDepartureAt, finalArrivalScheduledAt, finalArrivalActualAt } = facts;
+  const scheduledWall = scheduledDepartureWall(facts);
+  const derivedNoticeMinutes = notifiedAt && scheduledWall != null && wallClockMinutes(notifiedAt) != null
+    ? Math.round(scheduledWall - wallClockMinutes(notifiedAt)!) : null;
+  const derivedAlternateMinutes = alternateDepartureAt && scheduledWall != null && wallClockMinutes(alternateDepartureAt) != null
+    ? Math.round(wallClockMinutes(alternateDepartureAt)! - scheduledWall) : null;
+  const derivedDelayHours = revisedDepartureAt && scheduledWall != null && wallClockMinutes(revisedDepartureAt) != null
+    ? Math.max(0, (wallClockMinutes(revisedDepartureAt)! - scheduledWall) / 60) : null;
+  const derivedFinalArrivalMinutes = minutesBetweenWall(finalArrivalScheduledAt ?? "", finalArrivalActualAt ?? "");
+  // What is actually checked/saved: exact minutes derived from the
+  // date/time inputs win over any stale stored value, and facts from
+  // a previously selected scenario are stripped (factsForDisruption).
+  const submitFacts: Facts = factsForDisruption({
+    ...facts,
+    noticeMinutesBeforeDeparture: derivedNoticeMinutes ?? facts.noticeMinutesBeforeDeparture,
+    alternateDepartureAfterOriginalMinutes: derivedAlternateMinutes ?? facts.alternateDepartureAfterOriginalMinutes,
+    finalArrivalDelayMinutes: derivedFinalArrivalMinutes ?? facts.finalArrivalDelayMinutes,
+    delayHours: derivedDelayHours ?? facts.delayHours,
+  }, facts.disruptionType);
+  // Revised-time communication moment is evidence only: it is recorded
+  // with the case evidence without changing any entitlement rule
+  // (the CAR 3.4.2 ambiguity stays explicitly unresolved).
+  const submitEvidence = revisedCommunicatedAt && facts.disruptionType === "delayed"
+    ? `${evidence}${evidence.trim() ? "\n" : ""}Revised departure communicated to passenger at ${revisedCommunicatedAt.replace("T", " ")} (airport-local time as entered).`
+    : evidence;
+  const fingerprint = JSON.stringify({ facts: submitFacts, evidence: submitEvidence });
+  const stale = !!result && (result.fingerprint !== fingerprint || flightDateInvalid);
 
   const check = useMutation({
-    mutationFn: () => api.checkRights({ ...facts, evidenceText: evidence, pnr, passengerName: name, contactEmail: email }),
+    mutationFn: () => api.checkRights({ ...submitFacts, evidenceText: submitEvidence, pnr, passengerName: name, contactEmail: email }),
     onSuccess: (r) => {
-      setResult({ ...r, fingerprint, snapshotFacts: facts, identity });
+      setResult({ ...r, fingerprint, snapshotFacts: submitFacts, identity });
       setError("");
       requestAnimationFrame(() => verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     },
@@ -2032,7 +2200,7 @@ function CheckRights({
   }, [autoCheck, scenarioChosen]);
   const save = useMutation({
     mutationFn: () =>
-      api.createCase({ ...facts, evidenceText: evidence, pnr, passengerName: name, contactEmail: email }),
+      api.createCase({ ...submitFacts, evidenceText: submitEvidence, pnr, passengerName: name, contactEmail: email }),
     onSuccess: (r) => {
       // Account-owned cases open by account ownership alone. Do not keep
       // their bearer token in localStorage: it survived logout and let
@@ -2087,7 +2255,7 @@ function CheckRights({
           <Segmented
             label="What happened?"
             value={scenarioChosen ? facts.disruptionType : null}
-            onChange={(v) => { set("disruptionType", v); setScenarioChosen(true); }}
+            onChange={(v) => { setFacts(factsForDisruption(facts, v)); setScenarioChosen(true); }}
             options={[
               { value: "cancelled", label: "Flight cancelled" },
               { value: "delayed", label: "Flight delayed" },
@@ -2140,18 +2308,24 @@ function CheckRights({
             </div> ); })()}
 
           {facts.disruptionType === "cancelled" ? (
-            <Segmented
-              label="When did the airline inform you?"
-              value={facts.noticeTiming}
-              onChange={(v) => set("noticeTiming", v)}
-              options={[
-                { value: "over_2_weeks", label: "2+ weeks before" },
-                { value: "2_weeks_to_24h", label: "Under 2 weeks, over 24h" },
-                { value: "under_24h", label: "Under 24 hours" },
-                { value: "at_airport", label: "At the airport" },
-                { value: "unknown", label: "Not sure" },
-              ]}
-            />
+            <div className="space-y-4">
+              <Segmented
+                label="When did the airline inform you?"
+                value={facts.noticeTiming}
+                onChange={(v) => set("noticeTiming", v)}
+                options={[
+                  { value: "over_2_weeks", label: "2+ weeks before" },
+                  { value: "2_weeks_to_24h", label: "Under 2 weeks, over 24h" },
+                  { value: "under_24h", label: "Under 24 hours" },
+                  { value: "at_airport", label: "At the airport" },
+                  { value: "unknown", label: "Not sure" },
+                ]}
+              />
+              <Field label="Exact date and time the airline first informed you" hint={derivedNoticeMinutes != null ? `That is ${Math.floor(Math.abs(derivedNoticeMinutes) / 1440)}d ${Math.floor((Math.abs(derivedNoticeMinutes) % 1440) / 60)}h ${Math.abs(derivedNoticeMinutes) % 60}m ${derivedNoticeMinutes >= 0 ? "before" : "after"} the scheduled departure — the exact time decides the 24-hour and 14-day boundaries.` : "Optional but decisive: pick the SMS/email time as shown (airport-local). Leave blank if you do not know — never guess."}>
+                <input aria-label="Exact date and time the airline first informed you" type="datetime-local" className={inputCls} value={notifiedAt ?? ""} onChange={(e) => set("notifiedAt", e.target.value || null)} />
+              </Field>
+              <YesNoNotSure label="Did you miss a connecting flight booked on the same ticket?" value={facts.missedConnectionSameTicket} onChange={(v) => set("missedConnectionSameTicket", v)} />
+            </div>
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -2168,6 +2342,69 @@ function CheckRights({
               </Field>
             )}
           </div>
+
+          {facts.disruptionType === "delayed" || facts.downgraded ? (
+            <Segmented
+              label="Domestic or international sector?"
+              value={facts.sectorType ?? "unknown"}
+              onChange={(v) => setFacts({ ...facts, sectorType: v === "unknown" ? null : v, ...(v === "international" ? {} : { downgradeDistanceKm: null }) })}
+              options={[
+                { value: "domestic", label: "Domestic (within India)" },
+                { value: "international", label: "International" },
+                { value: "unknown", label: "Not sure" },
+              ]}
+            />
+          ) : null}
+
+          {facts.disruptionType === "delayed" ? (
+            <div className="space-y-4">
+              <YesNoNotSure label="Did you check in on time?" value={facts.checkedIn} onChange={(v) => set("checkedIn", v)} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Revised departure date and time" hint={derivedDelayHours != null ? `Exact delay from scheduled departure: ${derivedDelayHours.toFixed(2)} hours. This replaces the rounded delay estimate above.` : "Pick the new departure time the airline announced (airport-local). The exact delay is worked out for you."}>
+                  <input aria-label="Revised departure date and time" type="datetime-local" className={inputCls} value={revisedDepartureAt ?? ""} onChange={(e) => set("revisedDepartureAt", e.target.value || null)} />
+                </Field>
+                <Field label="When was the revised time communicated to you?" hint="Evidence only — recorded with your case; it does not change the DGCA calculation.">
+                  <input aria-label="When was the revised time communicated to you" type="datetime-local" className={inputCls} value={revisedCommunicatedAt ?? ""} onChange={(e) => set("revisedCommunicatedAt", e.target.value || null)} />
+                </Field>
+              </div>
+            </div>
+          ) : null}
+
+          {facts.disruptionType === "denied_boarding" ? (
+            <div className="space-y-4">
+              <p className="text-sm leading-relaxed text-[var(--dim)]">Denied-boarding compensation depends on these exact facts. Answer only what you know — “Not sure” stays unknown and the verdict will say what to confirm, never assume.</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <YesNoNotSure label="Did you have a confirmed ticket for this flight?" value={facts.confirmedTicket} onChange={(v) => set("confirmedTicket", v)} />
+                <YesNoNotSure label="Did you report at the airport on time?" value={facts.reportedOnTime} onChange={(v) => set("reportedOnTime", v)} />
+                <YesNoNotSure label="Did you volunteer to give up your seat?" value={facts.volunteer} onChange={(v) => set("volunteer", v)} />
+                <YesNoNotSure label="Were you denied because the flight was over capacity / overbooked?" value={facts.deniedDueOvercapacity} onChange={(v) => set("deniedDueOvercapacity", v)} />
+                <YesNoNotSure label="Did you check in on time?" value={facts.checkedIn} onChange={(v) => set("checkedIn", v)} />
+                <YesNoNotSure label="Did the airline offer you an alternate flight?" value={facts.alternateOffered} onChange={(v) => setFacts({ ...facts, alternateOffered: v, ...(v === true ? {} : { alternateDepartureAfterOriginalMinutes: null, passengerAcceptsAlternate: null, alternateDepartureAt: null }) })} />
+              </div>
+              {facts.alternateOffered ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Alternate flight departure date and time" hint={derivedAlternateMinutes != null ? `That departs ${derivedAlternateMinutes} minutes after your original flight — the 1-hour and 24-hour boundaries decide the amount.` : "Pick the alternate departure as announced (airport-local); the gap is worked out for you."}>
+                    <input aria-label="Alternate flight departure date and time" type="datetime-local" className={inputCls} value={alternateDepartureAt ?? ""} onChange={(e) => set("alternateDepartureAt", e.target.value || null)} />
+                  </Field>
+                  <YesNoNotSure label="Did you accept the alternate flight?" value={facts.passengerAcceptsAlternate} onChange={(v) => set("passengerAcceptsAlternate", v)} />
+                </div>
+              ) : null}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <YesNoNotSure label="Were you booked on connecting flights?" value={facts.bookedConnectingFlights} onChange={(v) => setFacts({ ...facts, bookedConnectingFlights: v, ...(v === true ? {} : { finalArrivalDelayMinutes: null, finalArrivalScheduledAt: null, finalArrivalActualAt: null }) })} />
+                <YesNoNotSure label="Were you denied boarding on the first leg?" value={facts.deniedFirstLeg} onChange={(v) => set("deniedFirstLeg", v)} />
+              </div>
+              {facts.bookedConnectingFlights ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Scheduled final arrival date and time" hint="As on your original ticket (airport-local).">
+                    <input aria-label="Scheduled final arrival date and time" type="datetime-local" className={inputCls} value={finalArrivalScheduledAt ?? ""} onChange={(e) => set("finalArrivalScheduledAt", e.target.value || null)} />
+                  </Field>
+                  <Field label="Actual final arrival date and time" hint={derivedFinalArrivalMinutes != null ? `Final arrival was ${derivedFinalArrivalMinutes} minutes late — 180 minutes (3 hours) is the boundary.` : "When you actually reached the final destination; the delay is worked out for you."}>
+                    <input aria-label="Actual final arrival date and time" type="datetime-local" className={inputCls} value={finalArrivalActualAt ?? ""} onChange={(e) => set("finalArrivalActualAt", e.target.value || null)} />
+                  </Field>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <button type="button" aria-expanded={showOptional} onClick={() => setShowOptional((v) => !v)} className={btnGhost}>
             {showOptional ? "Hide optional details" : "Add optional details (booking, payment, downgrade)"}
@@ -2198,16 +2435,9 @@ function CheckRights({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Segmented
-              label="Did you check in on time?"
-              value={facts.checkedIn == null ? "unknown" : facts.checkedIn ? "yes" : "no"}
-              onChange={(v) => set("checkedIn", v === "unknown" ? null : v === "yes")}
-              options={[
-                { value: "yes", label: "Yes" },
-                { value: "no", label: "No" },
-                { value: "unknown", label: "Not sure" },
-              ]}
-            />
+            {facts.disruptionType === "cancelled" ? (
+              <YesNoNotSure label="Did you check in on time?" value={facts.checkedIn} onChange={(v) => set("checkedIn", v)} />
+            ) : null}
             <Segmented
               label="Email/phone on the booking?"
               value={facts.contactProvided == null ? "unknown" : facts.contactProvided ? "yes" : "no"}
@@ -2224,7 +2454,7 @@ function CheckRights({
             <Segmented
               label="Downgraded to a lower class without your choice?"
               value={facts.downgraded == null ? "unknown" : facts.downgraded ? "yes" : "no"}
-              onChange={(v) => set("downgraded", v === "unknown" ? null : v === "yes")}
+              onChange={(v) => setFacts({ ...facts, downgraded: v === "unknown" ? null : v === "yes", ...(v === "yes" ? {} : { downgradeDistanceKm: null, ticketCostInr: null, ...(facts.disruptionType === "delayed" ? {} : { sectorType: null }) }) })}
               options={[
                 { value: "yes", label: "Yes, downgraded" },
                 { value: "no", label: "No" },
@@ -2234,6 +2464,11 @@ function CheckRights({
             {facts.downgraded ? (
               <Field label="Full ticket cost incl. taxes (₹)" hint="Para 3.5.1 base: domestic reimbursement is 75% of this.">
                 <input aria-label="Full ticket cost including taxes in rupees" type="number" min={0} max={10000000} step={1} inputMode="numeric" className={inputCls} value={facts.ticketCostInr ?? ""} onChange={(e) => set("ticketCostInr", num(e.target.value))} placeholder="Example only: 20000" />
+              </Field>
+            ) : null}
+            {facts.downgraded && facts.sectorType === "international" ? (
+              <Field label="Flight distance in km (only if the airline showed it)" hint="International downgrade bands are 30% / 50% / 75% by distance. Leave blank if not shown — unknown stays unknown, never guessed.">
+                <input aria-label="Flight distance in kilometres" type="number" min={0} max={20000} step={1} inputMode="numeric" className={inputCls} value={facts.downgradeDistanceKm ?? ""} onChange={(e) => set("downgradeDistanceKm", num(e.target.value))} placeholder="Example only: 4500" />
               </Field>
             ) : null}
           </div>
@@ -2252,8 +2487,13 @@ function CheckRights({
                 airline: p.airline || facts.airline, flightNumber: p.flightNumber || facts.flightNumber,
                 origin: p.origin || facts.origin, destination: p.destination || facts.destination,
                 flightDate: p.flightDate || facts.flightDate, departureTime: p.departureTime || facts.departureTime,
-                disruptionType: p.disruptionType ?? facts.disruptionType,
-                delayHours: p.disruptionType === "delayed" ? (p.delayHours ?? facts.delayHours) : facts.delayHours,
+                disruptionType: p.disruptionType ?? facts.disruptionType, ...(() => { const c = factsForDisruption(facts, p.disruptionType ?? facts.disruptionType); return { noticeMinutesBeforeDeparture: c.noticeMinutesBeforeDeparture, missedConnectionSameTicket: c.missedConnectionSameTicket, alternateOffered: c.alternateOffered, alternateDepartureAfterOriginalMinutes: c.alternateDepartureAfterOriginalMinutes, passengerAcceptsAlternate: c.passengerAcceptsAlternate, volunteer: c.volunteer, confirmedTicket: c.confirmedTicket, reportedOnTime: c.reportedOnTime, deniedDueOvercapacity: c.deniedDueOvercapacity, bookedConnectingFlights: c.bookedConnectingFlights, deniedFirstLeg: c.deniedFirstLeg, finalArrivalDelayMinutes: c.finalArrivalDelayMinutes, sectorType: c.sectorType, downgradeDistanceKm: c.downgradeDistanceKm, ticketCostInr: c.ticketCostInr, notifiedAt: c.notifiedAt, revisedDepartureAt: c.revisedDepartureAt, revisedCommunicatedAt: c.revisedCommunicatedAt, alternateDepartureAt: c.alternateDepartureAt, finalArrivalScheduledAt: c.finalArrivalScheduledAt, finalArrivalActualAt: c.finalArrivalActualAt }; })(),
+                // A parsed delay only counts for a delayed scenario.
+                // Never revive the previous delayHours when re-reading
+                // changes the disruption away from delayed (the
+                // normaliser's null must stand), and only keep the
+                // entered estimate when we were already delayed.
+                delayHours: p.disruptionType === "delayed" ? (p.delayHours ?? (facts.disruptionType === "delayed" ? facts.delayHours : null)) : null,
                 reasonCategory: p.reasonCategory !== "unknown" ? p.reasonCategory : facts.reasonCategory,
                 reasonText: p.reasonText || facts.reasonText, fareInr: p.fareInr ?? facts.fareInr });
                 setEvidence(scrubPanicText(evidence)); setScenarioChosen(true); }}>
@@ -2809,6 +3049,25 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
           <p className="mt-1.5 text-sm text-[var(--dim)]">
             {[c.facts.flightDate, c.facts.departureTime, c.pnrMasked ? `PNR ${c.pnrMasked}` : "", c.facts.reasonText].filter(Boolean).join(" · ")}
           </p>
+          {[
+            c.facts.notifiedAt ? `Airline first informed you: ${c.facts.notifiedAt.replace("T", " ")}` : "",
+            c.facts.revisedDepartureAt ? `Revised departure: ${c.facts.revisedDepartureAt.replace("T", " ")}` : "",
+            c.facts.revisedCommunicatedAt ? `Revised time communicated: ${c.facts.revisedCommunicatedAt.replace("T", " ")}` : "",
+            c.facts.alternateDepartureAt ? `Alternate departure: ${c.facts.alternateDepartureAt.replace("T", " ")}` : "",
+            c.facts.finalArrivalScheduledAt ? `Scheduled final arrival: ${c.facts.finalArrivalScheduledAt.replace("T", " ")}` : "",
+            c.facts.finalArrivalActualAt ? `Actual final arrival: ${c.facts.finalArrivalActualAt.replace("T", " ")}` : "",
+          ].filter(Boolean).length ? (
+            <p className="mt-1 text-sm text-[var(--dim)]">
+              {[
+                c.facts.notifiedAt ? `Airline first informed you: ${c.facts.notifiedAt.replace("T", " ")}` : "",
+                c.facts.revisedDepartureAt ? `Revised departure: ${c.facts.revisedDepartureAt.replace("T", " ")}` : "",
+                c.facts.revisedCommunicatedAt ? `Revised time communicated: ${c.facts.revisedCommunicatedAt.replace("T", " ")}` : "",
+                c.facts.alternateDepartureAt ? `Alternate departure: ${c.facts.alternateDepartureAt.replace("T", " ")}` : "",
+                c.facts.finalArrivalScheduledAt ? `Scheduled final arrival: ${c.facts.finalArrivalScheduledAt.replace("T", " ")}` : "",
+                c.facts.finalArrivalActualAt ? `Actual final arrival: ${c.facts.finalArrivalActualAt.replace("T", " ")}` : "",
+              ].filter(Boolean).join(" · ")} (airport-local times as entered)
+            </p>
+          ) : null}
         </div>
         <StatusPill status={c.status} />
       </div>
@@ -2933,7 +3192,7 @@ function CaseView({ id, onBack }: { id: number; onBack: () => void }) {
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           <VerdictCard verdict={c.verdict} missing={c.missing} readiness={c.readiness} />
-          <ShareReport facts={{ ...c.facts, downgraded: c.facts.downgraded ?? null, ticketCostInr: c.facts.ticketCostInr ?? null, preferredOption: (c.facts as Facts).preferredOption ?? "undecided" }} />
+          <ShareReport facts={{ ...EMPTY_FACTS, ...c.facts }} />
           {c.evidenceText ? (
             <section aria-label="Evidence on record" className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
               <h2 className="flex items-center gap-2 font-bold">

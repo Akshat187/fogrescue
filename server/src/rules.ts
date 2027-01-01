@@ -64,6 +64,15 @@ export type Facts = {
   finalArrivalDelayMinutes?: number | null;
   sectorType?: "domestic" | "international" | null;
   downgradeDistanceKm?: number | null;
+  // Source date/times the passenger entered (airport-local wall clock,
+  // "YYYY-MM-DDTHH:MM"); derived minutes above decide entitlements,
+  // these keep the case traceable/editable. Null/absent = not entered.
+  notifiedAt?: string | null;
+  revisedDepartureAt?: string | null;
+  revisedCommunicatedAt?: string | null;
+  alternateDepartureAt?: string | null;
+  finalArrivalScheduledAt?: string | null;
+  finalArrivalActualAt?: string | null;
 };
 
 export type VerdictItem = {
