@@ -432,7 +432,7 @@ test("consent: real PNR, name, email and password fields send no value or field 
   // Open the real rights form and reveal the real case-identity fields.
   await page.goto("/check");
   await page.getByRole("button", { name: "Flight cancelled" }).click();
-  await page.getByLabel("Airline").fill("IndiGo");
+  await page.getByRole("combobox", { name: "Airline" }).fill("IndiGo");
   await page.getByLabel("Flight number").fill("6E123");
   await page.getByLabel("From airport or city").fill("Delhi");
   await page.getByLabel("To airport or city").fill("Hyderabad");
